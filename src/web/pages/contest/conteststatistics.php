@@ -1,15 +1,15 @@
 <?php
 $OJ_CACHE_SHARE = true;
 $cache_time = 3;
-require_once("./include/db_info.inc.php");
-require_once("./include/cache_start.php");
-require_once("./include/const.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(__DIR__ . "/../../include/db_info.inc.php");
+require_once(OJ_ROOT . "/include/cache_start.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 
 // contest start time
 if (!isset($_GET['cid'])) die("No Such Contest!");
 $cid = intval($_GET['cid']);
-if (isset($OJ_NO_CONTEST_WATCHER) && $OJ_NO_CONTEST_WATCHER) require_once("contest-check.php");
+if (isset($OJ_NO_CONTEST_WATCHER) && $OJ_NO_CONTEST_WATCHER) require_once(OJ_ROOT . '/include/contest-check.php');
 
 $sql = "SELECT title,end_time,start_time,contest_type FROM `contest` WHERE `contest_id`=? AND `start_time`<NOW()";
 $result = mysql_query_cache($sql, $cid);
@@ -117,8 +117,8 @@ if (time() > $view_lock_time && time() < $end_time + $OJ_RANK_LOCK_DELAY) {
 }
 
 /////////////////////////Template
-require("theme/conteststatistics.php");
+require("theme/contest/conteststatistics.php");
 /////////////////////////Common foot
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 ?>

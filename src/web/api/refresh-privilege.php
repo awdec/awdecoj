@@ -1,6 +1,6 @@
 <?php
-require_once("./include/db_info.inc.php");
-require_once('./include/setlang.php');
+require_once(__DIR__ . "/../include/db_info.inc.php");
+require_once(OJ_ROOT . '/include/setlang.php');
 
 // 当前user_id
 $user_id = $_SESSION[$OJ_NAME . '_' . 'user_id'];
@@ -37,7 +37,7 @@ if (!empty($user_id)) {
     ?>
     <script>
         alert("<?php echo $MSG_Login; ?>");
-        window.location.href = "./loginpage.php";
+        window.location.href = "/pages/auth/loginpage.php";
     </script>
     <?php
 }

@@ -16,14 +16,14 @@ $cache_time = 10;         // 缓存时间设置
  * 引入必要的包含文件
  * 包括数据库连接、常量定义、缓存、cURL、Memcache、语言设置等功能模块
  */
-require_once('./include/db_info.inc.php');
-require_once('./include/const.inc.php');
-require_once('./include/cache_start.php');
-require_once('./include/curl.php');
-require_once('./include/memcache.php');
-require_once('./include/setlang.php');
-require_once('./include/my_func.inc.php');
-require_once("./include/set_get_key.php");
+require_once(__DIR__ . '/../../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/const.inc.php');
+require_once(OJ_ROOT . '/include/cache_start.php');
+require_once(OJ_ROOT . '/include/curl.php');
+require_once(OJ_ROOT . '/include/memcache.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
+require_once(OJ_ROOT . "/include/set_get_key.php");
 
 /**
  * 页面标题设置
@@ -232,7 +232,7 @@ foreach ($result as $row) {
     // echo "</pre>";
 
     $view_problemset[$i][1] = "<div fd='problem_id' class='center'>" . $row['problem_id'] . "</div>";
-    $view_problemset[$i][2] = "<div class='left'><a href='problem.php?id=" . $row['problem_id'] . "'>" . $row['title'] . "</a></div>";;
+    $view_problemset[$i][2] = "<div class='left'><a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $row['title'] . "</a></div>";;
     $view_problemset[$i][3] = "<div pid='" . $row['problem_id'] . "' fd='source' class='center'>";
 
     foreach ($category as $cat_info) {
@@ -245,7 +245,7 @@ foreach ($result as $row) {
         if ($label_theme == "")
             $label_theme = "grey";
 
-        $view_problemset[$i][3] .= "<a title='" . htmlentities($display_cat, ENT_QUOTES, 'UTF-8') . "' class='ui label $label_theme' style='display: inline-block;' href='problemset.php?search=" . htmlentities(urlencode($display_cat), ENT_QUOTES, 'UTF-8') . "'>" . mb_substr($display_cat, 0, 10, 'utf8') . "</a>&nbsp;";
+        $view_problemset[$i][3] .= "<a title='" . htmlentities($display_cat, ENT_QUOTES, 'UTF-8') . "' class='ui label $label_theme' style='display: inline-block;' href='/pages/problem/problemset.php?search=" . htmlentities(urlencode($display_cat), ENT_QUOTES, 'UTF-8') . "'>" . mb_substr($display_cat, 0, 10, 'utf8') . "</a>&nbsp;";
 
         // echo "<pre>";
         // print_r($view_problemset[$i][3]);
@@ -258,8 +258,8 @@ foreach ($result as $row) {
     // print_r($view_problemset[$i][3]);
     // echo "</pre>";
 
-    $view_problemset[$i][4] = "<div class='center'><a href='status.php?problem_id=" . $row['problem_id'] . "&jresult=4'>" . $row['accepted'] . "</a></div>";
-    $view_problemset[$i][5] = "<div class='center'><a href='status.php?problem_id=" . $row['problem_id'] . "'>" . $row['submit'] . "</a></div>";
+    $view_problemset[$i][4] = "<div class='center'><a href='/pages/submission/status.php?problem_id=" . $row['problem_id'] . "&jresult=4'>" . $row['accepted'] . "</a></div>";
+    $view_problemset[$i][5] = "<div class='center'><a href='/pages/submission/status.php?problem_id=" . $row['problem_id'] . "'>" . $row['submit'] . "</a></div>";
 
     // echo "<pre>";
     // print_r($view_problemset[$i]);
@@ -276,9 +276,9 @@ foreach ($result as $row) {
  * 输出最终的问题列表页面
  */
 if (isset($_GET['ajax'])) {
-    require("theme/problemset.php");
+    require("theme/problem/problemset.php");
 } else {
-    require("theme/problemset.php");
+    require("theme/problem/problemset.php");
 }
 
 /**
@@ -286,5 +286,5 @@ if (isset($_GET['ajax'])) {
  *
  * 如果存在缓存结束文件则执行缓存处理
  */
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');

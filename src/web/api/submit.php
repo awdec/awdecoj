@@ -1,21 +1,21 @@
 <?php
-require_once "include/db_info.inc.php";
-require_once "include/my_func.inc.php";
-require_once "include/email.class.php";
-require_once "include/base64.php";
+require_once __DIR__ . "/../include/db_info.inc.php";
+require_once OJ_ROOT . "/include/my_func.inc.php";
+require_once OJ_ROOT . "/include/email.class.php";
+require_once OJ_ROOT . "/include/base64.php";
 
 if (isset($OJ_CSRF) && $OJ_CSRF && !isset($_SESSION[$OJ_NAME . '_' . 'http_judge']))
     require_once OJ_ROOT . '/include/csrf_check.php';
 
 if (!isset($_SESSION[$OJ_NAME . '_' . 'user_id'])) {
 
-    $view_errors = "<a href=loginpage.php>$MSG_Login</a>";
+    $view_errors = "<a href=/pages/auth/loginpage.php>$MSG_Login</a>";
     require("theme/error.php");
     exit(0);
 }
 
-require_once "include/memcache.php";
-require_once "include/const.inc.php";
+require_once OJ_ROOT . "/include/memcache.php";
+require_once OJ_ROOT . "/include/const.inc.php";
 
 $now = date("Y-m-d H:i:s");
 
@@ -58,7 +58,7 @@ if (isset($_POST['cid'])) {
     $test_run = $cid < 0;
     if ($test_run) $cid = -$cid;
     $_GET['cid'] = $cid;
-    require_once("contest-check.php");
+    require_once(OJ_ROOT . '/include/contest-check.php');
     $sql = "select `problem_id`,'N' defunct  FROM `contest_problem` WHERE `num`='$pid' AND contest_id=$cid";
 
 } else {
@@ -162,7 +162,7 @@ if (isset($_POST['id'])) {
     $test_run = true;
 }
 
-if ($language > count($language_name) || $language < 0) {
+if ($language >= count($language_ext) || $language < 0) {
     $language = 0;
 }
 
@@ -299,7 +299,7 @@ if (!$OJ_BENCHMARK_MODE) {
         if (isset($_GET['ajax'])) {
             echo -1;
         } else {
-            $statusURI = "status.php?user_id=" . $_SESSION[$OJ_NAME . '_' . 'user_id'];
+            $statusURI = "/pages/submission/status.php?user_id=" . $_SESSION[$OJ_NAME . '_' . 'user_id'];
             if (isset($cid)) {
                 if (isset($_GET['spa'])) $statusURI .= "&spa";
                 $statusURI .= "&cid=$cid&fixed=";
@@ -413,7 +413,7 @@ if (~$OJ_LANGMASK & (1 << $language)) {
                 setcookie($OJ_NAME."_user","");
                 setcookie($OJ_NAME."_check","");
                 session_destroy();
-                header("Location:index.php");
+                header("Location: /");
         }
         */
     }
@@ -445,7 +445,7 @@ if ($OJ_BENCHMARK_MODE) {
     exit(0);
 }
 
-$statusURI = strstr($_SERVER['REQUEST_URI'], "submit", true) . "status.php";
+$statusURI = "/pages/submission/status.php";
 
 if (isset($cid)) {
     $statusURI .= "?cid=$cid";
@@ -462,7 +462,7 @@ if (isset($_SERVER["REQUEST_URI"])) {
 //echo $statusURI."<br>";
 
 $sid = md5($sid);
-$file = "cache/cache_$sid.html";
+$file = OJ_ROOT . "/cache/cache_$sid.html";
 //echo $file;
 
 if ($OJ_MEMCACHE) {
@@ -480,7 +480,7 @@ if ($OJ_MEMCACHE) {
 }
 //echo $file;
 
-$statusURI = "status.php?user_id=" . $_SESSION[$OJ_NAME . '_' . 'user_id'];
+$statusURI = "/pages/submission/status.php?user_id=" . $_SESSION[$OJ_NAME . '_' . 'user_id'];
 if (isset($_GET['spa'])) $statusURI .= "&spa";
 
 if (isset($cid)) {

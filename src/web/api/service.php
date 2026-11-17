@@ -4,8 +4,8 @@ echo "接口未启用";
 exit();
 // 注释以上代码启用接口，注意这可能是不安全的，仅用于内部调用。
 // Press F12 to watch network payload in Devtab,if you don't know what to do, you need to learn more before using this page.
-require_once("include/db_info.inc.php");
-require_once("include/my_func.inc.php");
+require_once(__DIR__ . "/../include/db_info.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 $OJ_NAME .= "_service_";
 ini_set("display_errors", "Off");  //set this to "On" for debugging  ,especially when no reason blank shows up.
 function login($m)
@@ -142,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ?>
     请使用F12调试这个接口的示例，帮助理解如何开发对接。如果看不懂这些东西如何使用，也许您不适合使用这个接口，请删除本文件。
     Press F12 to watch network payload in Devtab,if you don't know what to do, you need to learn more before using this page.
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         submit a solution to a problem<br>
         <textarea name=m rows=5 cols=80>{
    "action":"submit",
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </textarea>
         <input type=submit>
     </form>
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         test run<br>
 
         <textarea name=m rows=5 cols=80>{
@@ -166,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </textarea>
         <input type=submit>
     </form>
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         query result of a solution <br>
 
         <textarea name=m rows=5 cols=80>{
@@ -176,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </textarea>
         <input type=submit>
     </form>
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         query compile error of a solution <br>
 
         <textarea name=m rows=5 cols=80>{
@@ -186,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </textarea>
         <input type=submit>
     </form>
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         query runtime error of a solution <br>
 
         <textarea name=m rows=5 cols=80>
@@ -200,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php
 } else {
     ?>
-    <form action="service.php" method="POST">
+    <form action="/api/service.php" method="POST">
         login the service port<br>
 
         <textarea name=m rows=5 cols=80>

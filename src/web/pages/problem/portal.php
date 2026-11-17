@@ -1,9 +1,9 @@
 <?php
 ini_set("display_errors", "Off");  // 当我们需要调试的时候，把这里设成On，在出问题的时候php会尝试在页面上输出错误信息
-require_once("include/db_info.inc.php"); // 导入基本配置和数据库操作函数
-require_once('include/const.inc.php');   // 导入需要的一些可选常量
-require_once('include/my_func.inc.php'); // 导入自定义的一些可选函数
-require_once('include/curl.php'); // 导入与爬虫有关的一些可选函数
+require_once(__DIR__ . "/../../include/db_info.inc.php"); // 导入基本配置和数据库操作函数
+require_once(OJ_ROOT . '/include/const.inc.php');   // 导入需要的一些可选常量
+require_once(OJ_ROOT . '/include/my_func.inc.php'); // 导入自定义的一些可选函数
+require_once(OJ_ROOT . '/include/curl.php'); // 导入与爬虫有关的一些可选函数
 $now = date('Y-m-d H:i', time());
 if (isset($_SESSION[$OJ_NAME . '_user_id'])) {  //如果用户已经登录
     $user_id = $_SESSION[$OJ_NAME . '_user_id'];
@@ -21,7 +21,7 @@ if (isset($_SESSION[$OJ_NAME . '_user_id'])) {  //如果用户已经登录
     $noip_problems = array_merge(...mysql_query_cache("select problem_id from contest c left join contest_problem cp on start_time<'$now' and end_time>'$now' and (c.title like ? or (c.contest_type & 20) >0) and c.contest_id=cp.contest_id", "%$OJ_NOIP_KEYWORD%"));
     $noip_problems = array_unique($noip_problems);
 } else {    //没有登录的用户提示登录
-    $view_errors = "<a href=loginpage.php>$MSG_Login</a>";
+    $view_errors = "<a href=/pages/auth/loginpage.php>$MSG_Login</a>";
     require("theme/error.php");
     exit(0);
 }
@@ -54,7 +54,7 @@ foreach ($result as $row) {
         array_push($category, trim($cat));
     }
     $view_problemset[$i][1] = "<div fd='problem_id' class='center'>" . $row['problem_id'] . "</div>";
-    $view_problemset[$i][2] = "<div class='left'><a href='problem.php?id=" . $row['problem_id'] . "'>" . $row['title'] . "</a></div>";;
+    $view_problemset[$i][2] = "<div class='left'><a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $row['title'] . "</a></div>";;
     $view_problemset[$i][3] = "<div pid='" . $row['problem_id'] . "' fd='source' class='center'>";
 
     foreach ($category as $cat) {
@@ -64,12 +64,12 @@ foreach ($result as $row) {
         $label_theme = $color_theme[$hash_num % count($color_theme)];   //$color_theme 在 const.inc.php 里
         if ($label_theme == "")
             $label_theme = "grey";
-        $view_problemset[$i][3] .= "<a title='" . htmlentities($cat, ENT_QUOTES, 'UTF-8') . "' class='ui label $label_theme' style='display: inline-block;' href='problemset.php?search=" . htmlentities(urlencode($cat), ENT_QUOTES, 'UTF-8') . "'>" . mb_substr($cat, 0, 10, 'utf8') . "</a>&nbsp;";
+        $view_problemset[$i][3] .= "<a title='" . htmlentities($cat, ENT_QUOTES, 'UTF-8') . "' class='ui label $label_theme' style='display: inline-block;' href='/pages/problem/problemset.php?search=" . htmlentities(urlencode($cat), ENT_QUOTES, 'UTF-8') . "'>" . mb_substr($cat, 0, 10, 'utf8') . "</a>&nbsp;";
     }
 
     $view_problemset[$i][3] .= "</div >";
-    $view_problemset[$i][4] = "<div class='center'><a href='status.php?problem_id=" . $row['problem_id'] . "&jresult=4'>" . $row['accepted'] . "</a></div>";
-    $view_problemset[$i][5] = "<div class='center'><a href='status.php?problem_id=" . $row['problem_id'] . "'>" . $row['submit'] . "</a></div>";
+    $view_problemset[$i][4] = "<div class='center'><a href='/pages/submission/status.php?problem_id=" . $row['problem_id'] . "&jresult=4'>" . $row['accepted'] . "</a></div>";
+    $view_problemset[$i][5] = "<div class='center'><a href='/pages/submission/status.php?problem_id=" . $row['problem_id'] . "'>" . $row['submit'] . "</a></div>";
     $i++;
 }
 $mycontests = $wheremy = "";
@@ -126,7 +126,7 @@ foreach ($result as $row) {
     $view_contest[$i][0] = $row['contest_id'];
     if (trim($row['title']) == "")
         $row['title'] = $MSG_CONTEST . $row['contest_id'];
-    $view_contest[$i][1] = "<a href='contest.php?cid=" . $row['contest_id'] . "'>" . $row['title'] . "</a>";
+    $view_contest[$i][1] = "<a href='/pages/contest/contest.php?cid=" . $row['contest_id'] . "'>" . $row['title'] . "</a>";
     $start_time = strtotime($row['start_time']);
     $end_time = strtotime($row['end_time']);
     $now = time();

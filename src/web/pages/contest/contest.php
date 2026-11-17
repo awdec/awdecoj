@@ -18,12 +18,12 @@ $OJ_CACHE_SHARE = false;//!(isset($_GET['cid'])||isset($_GET['my']));
  * 包含必要的系统文件
  * 包括缓存、数据库、内存缓存、自定义函数、常量和语言设置
  */
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/memcache.php');
-require_once('./include/my_func.inc.php');
-require_once('./include/const.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/memcache.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
+require_once(OJ_ROOT . '/include/const.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 
 /**
  * 设置页面标题为竞赛标题
@@ -41,7 +41,7 @@ $now = time();
  */
 if (isset($_GET['cid'])) {
 
-    require_once("contest-check.php");
+    require_once(OJ_ROOT . '/include/contest-check.php');
 
     /**
      * 查询竞赛相关问题信息
@@ -90,8 +90,8 @@ if (isset($_GET['cid'])) {
 
 
         if ($now < $end_time) { //竞赛进行中
-            $view_problemset[$cnt][1] = "<a href='problem.php?cid=$cid&pid=$cnt'>" . $PID[$cnt] . "</a>";
-            $view_problemset[$cnt][2] = "<a href='problem.php?cid=$cid&pid=$cnt'>" . $row['title'] . "</a>";
+            $view_problemset[$cnt][1] = "<a href='/pages/problem/problem.php?cid=$cid&pid=$cnt'>" . $PID[$cnt] . "</a>";
+            $view_problemset[$cnt][2] = "<a href='/pages/problem/problem.php?cid=$cid&pid=$cnt'>" . $row['title'] . "</a>";
         } else {               //竞赛结束
             //检查问题是否会在其他竞赛中使用
             $tpid = intval($row['problem_id']);
@@ -108,9 +108,9 @@ if (isset($_GET['cid'])) {
                 $view_problemset[$cnt][1] = $PID[$cnt]; //竞赛结束后隐藏标题
                 $view_problemset[$cnt][2] = '--using in another private contest--';
             } else {
-                $view_problemset[$cnt][1] = "<a href='problem.php?id=" . $row['problem_id'] . "'>" . $PID[$cnt] . "</a>";
+                $view_problemset[$cnt][1] = "<a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $PID[$cnt] . "</a>";
                 if ($contest_ok)
-                    $view_problemset[$cnt][2] = "<a href='problem.php?cid=$cid&pid=$cnt'>" . $row['title'] . "</a>";
+                    $view_problemset[$cnt][2] = "<a href='/pages/problem/problem.php?cid=$cid&pid=$cnt'>" . $row['title'] . "</a>";
                 else
                     $view_problemset[$cnt][2] = $row['title'];
             }
@@ -138,26 +138,19 @@ if (isset($_GET['cid'])) {
      * 处理竞赛列表页面
      * 当不存在cid参数时，显示竞赛列表
      */
-    $page = 1;
-    if (isset($_GET['page']))
-        $page = intval($_GET['page']);
-
     $page_cnt = 25;
-    $pstart = $page_cnt * $page - $page_cnt;
     $pend = $page_cnt;
-    $rows = pdo_query("select count(1) from contest where defunct='N'");
 
-    if ($rows)
-        $total = $rows[0][0];
-
-    $view_total_page = intval($total / $page_cnt) + 1;
-    $keyword = "";
-
-    if (isset($_POST['keyword'])) {
-        $keyword = "%" . $_POST['keyword'] . "%";
+    // 关键词：GET（分页链接携带）优先，兼容搜索表单 POST
+    $keyword_raw = "";
+    if (isset($_GET['keyword']) && trim($_GET['keyword']) !== "") {
+        $keyword_raw = trim($_GET['keyword']);
+    } else if (isset($_POST['keyword']) && trim($_POST['keyword']) !== "") {
+        $keyword_raw = trim($_POST['keyword']);
     }
+    $keyword = $keyword_raw !== "" ? "%" . $keyword_raw . "%" : "";
+    $view_keyword = $keyword_raw;
 
-    //echo "$keyword";
     $mycontests = "";
     $wheremy = "";
 
@@ -214,17 +207,26 @@ if (isset($_GET['cid'])) {
             if (isset($_GET['my'])) $wheremy = " and( contest_id in ($mycontests) or user_id='" . $_SESSION[$OJ_NAME . '_user_id'] . "')";
     }
 
-    $sql = "SELECT * FROM `contest` WHERE `defunct`='N' ORDER BY `contest_id` DESC LIMIT 1000";
+    // 按筛选结果计页：COUNT 与列表查询使用相同的 WHERE（defunct + my + keyword）
+    $count_where = "where defunct='N' $wheremy";
+    if ($keyword !== "") {
+        $count_rows = pdo_query("select count(1) from contest $count_where and title LIKE ?", $keyword);
+    } else {
+        $count_rows = pdo_query("select count(1) from contest $count_where");
+    }
+    $total = $count_rows ? intval($count_rows[0][0]) : 0;
+    $view_total_page = max(1, intval(ceil($total / $page_cnt)));
+
+    $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+    if ($page > $view_total_page)
+        $page = $view_total_page;
+    $pstart = $page_cnt * $page - $page_cnt;
 
     if ($keyword) {
-        $sql = "SELECT *  FROM contest WHERE contest.defunct='N' AND contest.title LIKE ? $wheremy  ORDER BY contest_id DESC";
-        $sql .= " limit " . strval($pstart) . "," . strval($pend);
-
+        $sql = "SELECT * FROM contest WHERE contest.defunct='N' AND contest.title LIKE ? $wheremy ORDER BY contest_id DESC limit " . strval($pstart) . "," . strval($pend);
         $result = pdo_query($sql, $keyword);
     } else {
-        $sql = "SELECT *  FROM contest WHERE contest.defunct='N' $wheremy  ORDER BY contest_id DESC";
-        $sql .= " limit " . strval($pstart) . "," . strval($pend);
-        //echo $sql;
+        $sql = "SELECT * FROM contest WHERE contest.defunct='N' $wheremy ORDER BY contest_id DESC limit " . strval($pstart) . "," . strval($pend);
         $result = mysql_query_cache($sql);
     }
 
@@ -241,7 +243,7 @@ if (isset($_GET['cid'])) {
         if (trim($row['title']) == "")
             $row['title'] = $MSG_CONTEST . $row['contest_id'];
 
-        $view_contest[$i][1] = "<a href='contest.php?cid=" . $row['contest_id'] . "'>" . $row['title'] . "</a>";
+        $view_contest[$i][1] = "<a href='/pages/contest/contest.php?cid=" . $row['contest_id'] . "'>" . $row['title'] . "</a>";
         $start_time = strtotime($row['start_time']);
         $end_time = strtotime($row['end_time']);
         $now = time();
@@ -281,13 +283,13 @@ if (isset($_GET['cid'])) {
  * 有cid参数时加载竞赛模板，否则加载竞赛集模板
  */
 if (isset($_GET['cid']))
-    require("theme/contest.php");
+    require("theme/contest/contest.php");
 else
-    require("theme/contestset.php");
+    require("theme/contest/contestset.php");
 /////////////////////////Common foot
 /**
  * 包含缓存结束文件（如果存在）
  */
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 ?>

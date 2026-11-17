@@ -1,13 +1,13 @@
 <?php
 $cache_time = 90;
 $OJ_CACHE_SHARE = false;
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 $view_title = "Source Code";
 
-require_once("./include/const.inc.php");
-if (!isset($_GET['id'])) {
+require_once(OJ_ROOT . "/include/const.inc.php");
+if (!isset($_GET['id']) || intval($_GET['id']) <= 0) {
     $view_errors = "No such code!\n";
     require("theme/error.php");
     exit(0);
@@ -58,7 +58,7 @@ if ($ok == true) {
 
     echo "I am sorry, You could not view this code!";
 }
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 ?>
 

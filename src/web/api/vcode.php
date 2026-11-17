@@ -1,5 +1,5 @@
 <?php
-require_once('include/db_info.inc.php');
+require_once(__DIR__ . '/../include/db_info.inc.php');
 //ob_clean()清除缓存区,否则有可能不显示gif
 ob_clean();
 /****************************************
@@ -79,7 +79,7 @@ for ($i = 0; $i <= $pointNumber; $i++) {
     imagesetpixel($im, $pointX, $pointY, $pointColor);
 }
 
-imagettftext($im, 15, 0, 4, 20, $stringColor, "static/fonts/Vera.ttf", $vcode);
+imagettftext($im, 15, 0, 4, 20, $stringColor, OJ_ROOT . "/static/fonts/Vera.ttf", $vcode);
 $image_out = 'Image' . $imgtype;
 $image_out($im);
 @ImageDestroy($im);

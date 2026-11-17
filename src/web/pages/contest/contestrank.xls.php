@@ -1,16 +1,16 @@
 <?php
 ini_set("display_errors", "Off");
 header("content-type:   application/excel");
-require_once("./include/db_info.inc.php");
+require_once(__DIR__ . "/../../include/db_info.inc.php");
 global $mark_base, $mark_per_problem, $mark_per_punish;
 $mark_start = 60;
 $mark_end = 100;
 $mark_sigma = 5;
 if (isset($OJ_LANG)) {
-    require_once("./lang/$OJ_LANG.php");
+    require_once(OJ_ROOT . "/lang/$OJ_LANG.php");
 }
-require_once("./include/const.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 
 /**
  * 竞赛选手类，用于记录和计算选手的解题情况、时间和分数
@@ -160,7 +160,7 @@ function getMark($users, $start, $end, $s)
 // contest start time
 if (!isset($_GET['cid'])) die("No Such Contest!");
 $cid = intval($_GET['cid']);
-if (isset($OJ_NO_CONTEST_WATCHER) && $OJ_NO_CONTEST_WATCHER) require_once("contest-check.php");
+if (isset($OJ_NO_CONTEST_WATCHER) && $OJ_NO_CONTEST_WATCHER) require_once(OJ_ROOT . '/include/contest-check.php');
 
 // 获取竞赛信息
 $sql = "SELECT `start_time`,`title`,`end_time` FROM `contest` WHERE `contest_id`=?";
@@ -181,13 +181,11 @@ if ($rows_cnt > 0) {
 
 if ($start_time == 0) {
     echo "No Such Contest";
-    //require_once("oj-footer.php");
     exit(0);
 }
 
 if ($start_time > time()) {
     echo "Contest Not Started!";
-    //require_once("oj-footer.php");
     exit(0);
 }
 $noip = (time() < $end_time) && (stripos($title, $OJ_NOIP_KEYWORD) !== false);

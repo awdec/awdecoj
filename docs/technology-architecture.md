@@ -32,12 +32,12 @@
 
 ## 数据与部署
 
-- MariaDB/MySQL：保存用户、题目、提交、比赛、源码、编译信息和运行信息。
+- MariaDB/MySQL：保存用户、题目、提交、比赛、源码、编译信息、运行信息和成就（`achievement`）。
 - `src/install/db.sql`：基础数据库初始化脚本。
 - `install.sh`：安装系统依赖、配置 Nginx/PHP-FPM/MariaDB、编译判题核心并注册服务。
 - `deploy.sh`：部署参数校验、凭据生成与安装入口。
 - `systemd`：管理 `hustoj-judged`。
-- `cron`：运行备份和内存保护任务。
+- `cron`：运行备份（每日 00:01）、内存保护（每小时）与成就结算（`src/install/settle.php`，每日 00:00，幂等）任务。
 
 ## 当前范围
 

@@ -20,7 +20,7 @@
         }
 
         $sid=md5($sid);
-        $cache_file = "cache/cache_$sid.html";
+        $cache_file = OJ_ROOT . "/cache/cache_$sid.html";
         if($OJ_MEMCACHE||$OJ_APCU_OK ){
                     $success = false;
                     if( $OJ_APCU_OK ){

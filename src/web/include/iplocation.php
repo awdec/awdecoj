@@ -204,7 +204,7 @@ class IpLocation
      * @param string $filename
      * @return IpLocation
      */
-    function __construct($filename = "./include/QQWry.Dat")
+    function __construct($filename = __DIR__ . "/QQWry.Dat")
     {
         $this->init($filename);
     }

@@ -1,10 +1,10 @@
 <?php
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 $view_title = "Welcome To Online Judge";
 
-require_once("./include/const.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 $lost_user_id = $_POST['user_id'];
 $lost_key = $_POST['lost_key'];
 $vcode = trim($_POST['vcode']);

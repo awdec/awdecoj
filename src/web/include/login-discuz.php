@@ -1,5 +1,5 @@
 <?php 
-	require_once("./include/my_func.inc.php");
+	require_once(__DIR__ . '/my_func.inc.php');
     
 	function check_login($user_id,$password){
 		session_destroy();

@@ -1,10 +1,10 @@
 <?php
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 $view_title = "Welcome To Online Judge";
 
-require_once("./include/const.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 $lost_user_id = $_POST['user_id'];
 $lost_email = $_POST['email'];
 if (isset($_POST['vcode'])) $vcode = trim($_POST['vcode']);
@@ -27,7 +27,7 @@ if ($row && $row['email'] == $lost_email && strpos($lost_email, '@')) {
     $_SESSION[$OJ_NAME . '_' . 'lost_key'] = getToken(16);
 
 
-    require_once("include/email.class.php");     // 新版本的邮件发送信息请填写到这个文件中
+    require_once(__DIR__ . "/../../include/email.class.php");     // 新版本的邮件发送信息请填写到这个文件中
     /* 弃用留存，不做修改
         //******************** 配置信息 ********************************
         $smtpserver = "smtp.qiye.aliyun.com";//SMTP服务器
@@ -55,12 +55,12 @@ if ($row && $row['email'] == $lost_email && strpos($lost_email, '@')) {
         email($row['email'], $mailtitle, $mailcontent);
     }
 
-    require("theme/lostpassword2.php");
+    require("theme/auth/lostpassword2.php");
 
 } else {
     if ($row['email'] != $lost_email) $error_msg = "用户名与Email不匹配";
 /////////////////////////Template
-    require("theme/lostpassword.php");
+    require("theme/auth/lostpassword.php");
 
 }
 /////////////////////////Common foot

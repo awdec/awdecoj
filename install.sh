@@ -79,6 +79,7 @@ check_platform() {
 }
 
 validate_inputs() {
+    [[ -n "${DB_NAME}" ]] || die "OJ_DB_NAME 不能为空"
     [[ -n "${DB_USER}" ]] || die "OJ_DB_USER 不能为空"
     [[ -n "${ADMIN_USER}" ]] || die "OJ_ADMIN_USER 不能为空"
 
@@ -89,36 +90,56 @@ validate_inputs() {
         ADMIN_PASS="$(random_alnum 20)"
     fi
 
+    [[ "${DB_NAME}" =~ ^[A-Za-z0-9_]+$ ]] || die "OJ_DB_NAME 仅允许字母、数字、下划线"
     [[ "${DB_USER}" =~ ^[A-Za-z0-9_]+$ ]] || die "OJ_DB_USER 仅允许字母、数字、下划线"
     [[ "${ADMIN_USER}" =~ ^[A-Za-z0-9_-]+$ ]] || die "OJ_ADMIN_USER 仅允许字母、数字、下划线、短横线"
     [[ "${DB_PASS}" =~ ^[A-Za-z0-9]+$ ]] || die "OJ_DB_PASS 当前仅允许字母和数字"
     [[ "${ADMIN_PASS}" =~ ^[A-Za-z0-9]+$ ]] || die "OJ_ADMIN_PASS 当前仅允许字母和数字"
+    # 以下两项会拼入 SQL，限制字符集防止引号破坏语句
+    [[ "${ADMIN_EMAIL}" =~ ^[A-Za-z0-9._@+-]+$ ]] || die "OJ_ADMIN_EMAIL 仅允许字母、数字及 . _ @ + -"
+    [[ "${ADMIN_EMPLOYEE_NUM}" =~ ^[A-Za-z0-9]+$ ]] || die "OJ_ADMIN_EMPLOYEE_NUM 仅允许字母和数字"
 }
 
 capture_deployment_state() {
-    rm -rf -- "${STATE_DIR}"
     install -d -m 700 "${STATE_DIR}"
+
+    # 重复部署时继承首次部署的创建标志与包清单，避免受管卸载丢失记录
+    if [[ -r "${METADATA_FILE}" ]]; then
+        local key value
+        while IFS='=' read -r key value; do
+            case "${key}" in
+                DATABASE_CREATED) if [[ "${value}" == 1 ]]; then DATABASE_CREATED=1; fi ;;
+                DB_USER_CREATED) if [[ "${value}" == 1 ]]; then DB_USER_CREATED=1; fi ;;
+                JUDGE_USER_CREATED) if [[ "${value}" == 1 ]]; then JUDGE_USER_CREATED=1; fi ;;
+                INSTALL_HOME_CREATED) if [[ "${value}" == 1 ]]; then INSTALL_HOME_CREATED=1; fi ;;
+            esac
+        done < "${METADATA_FILE}"
+    fi
+    if [[ -r "${PACKAGE_MANIFEST}" ]]; then
+        cp -f "${PACKAGE_MANIFEST}" "${STATE_DIR}/packages-previous.txt"
+    else
+        : > "${STATE_DIR}/packages-previous.txt"
+    fi
+
     dpkg-query -W -f='${binary:Package}\t${db:Status-Status}\n' 2>/dev/null \
         | awk -F '\t' '$2 == "installed" { print $1 }' | LC_ALL=C sort -u > "${PACKAGE_BEFORE_FILE}"
 
-    if id -u "${JUDGE_USER}" >/dev/null 2>&1; then
-        JUDGE_USER_CREATED="0"
-    else
-        JUDGE_USER_CREATED="1"
+    if ! id -u "${JUDGE_USER}" >/dev/null 2>&1; then
+        JUDGE_USER_CREATED=1
     fi
-    if [[ -d "${INSTALL_HOME}" ]]; then
-        INSTALL_HOME_CREATED="0"
-    else
-        INSTALL_HOME_CREATED="1"
+    if [[ ! -d "${INSTALL_HOME}" ]]; then
+        INSTALL_HOME_CREATED=1
     fi
 }
 
 write_deployment_state() {
     local package_after_file="${STATE_DIR}/packages-after.txt"
+    local package_new_file="${STATE_DIR}/packages-new.txt"
     dpkg-query -W -f='${binary:Package}\t${db:Status-Status}\n' 2>/dev/null \
         | awk -F '\t' '$2 == "installed" { print $1 }' | LC_ALL=C sort -u > "${package_after_file}"
-    LC_ALL=C comm -13 "${PACKAGE_BEFORE_FILE}" "${package_after_file}" > "${PACKAGE_MANIFEST}"
-    rm -f "${package_after_file}" "${PACKAGE_BEFORE_FILE}"
+    LC_ALL=C comm -13 "${PACKAGE_BEFORE_FILE}" "${package_after_file}" > "${package_new_file}"
+    LC_ALL=C sort -u "${STATE_DIR}/packages-previous.txt" "${package_new_file}" > "${PACKAGE_MANIFEST}"
+    rm -f "${package_after_file}" "${PACKAGE_BEFORE_FILE}" "${package_new_file}" "${STATE_DIR}/packages-previous.txt"
 
     cat > "${METADATA_FILE}" <<EOF
 INSTALL_HOME=${INSTALL_HOME}
@@ -138,22 +159,56 @@ sync_project() {
         return
     fi
 
-    log "当前项目存在大量 /home/judge 硬编码，正在把仓库同步到 ${INSTALL_HOME}。"
+    log "正在把仓库镜像同步到 ${INSTALL_HOME}（保留数据与运行时配置）。"
     mkdir -p "${INSTALL_HOME}"
 
-    (
-        cd "${SOURCE_ROOT}" && tar \
-            --exclude='.git' \
-            --exclude='node_modules' \
-            --exclude='run*' \
-            --exclude='log' \
-            --exclude='client*.pid' \
-            --exclude='*.swp' \
-            --exclude='*.swo' \
-            -cf - .
-    ) | (
-        cd "${INSTALL_HOME}" && tar -xpf -
+    # 镜像同步会删除目标端多余的代码文件（如目录重组前的旧页面）；
+    # 运行时数据与配置必须排除，rsync 对排除项不做删除。
+    # 开发期产物（代理指令、内部文档、工作报告）不部署到生产服务器。
+    rsync -a --delete \
+        --exclude='.git' \
+        --exclude='node_modules' \
+        --exclude='/AGENTS.md' \
+        --exclude='/docs/' \
+        --exclude='/report/' \
+        --exclude='/data/' \
+        --exclude='/etc/' \
+        --exclude='/run*/' \
+        --exclude='/log/' \
+        --exclude='/backup/' \
+        --exclude='/problem_pdf/' \
+        --exclude='/client*.pid' \
+        --exclude='*.swp' \
+        --exclude='*.swo' \
+        --exclude='/src/web/include/db_info.inc.php' \
+        --exclude='/src/web/upload/' \
+        --exclude='/src/web/admin/msg/' \
+        --exclude='/src/web/image/bg.url' \
+        --exclude='/src/web/SaaS/' \
+        "${SOURCE_ROOT}/" "${INSTALL_HOME}/"
+
+    # upload/ 整体排除以保护用户上传内容，仅补防目录列表的空 index.html
+    if [[ ! -f "${INSTALL_HOME}/src/web/upload/index.html" ]]; then
+        install -D -m 644 "${SOURCE_ROOT}/src/web/upload/index.html" \
+            "${INSTALL_HOME}/src/web/upload/index.html"
+    fi
+
+    # 排除项不会触发删除，旧部署落地的开发期产物需定点清理
+    rm -rf -- "${INSTALL_HOME}/AGENTS.md" "${INSTALL_HOME}/docs" "${INSTALL_HOME}/report"
+}
+
+check_source_tree() {
+    local required_paths=(
+        "${SOURCE_ROOT}/src/web/include/db_info.inc.php.example"
+        "${SOURCE_ROOT}/src/install/db.sql"
+        "${SOURCE_ROOT}/src/install/judge.conf"
+        "${SOURCE_ROOT}/src/install/java0.policy"
+        "${SOURCE_ROOT}/src/core/make.sh"
     )
+    local path
+    for path in "${required_paths[@]}"; do
+        [[ -e "${path}" ]] || die "项目文件不完整，缺少: ${path}"
+    done
 }
 
 prepare_apt() {
@@ -212,6 +267,7 @@ install_packages() {
         python3-bs4
         python3-requests
         r-base
+        rsync
         ruby
         sqlite3
         unzip
@@ -377,7 +433,6 @@ ensure_database() {
             -e "s/^use jol[[:space:]]*;/use \`${DB_NAME}\`;/I" \
             "${INSTALL_HOME}/src/install/db.sql" | mysql
     else
-        DATABASE_CREATED="0"
         log "数据库 ${DB_NAME} 已存在，跳过原始导入。"
     fi
 
@@ -501,6 +556,11 @@ build_core() {
 }
 
 install_systemd_service() {
+    # 单元文件使用 zh_CN.UTF-8，需先生成 locale，否则 judged 中文日志乱码
+    if command -v locale-gen >/dev/null 2>&1; then
+        locale-gen zh_CN.UTF-8 >/dev/null 2>&1 || warn "zh_CN.UTF-8 locale 生成失败，judged 日志中文可能显示异常。"
+    fi
+
     cat > /etc/systemd/system/hustoj-judged.service <<EOF
 [Unit]
 Description=HUSTOJ Judge Daemon
@@ -534,6 +594,7 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 1 0 * * * root ${INSTALL_HOME}/src/install/bak.sh >/dev/null 2>&1
 0 * * * * root ${INSTALL_HOME}/src/install/oomsaver.sh >/dev/null 2>&1
+0 0 * * * root /usr/bin/php ${INSTALL_HOME}/src/install/settle.php >/dev/null 2>&1
 EOF
 }
 
@@ -584,12 +645,13 @@ main() {
     require_root
     check_platform
     validate_inputs
+    check_source_tree
     capture_deployment_state
-    sync_project
-    cd "${INSTALL_HOME}"
     prepare_apt
     install_packages
     ensure_commands
+    sync_project
+    cd "${INSTALL_HOME}"
     ensure_judge_user
     prepare_directories
     configure_php_runtime

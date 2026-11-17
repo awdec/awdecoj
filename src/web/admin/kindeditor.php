@@ -1,8 +1,8 @@
-        <link rel="stylesheet" href="../kindeditor/themes/default/default.css" />
-        <link rel="stylesheet" href="../kindeditor/plugins/code/prettify.css" />
-        <script charset="utf-8" src="../kindeditor/kindeditor.js?v=20251217"></script>
-        <script charset="utf-8" src="../kindeditor/lang/zh_CN.js"></script>
-        <script charset="utf-8" src="../kindeditor/plugins/code/prettify.js"></script>
+        <link rel="stylesheet" href="<?php echo $admin_path_fix?>kindeditor/themes/default/default.css" />
+        <link rel="stylesheet" href="<?php echo $admin_path_fix?>kindeditor/plugins/code/prettify.css" />
+        <script charset="utf-8" src="<?php echo $admin_path_fix?>kindeditor/kindeditor.js?v=20251217"></script>
+        <script charset="utf-8" src="<?php echo $admin_path_fix?>kindeditor/lang/zh_CN.js"></script>
+        <script charset="utf-8" src="<?php echo $admin_path_fix?>kindeditor/plugins/code/prettify.js"></script>
         <script>
 function upload(file,editor1){
 	
@@ -54,9 +54,9 @@ if(!kindeditorSeted){
                 KindEditor.ready(function(K) {
                         let editor1 = K.create('textarea.kindeditor', {
                                 width : '100%',
-                                cssPath : '../kindeditor/plugins/code/prettify.css',
-                                uploadJson : '../kindeditor/php/upload_json.php',
-                                fileManagerJson : '../kindeditor/php/file_manager_json.php',
+                                cssPath : '<?php echo $admin_path_fix?>kindeditor/plugins/code/prettify.css',
+                                uploadJson : '<?php echo $admin_path_fix?>kindeditor/php/upload_json.php',
+                                fileManagerJson : '<?php echo $admin_path_fix?>kindeditor/php/file_manager_json.php',
                                 allowFileManager : false,
                                 allowImageRemote: true,
                                 filterMode:false,

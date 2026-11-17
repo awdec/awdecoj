@@ -1,6 +1,6 @@
 </div>
 </div>
-<script src="<?php echo $OJ_CDN_URL.$path_fix."theme"?>/css/semantic.min.js"></script>
+<script src="<?php echo $OJ_CDN_URL."/theme"?>/js/semantic.min.js"></script>
     <style>
     .footer {
         line-height: 1.4285em;
@@ -22,13 +22,11 @@
     <?php include(dirname(__FILE__)."/js.php");?>
     <div class="footer">
         <div class="ui center aligned container" title="如果你想移除这个信息，请编辑theme/footer.php" >
-            <div><?php echo $domain==$DOMAIN?$OJ_NAME:ucwords($OJ_NAME)."'s OJ"?> is powered by <a style="color: inherit !important;" class=" " title="GitHub"
-                    target="_blank" rel="noreferrer noopener" href="https://github.com/zhblue/hustoj">HUSTOJ</a>, Theme
-                by <a style="color: inherit !important;" href="https://github.com/syzoj">SYZOJ</a></div>
+            <div>ZSTUOJ is powered by HUSTOJ, Authored by awdec</div>
          <!--   <div> Running on <a href='https://debian.org' target='_blank'>Debian11</a> / <a href='https://www.loongson.cn' target='_blank'>Loongson 3A3000</a> </div> -->
             <?php if ($OJ_BEIAN) { ?>
             <div>
-            <img src="image/icp.png">
+            <img src="/image/icp.png">
                 <a href="https://beian.miit.gov.cn/" style="text-decoration: none; color: #444444;"
                     target="_blank"><?php echo $OJ_BEIAN; ?></a>
             </div>
@@ -37,10 +35,10 @@
     </div>
     </div>
 <?php if (isset($_SESSION[$OJ_NAME.'_user_id'])){ ?>
-        <iframe id="sk" src="session.php" height=0px width=0px ></iframe>
+        <iframe id="sk" src="/api/session.php" style="display:none"></iframe>
         <script>
         $(document).ready(function(){
-                window.setTimeout("$('#sk').attr('src','session.php');",1200000);
+                window.setTimeout("$('#sk').attr('src','/api/session.php');",1200000);
         });
         </script>
 

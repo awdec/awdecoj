@@ -13,12 +13,8 @@
 <table class="table">
   <tbody>
     <tr>
-      <td><a class='btn btn-block btn-sm' href="../status.php" target="_top"><b><?php echo $MSG_SEEOJ?></b></a></td>
+      <td><a class='btn btn-block btn-sm' href="/pages/submission/status.php" target="_top"><b><?php echo $MSG_SEEOJ?></b></a></td>
       <td><p><?php echo $MSG_HELP_SEEOJ?></p></td>
-    </tr>
- <tr>
-      <td><a class='btn btn-block btn-sm' href="langmask.html" target="main"><b>Langmask Calculator </b></a></td>
-      <td><p>计算语言掩码Langmask</p></td>
     </tr>
 
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
@@ -27,73 +23,83 @@
       <td><p><?php echo $MSG_HELP_SETMESSAGE?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-info btn-sm' href="news_list.php" target="main"><b><?php echo $MSG_NEWS."-".$MSG_LIST?></b></a></center></td>
+      <td><center><a class='btn btn-info btn-sm' href="news/news_list.php" target="main"><b><?php echo $MSG_NEWS."-".$MSG_LIST?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_NEWS_LIST?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-info btn-sm' href="news_add_page.php" target="main"><b><?php echo $MSG_NEWS."-".$MSG_ADD?></b></a></center></td>
+      <td><center><a class='btn btn-info btn-sm' href="news/news_add_page.php" target="main"><b><?php echo $MSG_NEWS."-".$MSG_ADD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_ADD_NEWS?></p></td>
     </tr>
   <?php }?>
 
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset( $_SESSION[$OJ_NAME.'_'.'password_setter'] )){?>
     <tr>
-      <td><center><a class='btn btn-primary btn-sm' href="user_list.php" target="main"><b><?php echo $MSG_USER."-".$MSG_LIST?></b></a></center></td>
+      <td><center><a class='btn btn-primary btn-sm' href="user/user_list.php" target="main"><b><?php echo $MSG_USER."-".$MSG_LIST?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_USER_LIST?></p></td>
     </tr>
   <?php }?>
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
     <tr>
-      <td><center><a class='btn btn-primary btn-sm' href="user_add.php" target="main"><b><?php echo $MSG_USER."-".$MSG_ADD?></b></a></center></td>
+      <td><center><a class='btn btn-primary btn-sm' href="user/user_add.php" target="main"><b><?php echo $MSG_USER."-".$MSG_ADD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_USER_ADD?></p></td>
     </tr>
   <?php }?>
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset( $_SESSION[$OJ_NAME.'_'.'password_setter'] )){?>
     <tr>
-      <td><center><a class='btn btn-primary btn-sm' href="changepass.php" target="main"><b><?php echo $MSG_USER."-".$MSG_SETPASSWORD?></b></a></center></td>
+      <td><center><a class='btn btn-primary btn-sm' href="user/changepass.php" target="main"><b><?php echo $MSG_USER."-".$MSG_SETPASSWORD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_SETPASSWORD?></p></td>
     </tr>
   <?php }?>
 
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
     <tr>
-      <td><center><a class='btn btn-primary btn-sm' href="privilege_list.php" target="main"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_LIST?></b></a></center></td>
+      <td><center><a class='btn btn-primary btn-sm' href="user/privilege_list.php" target="main"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_LIST?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_PRIVILEGE_LIST?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-primary btn-sm' href="privilege_add.php" target="main"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_ADD?></b></a></center></td>
+      <td><center><a class='btn btn-primary btn-sm' href="user/privilege_add.php" target="main"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_ADD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_ADD_PRIVILEGE?></p></td>
     </tr>
   <?php }?>
 
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'problem_editor'])){?>
     <tr>
-      <td><center><a class='btn btn-success btn-sm' href="problem_list.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_LIST?></b></a></center></td>
+      <td><center><a class='btn btn-success btn-sm' href="problem/problem_list.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_LIST?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_PROBLEM_LIST?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-success btn-sm' href="problem_add_page.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_ADD?></b></a></center></td>
+      <td><center><a class='btn btn-success btn-sm' href="problem/problem_add_page.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_ADD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_ADD_PROBLEM?></p></td>
+    </tr>
+  <?php }?>
+  <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'problem_importer'])){?>
+    <tr>
+      <td><center><a class='btn btn-success btn-sm' href="problem/problem_import.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_IMPORT?></b></a></center></td>
+      <td><p><?php echo $MSG_HELP_IMPORT_PROBLEM?></p></td>
+    </tr>
+    <tr>
+      <td><center><a class='btn btn-success btn-sm' href="problem/problem_export.php" target="main"><b><?php echo $MSG_PROBLEM."-".$MSG_EXPORT?></b></a></center></td>
+      <td><p><?php echo $MSG_HELP_EXPORT_PROBLEM?></p></td>
     </tr>
   <?php }?>
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'contest_creator'])){?>
     <tr>
-      <td><center><a class='btn btn-warning btn-sm' href="contest_list.php" target="main"><b><?php echo $MSG_CONTEST."-".$MSG_LIST?></b></a></center></td>
+      <td><center><a class='btn btn-warning btn-sm' href="contest/contest_list.php" target="main"><b><?php echo $MSG_CONTEST."-".$MSG_LIST?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_CONTEST_LIST?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-warning btn-sm' href="contest_add.php" target="main"><b><?php echo $MSG_CONTEST."-".$MSG_ADD?></b></a></center></td>
+      <td><center><a class='btn btn-warning btn-sm' href="contest/contest_add.php" target="main"><b><?php echo $MSG_CONTEST."-".$MSG_ADD?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_ADD_CONTEST?></p></td>
     </tr>
   <?php }?>
 
   <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
     <tr>
-      <td><center><a class='btn btn-danger btn-sm' href="rejudge.php" target="main"><b><?php echo $MSG_SYSTEM."-".$MSG_REJUDGE?></b></a></center></td>
+      <td><center><a class='btn btn-danger btn-sm' href="problem/rejudge.php" target="main"><b><?php echo $MSG_SYSTEM."-".$MSG_REJUDGE?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_REJUDGE?></p></td>
     </tr>
     <tr>
-      <td><center><a class='btn btn-danger btn-sm' href="../online.php" target="main"><b><?php echo $MSG_SYSTEM."-".$MSG_HELP_ONLINE?></b></a></center></td>
+      <td><center><a class='btn btn-danger btn-sm' href="/pages/user/online.php" target="main"><b><?php echo $MSG_SYSTEM."-".$MSG_HELP_ONLINE?></b></a></center></td>
       <td><p><?php echo $MSG_HELP_ONLINE?></p></td>
     </tr>
     <!-- <tr>

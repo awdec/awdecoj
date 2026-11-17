@@ -152,7 +152,7 @@ check_project_files() {
         "${INSTALL_SCRIPT}"
         "${PROJECT_ROOT}/src/web/include/db_info.inc.php.example"
         "${PROJECT_ROOT}/src/web/theme/index.php"
-        "${PROJECT_ROOT}/src/web/theme/jquery.min.js"
+        "${PROJECT_ROOT}/src/web/theme/js/jquery.min.js"
         "${PROJECT_ROOT}/src/install/db.sql"
         "${PROJECT_ROOT}/src/install/judge.conf"
         "${PROJECT_ROOT}/src/install/java0.policy"
@@ -279,8 +279,8 @@ main() {
     check_project_files
     validate_inputs
     confirm_deploy
-    write_credentials
     run_install
+    write_credentials
     print_next_steps
 }
 

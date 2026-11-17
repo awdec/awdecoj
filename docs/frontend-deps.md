@@ -9,25 +9,24 @@
 | 库 | 版本 | 文件 | 引入位置 | 备注 |
 |---|---|---|---|---|
 | jQuery | 3.6.1 | `vendor/jquery/jquery-latest.js` | `theme/header.php`（前台全站） | 前台主 jQuery |
-| jQuery | 3.6.1 | `theme/jquery.min.js` | `admin/admin-header.php:18`、`admin/menu2.php:15` | 后台独立引入 |
-| Bootstrap CSS | 3.3.0 | `theme/bootstrap.min.css` | `admin/admin-header.php`（**仅后台**） | Phase C-front 后前台不再加载；Phase D 已删除过渡补差层 compat.css，前台完全 Semantic 化 |
-| Bootstrap JS | 3.4.1 | `theme/bootstrap.min.js` | `admin/menu2.php:18`（仅后台） | **前台已不再加载**（Phase A 移除，前台无 bootstrap 插件调用） |
-| Bootstrap Theme CSS | 3.3.0 | `theme/bootstrap-theme.min.css` | `admin/menu2.php:13` | 后台在用，勿删 |
-| Semantic UI | 2.4.2 | `theme/css/semantic.min.css` / `theme/css/semantic.min.js` | `theme/css.php` / `theme/footer.php`（全站） | 前台主 UI 框架 |
-| MathJax | 3.2.0 | `theme/js/tex-chtml.js` | `theme/problem.php`、`viewnews.php`、`reinfo.php` | 公式实际渲染者；字体 `theme/js/output/chtml/fonts/woff-v2/`（仅 6 个 woff，缺 Size2 等，见遗留） |
-| marked | 0.7.0 | `theme/js/marked.min.js` | `theme/problem.php`、`contest.php`、`viewnews.php`、`reinfo.php` | 渲染用户可控内容；统一 `.text()` 取源码，输出经 **DOMPurify 消毒**（Phase B）；ceinfo 的死加载已移除 |
-| markdown-it | 14.1.0 | `theme/js/markdown-it.min.js` | `theme/problem.php`（`$OJ_MARKDOWN=="markdown-it"` 分支） | 分支输出亦经 DOMPurify；默认 `html:false`，未强制切换引擎 |
-| DOMPurify | 3.2.6 | `theme/js/purify.min.js` | `theme/problem.php`、`contest.php`、`viewnews.php`、`reinfo.php` | Phase B 新增；对 marked/markdown-it 输出做白名单消毒（strip script/on\*/javascript:） |
-| Chart.js | 2.7.2 | `theme/css/Chart.min.js` | `theme/problemstatus.php`（按页） | Phase A 从全站 footer 改为仅单题统计页 |
-| ECharts | 5.1.1 | `theme/js/echarts.min.js` | `theme/userinfo.php`、`conteststatistics.php` | 按页加载 |
-| Clipboard.js | 1.7.1 | `theme/clipboard.min.js` | `theme/problem.php` | 复制代码 |
-| textFit | 未标注 | `theme/js/textFit.min.js` | `theme/status.php`、`conteststatus.php`、`ceinfo.php`、`reinfo.php` | 榜单文字自适应 |
-| Vue | 2.7.16 | `vendor/vue/vue2.min.js` | `admin/langmask.html:7` | 仅后台语言掩码工具页（入口 `admin/help.php:20`），**在用勿删** |
-| SyntaxHighlighter | 见目录 | `highlight/` | `theme/problem.php`、`showsource.php`、`ceinfo.php` | 第三方目录，勿原地改 |
-| ACE Editor | 见目录 | `ace/` | `theme/submitpage.php` | 第三方目录，勿原地改 |
+| jQuery | 3.6.1 | `theme/js/jquery.min.js` | `admin/admin-header.php:24`、`admin/menu2.php:15` | 后台独立引入 |
+| Bootstrap CSS | 3.3.0 | `theme/css/bootstrap.min.css` | `admin/admin-header.php`（**仅后台**） | Phase C-front 后前台不再加载；Phase D 已删除过渡补差层 compat.css，前台完全 Semantic 化 |
+| Bootstrap JS | 3.4.1 | `theme/js/bootstrap.min.js` | `admin/menu2.php:18`（仅后台） | **前台已不再加载**（Phase A 移除，前台无 bootstrap 插件调用） |
+| Bootstrap Theme CSS | 3.3.0 | `theme/css/bootstrap-theme.min.css` | `admin/menu2.php:13` | 后台在用，勿删 |
+| Semantic UI | 2.4.2 | `theme/css/semantic.min.css` / `theme/js/semantic.min.js` | `theme/css.php` / `theme/footer.php`（全站） | 前台主 UI 框架 |
+| MathJax | 3.2.0 | `theme/js/tex-chtml.js` | `theme/problem/problem.php`、`theme/misc/viewnews.php`、`theme/submission/reinfo.php` | 公式实际渲染者；字体 `theme/js/output/chtml/fonts/woff-v2/`（仅 6 个 woff，缺 Size2 等，见遗留） |
+| marked | 0.7.0 | `theme/js/marked.min.js` | `theme/problem/problem.php`、`theme/contest/contest.php`、`theme/misc/viewnews.php`、`theme/submission/reinfo.php` | 渲染用户可控内容；统一 `.text()` 取源码，输出经 **DOMPurify 消毒**（Phase B）；ceinfo 的死加载已移除 |
+| markdown-it | 14.1.0 | `theme/js/markdown-it.min.js` | `theme/problem/problem.php`（`$OJ_MARKDOWN=="markdown-it"` 分支） | 分支输出亦经 DOMPurify；默认 `html:false`，未强制切换引擎 |
+| DOMPurify | 3.2.6 | `theme/js/purify.min.js` | `theme/problem/problem.php`、`theme/contest/contest.php`、`theme/misc/viewnews.php`、`theme/submission/reinfo.php` | Phase B 新增；对 marked/markdown-it 输出做白名单消毒（strip script/on\*/javascript:） |
+| Chart.js | 2.7.2 | `theme/js/Chart.min.js` | `theme/problem/problemstatus.php`（按页） | Phase A 从全站 footer 改为仅单题统计页 |
+| ECharts | 5.1.1 | `theme/js/echarts.min.js` | `theme/user/userinfo.php`、`theme/contest/conteststatistics.php` | 按页加载 |
+| Clipboard.js | 1.7.1 | `theme/js/clipboard.min.js` | `theme/problem/problem.php` | 复制代码 |
+| textFit | 未标注 | `theme/js/textFit.min.js` | `theme/submission/status.php`、`theme/contest/conteststatus.php`、`theme/submission/ceinfo.php`、`theme/submission/reinfo.php` | 榜单文字自适应 |
+| SyntaxHighlighter | 见目录 | `highlight/` | `theme/problem/problem.php`、`theme/submission/showsource.php`、`theme/submission/ceinfo.php` | 第三方目录，勿原地改 |
+| ACE Editor | 见目录 | `ace/` | `theme/submission/submitpage.php` | 第三方目录，勿原地改 |
 | KindEditor | 见目录 | `kindeditor/` | 后台富文本 | 第三方目录，勿原地改 |
-| Mergely | 见目录 | `mergely/` | `theme/comparesource.php` | 第三方目录，勿原地改 |
-| html5shiv / respond | 未标注 | `theme/js/html5shiv.js`、`respond.min.js` | `theme/lostpassword.php`、`lostpassword2.php`、`contestrank-team.php` | IE8 shim，现代浏览器无意义，可后续清理 |
+| Mergely | 见目录 | `mergely/` | `theme/submission/comparesource.php` | 第三方目录，勿原地改 |
+| html5shiv / respond | 未标注 | `theme/js/html5shiv.js`、`respond.min.js` | `theme/auth/lostpassword.php`、`lostpassword2.php`（contestrank-team.php 已删） | IE8 shim，现代浏览器无意义，可后续清理 |
 
 ## 已移除（Phase A，2026-11-17）
 
@@ -43,6 +42,8 @@
 | 杂项死 JS | — | `theme/js/{jsmind,jsmind.draggable,luogu,markdown,marked.esm,utility}.js` | 无引用；utility.js 为 Node 脚本 |
 
 删除前备份：`/tmp/phaseA-dead-assets-backup-20261117.tar.gz`。
+
+> **2026-11-17 晚路由重组轮补充删除**：KaTeX 字体残留（`theme/fonts/KaTeX_*`、`theme/css/fonts/`）、`theme/mathjax.css`（MathJax v2 字体 CSS）、`theme/css/latin-ext.css`、`theme/fonts/icons.ttf`（重复副本）、`bootstrap/js/`、死模板 `contestrank-team.php`。theme 根层 JS/CSS 已归位 `js/`、`css/`，字体统一 `fonts/`；上表路径已同步。
 
 ## 遗留 / 升级建议
 

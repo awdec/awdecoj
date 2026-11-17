@@ -5,19 +5,19 @@ header("Expires: Sat, 26 Jul 1997 05:00:00 GMT"); // Date in the past
 ////////////////////////////Common head
 $cache_time = 2;
 $OJ_CACHE_SHARE = false;
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/bbcode.php');
-require_once('./include/memcache.php');
-require_once('./include/setlang.php');
-require_once("./include/my_func.inc.php");
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/bbcode.php');
+require_once(OJ_ROOT . '/include/memcache.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 $view_title = "$MSG_STATUS";
 
 if (isset($OJ_LANG)) {
-    require_once("./lang/$OJ_LANG.php");
+    require_once(OJ_ROOT . "/lang/$OJ_LANG.php");
 }
 
-require_once("./include/const.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
 
 
 $str2 = "";
@@ -56,11 +56,11 @@ if (isset($_GET['cid'])) {
                 isset($_SESSION[$OJ_NAME . '_' . "contest_creator"])
         ) $noip = false;
         if ($noip) {
-            $view_errors = "<h2> $MSG_NOIP_WARNING <a href=\"contest.php?cid=$cid\">$MSG_RETURN_CONTEST</a></h2>";
+            $view_errors = "<h2> $MSG_NOIP_WARNING <a href=\"/pages/contest/contest.php?cid=$cid\">$MSG_RETURN_CONTEST</a></h2>";
             $refererUrl = parse_url($_SERVER['HTTP_REFERER']);
             $top = intval($_GET['top']);
             if ($refererUrl['path'] == "/submitpage.php") {
-                $view_errors = "<h2>$MSG_SUBMIT $MSG_SUCCESS! $top </h2><a href=\"contest.php?cid=$cid\">$MSG_RETURN_CONTEST</a></h2>";
+                $view_errors = "<h2>$MSG_SUBMIT $MSG_SUCCESS! $top </h2><a href=\"/pages/contest/contest.php?cid=$cid\">$MSG_RETURN_CONTEST</a></h2>";
             }
             require("theme/error.php");
             exit(0);
@@ -98,12 +98,9 @@ if (isset($_GET['cid'])) {
 $start_first = true;
 $order_str = " ORDER BY `solution_id` DESC ";
 
-// 检查top参数并添加到SQL查询
-if (isset($_GET['top'])) {
-    $top = strval(intval($_GET['top']));
-    if ($top != -1)
-        $sql = $sql . "AND `solution_id`<='" . $top . "' ";
-}
+// 页码分页
+$page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+$page_cnt = 50;
 
 // 检查problem_id参数并添加到SQL查询
 $problem_id = "";
@@ -160,7 +157,7 @@ if (isset($_GET['user_id'])) {
 // 检查language参数并添加到SQL查询
 if (isset($_GET['language'])) {
     $language = intval($_GET['language']);
-    if ($language > count($language_ext) || $language < 0)
+    if ($language >= count($language_ext) || $language < 0)
         $language = -1;
     if ($language != -1) {
         $sql = $sql . "AND solution.`language`=?  ";
@@ -184,62 +181,43 @@ if (isset($_GET['jresult'])) {
 }
 $showsim = isset($_GET['showsim']) ? intval($_GET['showsim']) : 0;
 if (($OJ_SIM & $showsim) > 0) {
-    $fields = "solution.*,users.nick,users.group_name,users.starred,sim.*";
+    $fields = "solution.*,users.nick,users.group_name,sim.*";
 } else {
-    $fields = "solution.*,users.nick,users.group_name,users.starred";
+    $fields = "solution.*,users.nick,users.group_name";
 }
-if (isset($_GET['school']) && trim($_GET['school']) != "" || isset($_GET['group_name']) && trim($_GET['group_name']) != "") {
-    $topwhere = $sql;
-    $sql0 = "select $fields from (select * from solution $topwhere $order_str LIMIT 1500) solution inner join users users on solution.user_id=users.user_id  and users.defunct='N' ";
-    if (!empty($param)) {
-        $values = array_values($param);
-        foreach ($values as $v) {
-            array_push($param, $v);
-        }
-    }
-    if (isset($_GET['school']) && trim($_GET['school']) != "") {
-        $school = trim($_GET['school']);
-        $sql .= " and users.school=? ";
-        array_push($param, trim($_GET['school']));
-        $str2 = $str2 . "&school=" . htmlentities(trim($_GET['school']), ENT_QUOTES);
-    }
-    if (isset($_GET['group_name']) && trim($_GET['group_name']) != "") {
-        $group_name = trim($_GET['group_name']);
-        $sql .= " and users.group_name=? ";
-        array_push($param, trim($_GET['group_name']));
-        $str2 = $str2 . "&group_name=" . htmlentities(trim($_GET['group_name']), ENT_QUOTES);
-    }
-} else {
-    $topwhere = $sql;
-    if (!empty($param)) {
-        $values = array_values($param);
-        foreach ($values as $v) {
-            array_push($param, $v);
-        }
-    }
-
-    // if ($_SESSION[$OJ_NAME."_user_id"]=='zhblue')echo $sql;
-    $sql0 = "select $fields from ( select * from solution $topwhere $order_str limit 50 )solution inner join users on solution.user_id=users.user_id  and users.defunct='N' ";
+if (isset($_GET['school']) && trim($_GET['school']) != "") {
+    $school = trim($_GET['school']);
+    $sql .= " and users.school=? ";
+    array_push($param, $school);
+    $str2 = $str2 . "&school=" . htmlentities($school, ENT_QUOTES);
+}
+if (isset($_GET['group_name']) && trim($_GET['group_name']) != "") {
+    $group_name = trim($_GET['group_name']);
+    $sql .= " and users.group_name=? ";
+    array_push($param, $group_name);
+    $str2 = $str2 . "&group_name=" . htmlentities($group_name, ENT_QUOTES);
 }
 
+$join = "from solution inner join users on solution.user_id=users.user_id and users.defunct='N'";
 if (($OJ_SIM & $showsim) > 0) {
-    //$old=$sql;
-    $sql = $sql0 . " left join `sim` sim on solution.solution_id=sim.s_id " . $sql;
-    if ($showsim > 0) {
-        $sql .= " and sim.sim>=$showsim";
-        $str2 .= "&showsim=$showsim";
-    }
-
-    //$sql=$sql.$order_str." LIMIT 20";
-} else {
-    $sql = $sql0 . " " . $sql;
+    $join .= " left join `sim` sim on solution.solution_id=sim.s_id";
+    $sql .= " and sim.sim>=$showsim";
+    $str2 .= "&showsim=$showsim";
 }
 
-//echo $sql;
-//exit();
-$sql = $sql . $order_str . " LIMIT 50";
-// if ($_SESSION[$OJ_NAME."_user_id"]=='zhblue')echo $sql;
+$count_sql = "select count(1) $join $sql";
+if (!empty($param)) {
+    $count_rows = pdo_query($count_sql, $param);
+} else {
+    $count_rows = pdo_query($count_sql);
+}
+$view_total_page = max(1, intval(ceil(intval($count_rows[0][0]) / $page_cnt)));
+if ($page > $view_total_page) {
+    $page = $view_total_page;
+}
+$offset = ($page - 1) * $page_cnt;
 
+$sql = "select $fields $join $sql $order_str LIMIT $offset,$page_cnt";
 
 if (!empty($param)) {
     $result = pdo_query($sql, $param);
@@ -252,7 +230,6 @@ if (!empty($result))
 else
     $rows_cnt = 0;
 
-$top = $bottom = -1;
 $cnt = 0;
 if ($start_first) {
     $row_start = 0;
@@ -265,8 +242,6 @@ if ($start_first) {
 $view_status = array();
 
 $last = 0;
-$avg_delay = 0;
-$total_count = 0;
 $need_refresh_remote = false;
 for ($i = 0; $i < $rows_cnt; $i++) {
     $row = $result[$i];
@@ -274,10 +249,6 @@ for ($i = 0; $i < $rows_cnt; $i++) {
     if ($i == 0 && $row['result'] < 4)
         $last = $row['solution_id'];
 
-    if ($top == -1)
-        $top = $row['solution_id'];
-
-    $bottom = $row['solution_id'];
     $flag = (!is_running(intval($row['contest_id'])))
             || isset($_SESSION[$OJ_NAME . '_' . 'source_browser'])
             || isset($_SESSION[$OJ_NAME . '_' . 'administrator'])
@@ -289,25 +260,21 @@ for ($i = 0; $i < $rows_cnt; $i++) {
 
     if ($row['contest_id'] > 0) {
         if (isset($_SESSION[$OJ_NAME . '_' . 'administrator']))
-            $view_status[$i][1] = "<a href='contestrank.php?cid=" . $row['contest_id'] . "&user_id=" . $row['user_id'] . "#" . $row['user_id'] . "' title='" . $row['ip'] . "'>" . $row['user_id'] . "</a>";
+            $view_status[$i][1] = "<a href='/pages/contest/contestrank.php?cid=" . $row['contest_id'] . "&user_id=" . $row['user_id'] . "#" . $row['user_id'] . "' title='" . $row['ip'] . "'>" . $row['user_id'] . "</a>";
         else
-            $view_status[$i][1] = "<a href='contestrank.php?cid=" . $row['contest_id'] . "&user_id=" . $row['user_id'] . "#" . $row['user_id'] . "'>" . $row['user_id'] . "</a>";
+            $view_status[$i][1] = "<a href='/pages/contest/contestrank.php?cid=" . $row['contest_id'] . "&user_id=" . $row['user_id'] . "#" . $row['user_id'] . "'>" . $row['user_id'] . "</a>";
     } else {
         if (isset($_SESSION[$OJ_NAME . '_' . 'administrator']))
-            $view_status[$i][1] = "<a href='userinfo.php?user=" . $row['user_id'] . "' title='" . $row['nick'] . "[" . $row['ip'] . "]'>" . $row['user_id'] . "</a>";
+            $view_status[$i][1] = "<a href='/pages/user/userinfo.php?user=" . $row['user_id'] . "' title='" . $row['nick'] . "[" . $row['ip'] . "]'>" . $row['user_id'] . "</a>";
         else
-            $view_status[$i][1] = "<a href='userinfo.php?user=" . $row['user_id'] . "' title='" . $row['nick'] . "'>" . $row['user_id'] . "</a>";
+            $view_status[$i][1] = "<a href='/pages/user/userinfo.php?user=" . $row['user_id'] . "' title='" . $row['nick'] . "'>" . $row['user_id'] . "</a>";
     }
-    if (isset($row['starred']) && $row['starred'] > 0) {
-        $view_status[$i][1] = "⭐" . $view_status[$i][1] . "<span title='用同名账户给hustoj项目加星，可以点亮此星' >⭐</span>";    //people who starred us ,we star them
-    }
-
     $view_status[$i]['nick'] = "<span title='" . $row['group_name'] . "@" . myLocation($row['ip']) . "'>" . (
             mb_strlen($row['nick']) > 10 ? mb_substr($row['nick'], 0, 7) . "..." : $row['nick']) . "</span>";
 
     if ($row['contest_id'] > 0) {
         if (isset($end_time) && time() < $end_time) {
-            $view_status[$i][2] = "<div><a href='problem.php?cid=" . $row['contest_id'] . "&pid=" . $row['num'] . "'>";
+            $view_status[$i][2] = "<div><a href='/pages/problem/problem.php?cid=" . $row['contest_id'] . "&pid=" . $row['num'] . "'>";
             if (isset($cid)) {
                 $view_status[$i][2] .= $PID[$row['num']];
             } else {
@@ -331,14 +298,14 @@ for ($i = 0; $i < $rows_cnt; $i++) {
                 if (intval($tresult) != 0)   //if the problem will be use remaind contes/exam
                     $view_status[$i][2] .= $PID[$row['num']]; //hide link
                 else
-                    $view_status[$i][2] .= "<a href='problem.php?id=" . $row['problem_id'] . "'>" . $PID[$row['num']] . "</a>";
+                    $view_status[$i][2] .= "<a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $PID[$row['num']] . "</a>";
             } else {
-                $view_status[$i][2] .= "<a href='problem.php?id=" . $row['problem_id'] . "'>" . $row['problem_id'] . "</a>";
+                $view_status[$i][2] .= "<a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $row['problem_id'] . "</a>";
             }
             $view_status[$i][2] .= "</div>";
         }
     } else {
-        $view_status[$i][2] = "<div class=center><a href='problem.php?id=" . $row['problem_id'] . "'>" . $row['problem_id'] . "</a></div>";
+        $view_status[$i][2] = "<div class=center><a href='/pages/problem/problem.php?id=" . $row['problem_id'] . "'>" . $row['problem_id'] . "</a></div>";
     }
 
     switch ($row['result']) {
@@ -394,13 +361,13 @@ for ($i = 0; $i < $rows_cnt; $i++) {
     $view_status[$i][3] = "<span class='hidden' style='display:none' result=" . $row['result'] . "></span>";
     // if ($row['first_time'] == 1) $view_status[$i][3] .= "⭐";
     if (intval($row['result']) == 11 && ((isset($_SESSION[$OJ_NAME . '_' . 'user_id']) && $row['user_id'] == $_SESSION[$OJ_NAME . '_' . 'user_id']) || isset($_SESSION[$OJ_NAME . '_' . 'source_browser']))) {
-        $view_status[$i][3] .= "<a href=ceinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $MSG_Compile_Error . "</a>";
+        $view_status[$i][3] .= "<a href=/pages/submission/ceinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $MSG_Compile_Error . "</a>";
     } else if ((((intval($row['result']) == 8 || intval($row['result']) == 7 || intval($row['result']) == 5 || intval($row['result']) == 6) && ($OJ_SHOW_DIFF || isset($_SESSION[$OJ_NAME . '_' . 'source_browser']))) || $row['result'] == 10 || $row['result'] == 13) && ((isset($_SESSION[$OJ_NAME . '_' . 'user_id']) && $row['user_id'] == $_SESSION[$OJ_NAME . '_' . 'user_id']) || isset($_SESSION[$OJ_NAME . '_' . 'source_browser']))) {
-        $view_status[$i][3] .= "<a href=reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $judge_result[$row['result']] . $mark . "</a>";
+        $view_status[$i][3] .= "<a href=/pages/submission/reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $judge_result[$row['result']] . $mark . "</a>";
     } else {
         if (!$lock || $lock_time > $row['in_date'] || $row['user_id'] == $_SESSION[$OJ_NAME . '_' . 'user_id']) {
             if ($OJ_SIM && isset($row['sim']) && $row['sim'] > 80 && $row['sim_s_id'] != $row['s_id']) {
-                $view_status[$i][3] .= "<a href=reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>*" . $judge_result[$row['result']];
+                $view_status[$i][3] .= "<a href=/pages/submission/reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>*" . $judge_result[$row['result']];
 
                 if ($row['result'] != 4 && isset($row['pass_rate']) && $row['pass_rate'] != 1)
                     $view_status[$i][3] .= $mark . "</a>";
@@ -408,7 +375,7 @@ for ($i = 0; $i < $rows_cnt; $i++) {
                     $view_status[$i][3] .= "</a>";
 
                 if (isset($_SESSION[$OJ_NAME . '_' . 'source_browser'])) {
-                    $view_status[$i][3] .= "<a href=comparesource.php?left=" . $row['sim_s_id'] . "&right=" . $row['solution_id'] . " class='ui label teal' target=original>" . $row['sim_s_id'] . "(" . $row['sim'] . "%)</a>";
+                    $view_status[$i][3] .= "<a href=/pages/submission/comparesource.php?left=" . $row['sim_s_id'] . "&right=" . $row['solution_id'] . " class='ui label teal' target=original>" . $row['sim_s_id'] . "(" . $row['sim'] . "%)</a>";
                 } else {
                     $view_status[$i][3] .= "<span class='ui label teal'>" . $row['sim_s_id'] . "</span>";
                 }
@@ -417,7 +384,7 @@ for ($i = 0; $i < $rows_cnt; $i++) {
                     $view_status[$i][3] .= "<span sid='" . $row['sim_s_id'] . "' class='original'></span>";
                 }
             } else {
-                $view_status[$i][3] .= "<a href=reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $judge_result[$row['result']] . $mark . "</a>";
+                $view_status[$i][3] .= "<a href=/pages/submission/reinfo.php?sid=" . $row['solution_id'] . " class='" . $judge_color[$row['result']] . "' title='$MSG_Tips'>" . $judge_result[$row['result']] . $mark . "</a>";
             }
         } else {
             $view_status[$i][3] = "----";
@@ -448,7 +415,7 @@ for ($i = 0; $i < $rows_cnt; $i++) {
                     || (isset($_SESSION[$OJ_NAME . '_' . 'user_id']) && strtolower($row['user_id']) == strtolower($_SESSION[$OJ_NAME . '_' . 'user_id']))
                     || isset($_SESSION[$OJ_NAME . '_' . 'source_browser'])
             )
-                $view_status[$i][6] = "<a target=_self href=showsource.php?id=" . $row['solution_id'] . ">" . $language_name[$row['language']] . "</a>";
+                $view_status[$i][6] = "<a target=_self href=/pages/submission/showsource.php?id=" . $row['solution_id'] . ">" . $language_name[$row['language']] . "</a>";
             else
                 $view_status[$i][6] = $language_name[$row['language']];
 
@@ -478,13 +445,7 @@ for ($i = 0; $i < $rows_cnt; $i++) {
         $view_status[$i][7] = "----";
     }
 
-    $used = (strtotime($row['judgetime']) - strtotime($row['in_date']));
-    if ($used > 0) {
-        $avg_delay += floatval($used);
-        $total_count++;
-    }
     if (isset($_SESSION[$OJ_NAME . '_' . 'administrator'])) {
-        // $view_status[$i][8] = substr($row['in_date'], 5) . "[" . $used . "]";
         $view_status[$i][8] = $row['in_date'];
 
         // echo '<pre>';
@@ -495,15 +456,14 @@ for ($i = 0; $i < $rows_cnt; $i++) {
     } else
         $view_status[$i][8] = $row['in_date'];
 }
-if ($total_count > 0) $avg_delay /= $total_count;
 
 /////////////////////////Template
 if (isset($_GET['cid']))
-    require("theme/conteststatus.php");
+    require("theme/contest/conteststatus.php");
 else
-    require("theme/status.php");
+    require("theme/submission/status.php");
 
 /////////////////////////Common foot
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 

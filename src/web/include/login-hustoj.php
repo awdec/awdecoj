@@ -1,5 +1,5 @@
 <?php 
-	require_once("./include/my_func.inc.php");
+	require_once(__DIR__ . '/my_func.inc.php');
     
 	function check_login($user_id,$password){
 		global $ip,$view_errors,$OJ_EXAM_CONTEST_ID,$MSG_WARNING_DURING_EXAM_NOT_ALLOWED,$MSG_WARNING_LOGIN_FROM_DIFF_IP;	

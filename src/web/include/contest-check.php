@@ -1,5 +1,5 @@
 <?php
-require_once("include/curl.php");
+require_once(__DIR__ . '/curl.php');
 require_once(dirname(__FILE__)."/bbcode.php");
 $unixnow = time();
 $cid = abs(intval($_GET['cid']));
@@ -144,16 +144,16 @@ if (!$contest_ok) {
     $view_errors .= "<br><br>";
 
     $view_errors .= "<div class='btn-group'>";
-    $view_errors .= "<a href=contestrank.php?cid=$view_cid class='btn btn-primary'>$MSG_STANDING</a>";
-    $view_errors .= "<a href=contestrank-oi.php?cid=$view_cid class='btn btn-primary'>OI$MSG_STANDING</a>";
-    $view_errors .= "<a href=conteststatistics.php?cid=$view_cid class='btn btn-primary'>$MSG_STATISTICS</a>";
+    $view_errors .= "<a href=/pages/contest/contestrank.php?cid=$view_cid class='btn btn-primary'>$MSG_STANDING</a>";
+    $view_errors .= "<a href=/pages/contest/contestrank-oi.php?cid=$view_cid class='btn btn-primary'>OI$MSG_STANDING</a>";
+    $view_errors .= "<a href=/pages/contest/conteststatistics.php?cid=$view_cid class='btn btn-primary'>$MSG_STATISTICS</a>";
     $view_errors .= "</div>";
 
     $view_errors .= "<br><br>";
     $view_errors .= "<table align=center width=80%>";
     $view_errors .= "<tr align='center'>";
     $view_errors .= "<td>";
-    $view_errors .= "<form class=form-inline method=post action=contest.php?cid=$cid>";
+    $view_errors .= "<form class=form-inline method=post action=/pages/contest/contest.php?cid=$cid>";
     $view_errors .= "<input class=input-mini type=password name=password value='' placeholder=$MSG_CONTEST-$MSG_PASSWORD>";
     $view_errors .= "<button class='form-control'>$MSG_SUBMIT</button>";
     $view_errors .= "</form>";

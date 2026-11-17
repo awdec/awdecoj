@@ -1,10 +1,10 @@
 <?php
-require_once("./include/db_info.inc.php");
+require_once(__DIR__ . "/../include/db_info.inc.php");
 if (isset($OJ_REGISTER) && !$OJ_REGISTER) exit(0);
-require_once("./include/my_func.inc.php");
-require_once('./include/setlang.php');
-require_once("./include/email.class.php");     // 新版本的邮件发送信息请填写到db_info.inc.php
-if (isset($OJ_CSRF) && $OJ_CSRF) require_once("./include/csrf_check.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . "/include/email.class.php");     // 新版本的邮件发送信息请填写到db_info.inc.php
+if (isset($OJ_CSRF) && $OJ_CSRF) require_once(OJ_ROOT . "/include/csrf_check.php");
 
 // 初始化错误信息和计数器
 $err_str = "";
@@ -187,7 +187,7 @@ $rows = pdo_query($sql, $user_id, $email, $ip, $password, $nick, $school, $emplo
 
 //发送激活邮件
 if (isset($OJ_EMAIL_CONFIRM) && $OJ_EMAIL_CONFIRM) {
-    $link = 'http://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['REQUEST_URI']) . "active.php?code=" . $_SESSION[$OJ_NAME . '_' . 'activecode'];
+    $link = 'http://' . $_SERVER['HTTP_HOST'] . "/pages/auth/active.php?code=" . $_SESSION[$OJ_NAME . '_' . 'activecode'];
     email($email, "$MSG_ACTIVE_YOUR_ACCOUNT",
             "$MSG_CLICK_COPY $MSG_ACTIVE_YOUR_ACCOUNT $user_id :\n " . $link);
 
@@ -219,8 +219,8 @@ if (!isset($OJ_REG_NEED_CONFIRM) || !$OJ_REG_NEED_CONFIRM) {
         }
         $_SESSION[$OJ_NAME . '_' . 'ac'] = array();
         $_SESSION[$OJ_NAME . '_' . 'sub'] = array();
-        if ($OJ_SaaS_ENABLE && $domain == $DOMAIN) header("location:modifypage.php#MyOJ");
-         else header("location:index.php");
+        if ($OJ_SaaS_ENABLE && $domain == $DOMAIN) header("location:/pages/auth/modifypage.php#MyOJ");
+         else header("Location: /");
     }
 }else{
     ?>

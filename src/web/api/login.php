@@ -1,8 +1,8 @@
 <?php
-require_once("./include/db_info.inc.php");
-require_once("./include/my_func.inc.php");
-require_once('./include/setlang.php');
-if (isset($OJ_CSRF) && $OJ_CSRF) require_once("./include/csrf_check.php");
+require_once(__DIR__ . "/../include/db_info.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
+require_once(OJ_ROOT . '/include/setlang.php');
+if (isset($OJ_CSRF) && $OJ_CSRF) require_once(OJ_ROOT . "/include/csrf_check.php");
 $use_cookie = false;
 $login = false;
 if ($OJ_LONG_LOGIN && isset($_COOKIE[$OJ_NAME . "_user"]) && isset($_COOKIE[$OJ_NAME . "_check"])) {
@@ -45,7 +45,7 @@ if (!$use_cookie) {
         exit(0);
     }
     $view_errors = "";
-    require_once("./include/login-" . $OJ_LOGIN_MOD . ".php");
+    require_once(OJ_ROOT . "/include/login-" . $OJ_LOGIN_MOD . ".php");
     $user_id = $_POST['user_id'];
     $password = $_POST['password'];
     $fiveMinutesAgo = date('Y-m-d H:i:s', strtotime("-5 minutes"));
@@ -114,13 +114,13 @@ if ($login) {
     }
     echo "<script language='javascript'>\n";
     if (isset($_SESSION[$OJ_NAME . "_administrator"]))
-        echo "window.location.href='index.php';\n";
+        echo "window.location.href='/';\n";
     else if (isset($_SESSION[$OJ_NAME . "_contest_creator"]))
-        echo "window.location.href='contest.php?my';\n";
+        echo "window.location.href='/pages/contest/contest.php?my';\n";
     else if ($OJ_NEED_LOGIN)
-        echo "window.location.href='index.php';\n";
+        echo "window.location.href='/';\n";
     else
-        echo "setTimeout('history.go(-2)',500);\n";
+        echo "window.location.href='/';\n";
     echo "</script>";
 } else {
     if (!$use_cookie && isset($user_id)) {

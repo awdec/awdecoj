@@ -29,7 +29,7 @@ $(document).ready(function(){
 		$("#main").prepend(msg);
   <?php } ?>
   $("form").append("<div id='csrf' />");
-  $("#csrf").load("<?php echo $path_fix?>csrf.php");
+  $("#csrf").load("/api/csrf.php");
   let left=window.innerWidth-parseInt($("#menu").css("width")) - 100;
   left/=2;
   $("#menu").attr("style","margin-left:auto;margin-right:auto;");
@@ -64,7 +64,7 @@ function problem_add_source(sp,pid){
 		console.log(p.find("form").serialize());
 		let ns=p.find("input[name=ns]").val();
 		console.log("new source:"+ns);
-		$.post("admin/ajax.php",p.find("form").serialize());
+		$.post("/admin/ajax.php",p.find("form").serialize());
 		p.parent().append("<span class='ui label green'>"+ns+"</span>");
 		p.html("<span class='ui label green' pid='"+pid+"' onclick='problem_add_source(this,"+pid+");'>+</span>");
 	});

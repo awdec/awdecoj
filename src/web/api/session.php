@@ -1,5 +1,5 @@
 <?php
-require_once OJ_ROOT . '/include/db_info.inc.php';
+require_once __DIR__ . '/../include/db_info.inc.php';
 if (isset($_SESSION[$OJ_NAME . "_user_id"])) {
     $user_id = $_SESSION[$OJ_NAME . "_user_id"];
     $defunct = pdo_query("select defunct from users where user_id=?", $user_id);
@@ -9,7 +9,7 @@ if (isset($_SESSION[$OJ_NAME . "_user_id"])) {
         setcookie($OJ_NAME . "_check", "");
         session_destroy();
         ?>
-        <script>window.top.location.href = "index.php";</script>
+        <script>window.top.location.href = "/";</script>
         <?php
     }
 }

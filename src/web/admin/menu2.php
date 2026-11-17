@@ -3,19 +3,18 @@
   if(isset($OJ_LANG)){
     require_once("../lang/$OJ_LANG.php");
   }
-  $path_fix="../";
 ?>
 
 <html>
 <head>
 <!-- <?php echo "wo cao ni ma"; ?> -->
 <title><?php echo $MSG_ADMIN?></title>
-<link rel="stylesheet" href="<?php echo $OJ_CDN_URL.$path_fix."theme/"?>bootstrap-theme.min.css">
+<link rel="stylesheet" href="<?php echo $OJ_CDN_URL."/theme/"?>css/bootstrap-theme.min.css">
 <!-- jQuery文件。务必在bootstrap.min.js 之前引入 -->
-<script src="<?php echo $OJ_CDN_URL.$path_fix."theme/"?>jquery.min.js"></script>
+<script src="<?php echo $OJ_CDN_URL."/theme/"?>js/jquery.min.js"></script>
 
 <!-- 最新的 Bootstrap 核心 JavaScript 文件 -->
-<script src="<?php echo $OJ_CDN_URL.$path_fix."theme/"?>bootstrap.min.js"></script>
+<script src="<?php echo $OJ_CDN_URL."/theme/"?>js/bootstrap.min.js"></script>
 
 </head>
 
@@ -24,7 +23,7 @@
 <a class='btn btn-sm' href="help.php" target="main" title="<?php echo $MSG_ADMIN?>"><b><?php echo $MSG_ADMIN?></b></a>
 <hr>
 
-<a class='btn btn-sm' href="../status.php" target="_top" title="<?php echo $MSG_HELP_SEEOJ?>"><b><?php echo $MSG_SEEOJ?></b></a><br>
+<a class='btn btn-sm' href="/pages/submission/status.php" target="_top" title="<?php echo $MSG_HELP_SEEOJ?>"><b><?php echo $MSG_SEEOJ?></b></a><br>
 
 <div>
 <div class="btn-group-vertical" role="menu">
@@ -35,8 +34,8 @@
     </button>
     <div class="dropdown-menu">
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
-      <a class="dropdown-item btn-sm" href="news_list.php" target="_blank" title="<?php echo $MSG_HELP_NEWS_LIST?>"><b><?php echo $MSG_NEWS."-".$MSG_LIST?></b></a>
-      <a class="dropdown-item btn-sm" href="news_add_page.php" target="_blank" title="<?php echo $MSG_HELP_ADD_NEWS?>"><b><?php echo $MSG_NEWS."-".$MSG_ADD?></b></a>
+      <a class="dropdown-item btn-sm" href="news/news_list.php" target="_blank" title="<?php echo $MSG_HELP_NEWS_LIST?>"><b><?php echo $MSG_NEWS."-".$MSG_LIST?></b></a>
+      <a class="dropdown-item btn-sm" href="news/news_add_page.php" target="_blank" title="<?php echo $MSG_HELP_ADD_NEWS?>"><b><?php echo $MSG_NEWS."-".$MSG_ADD?></b></a>
 <?php }?>
     </div>
   </div>
@@ -46,19 +45,19 @@
     </button>
     <div class="dropdown-menu">
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset( $_SESSION[$OJ_NAME.'_'.'password_setter'])){?>
-      <a class="dropdown-item btn-sm" href="user_list.php" target="_blank" title="<?php echo $MSG_HELP_USER_LIST?>"><b><?php echo $MSG_USER."-".$MSG_LIST?></b></a>
+      <a class="dropdown-item btn-sm" href="user/user_list.php" target="_blank" title="<?php echo $MSG_HELP_USER_LIST?>"><b><?php echo $MSG_USER."-".$MSG_LIST?></b></a>
 <?php }?>
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'user_adder'])){?>
-      <a class="dropdown-item btn-sm" href="user_add.php" target="_blank" title="<?php echo $MSG_HELP_USER_ADD?>"><b><?php echo $MSG_USER."-".$MSG_ADD?></b></a>
-      <a class="dropdown-item btn-sm" href="user_import.php" target="_blank" title="<?php echo $MSG_HELP_USER_IMPORT ?>"><b><?php echo $MSG_USER."-".$MSG_IMPORT?></b></a>
+      <a class="dropdown-item btn-sm" href="user/user_add.php" target="_blank" title="<?php echo $MSG_HELP_USER_ADD?>"><b><?php echo $MSG_USER."-".$MSG_ADD?></b></a>
+      <a class="dropdown-item btn-sm" href="user/user_import.php" target="_blank" title="<?php echo $MSG_HELP_USER_IMPORT ?>"><b><?php echo $MSG_USER."-".$MSG_IMPORT?></b></a>
 
 <?php }?>
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset( $_SESSION[$OJ_NAME.'_'.'password_setter'])){?>
-      <a class="dropdown-item btn-sm" href="changepass.php" target="_blank" title="<?php echo $MSG_HELP_SETPASSWORD?>"><b><?php echo $MSG_USER."-".$MSG_SETPASSWORD?></b></a>
+      <a class="dropdown-item btn-sm" href="user/changepass.php" target="_blank" title="<?php echo $MSG_HELP_SETPASSWORD?>"><b><?php echo $MSG_USER."-".$MSG_SETPASSWORD?></b></a>
 <?php }?>
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])){?>
-      <a class="dropdown-item btn-sm" href="privilege_list.php" target="_blank" title="<?php echo $MSG_HELP_PRIVILEGE_LIST?>"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_LIST?></b></a>
-      <a class="dropdown-item btn-sm" href="privilege_add.php" target="_blank" title="<?php echo $MSG_HELP_ADD_PRIVILEGE?>"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_ADD?></b></a>
+      <a class="dropdown-item btn-sm" href="user/privilege_list.php" target="_blank" title="<?php echo $MSG_HELP_PRIVILEGE_LIST?>"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_LIST?></b></a>
+      <a class="dropdown-item btn-sm" href="user/privilege_add.php" target="_blank" title="<?php echo $MSG_HELP_ADD_PRIVILEGE?>"><b><?php echo $MSG_USER."-".$MSG_PRIVILEGE."-".$MSG_ADD?></b></a>
 <?php }?>
     </div>
   </div>
@@ -69,12 +68,14 @@
     </button>
     <div class="dropdown-menu">
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'problem_editor'])||isset($_SESSION[$OJ_NAME.'_'.'contest_creator'])) {?>
-      <a class="dropdown-item btn-sm" href="problem_list.php" target="_blank" title="<?php echo $MSG_HELP_PROBLEM_LIST?>"><b><?php echo $MSG_PROBLEM."-".$MSG_LIST?></b></a>
+      <a class="dropdown-item btn-sm" href="problem/problem_list.php" target="_blank" title="<?php echo $MSG_HELP_PROBLEM_LIST?>"><b><?php echo $MSG_PROBLEM."-".$MSG_LIST?></b></a>
 <?php }
       if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'problem_editor'])) {?>
-      <a class="dropdown-item btn-sm" href="problem_add_page.php" target="_blank" title="<?php echo html_entity_decode($MSG_HELP_ADD_PROBLEM)?>"><b><?php echo $MSG_PROBLEM."-".$MSG_ADD?></b></a>
+      <a class="dropdown-item btn-sm" href="problem/problem_add_page.php" target="_blank" title="<?php echo html_entity_decode($MSG_HELP_ADD_PROBLEM)?>"><b><?php echo $MSG_PROBLEM."-".$MSG_ADD?></b></a>
 <?php }
       if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'problem_importer'])) {?>
+      <a class="dropdown-item btn-sm" href="problem/problem_import.php" target="_blank" title="<?php echo $MSG_HELP_IMPORT_PROBLEM?>"><b><?php echo $MSG_PROBLEM."-".$MSG_IMPORT?></b></a>
+      <a class="dropdown-item btn-sm" href="problem/problem_export.php" target="_blank" title="<?php echo $MSG_HELP_EXPORT_PROBLEM?>"><b><?php echo $MSG_PROBLEM."-".$MSG_EXPORT?></b></a>
 <?php }?>
     </div>
   </div>
@@ -86,8 +87,8 @@
     </button>
     <div class="dropdown-menu">
 <?php if (isset($_SESSION[$OJ_NAME.'_'.'administrator'])||isset($_SESSION[$OJ_NAME.'_'.'contest_creator'])){?>
-      <a class="dropdown-item btn-sm" href="contest_list.php" target="_blank"  title="<?php echo $MSG_HELP_CONTEST_LIST?>"><b><?php echo $MSG_CONTEST."-".$MSG_LIST?></b></a>
-      <a class="dropdown-item btn-sm" href="contest_add.php" target="_blank"  title="<?php echo $MSG_HELP_ADD_CONTEST?>"><b><?php echo $MSG_CONTEST."-".$MSG_ADD?></b></a>
+      <a class="dropdown-item btn-sm" href="contest/contest_list.php" target="_blank"  title="<?php echo $MSG_HELP_CONTEST_LIST?>"><b><?php echo $MSG_CONTEST."-".$MSG_LIST?></b></a>
+      <a class="dropdown-item btn-sm" href="contest/contest_add.php" target="_blank"  title="<?php echo $MSG_HELP_ADD_CONTEST?>"><b><?php echo $MSG_CONTEST."-".$MSG_ADD?></b></a>
 <?php }?>
     </div>
   </div>
@@ -98,8 +99,8 @@
       <?php echo $MSG_SYSTEM."-".$MSG_ADMIN ?> <span class="caret"></span>
     </button>
     <div class="dropdown-menu">
-      <a class="dropdown-item btn-sm" href="rejudge.php" target="_blank" title="<?php echo $MSG_HELP_REJUDGE?>"><b><?php echo $MSG_SYSTEM."-".$MSG_REJUDGE?></b></a>      
-      <a class="dropdown-item btn-sm" href="../online.php" target="_blank"><b><?php echo $MSG_SYSTEM."-".$MSG_HELP_ONLINE?></b></a>      
+      <a class="dropdown-item btn-sm" href="problem/rejudge.php" target="_blank" title="<?php echo $MSG_HELP_REJUDGE?>"><b><?php echo $MSG_SYSTEM."-".$MSG_REJUDGE?></b></a>      
+      <a class="dropdown-item btn-sm" href="/pages/user/online.php" target="_blank"><b><?php echo $MSG_SYSTEM."-".$MSG_HELP_ONLINE?></b></a>      
     
     </div>
   </div>

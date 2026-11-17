@@ -7,12 +7,12 @@ header("Expires: Sat, 26 Jul 1997 05:00:00 GMT"); // Date in the past
 $cache_time = 2;
 $OJ_CACHE_SHARE = false;
 
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
-require_once('./include/my_func.inc.php');
+require_once(__DIR__ . '/../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
 $view_title = "$MSG_STATUS";
 
-require_once("./include/const.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
 
 $solution_id = 0;
 // check the top arg

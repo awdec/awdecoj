@@ -27,10 +27,10 @@ src/
 │   ├── judge_client/      # 编译/运行/资源限制/比对（judge_client.cc、okcalls*.h 系统调用白名单）
 │   ├── sim/               # 代码相似度检测（sim_3_01、sim.sh）
 │   └── make.sh            # 编译全部核心并安装到 /usr/bin（需 root）
-├── install/               # 部署资源：db.sql、judge.conf、bak.sh、oomsaver.sh、java0.policy
+├── install/               # 部署资源：db.sql、judge.conf、bak.sh、oomsaver.sh、settle.php（成就结算）、java0.policy
 └── web/                   # PHP 站点根目录
     ├── include/           # 配置、数据库连接、权限、会话、CSRF、公共函数
-    ├── admin/             # 后台管理（题目、公告、用户、比赛、权限）
+    ├── admin/             # 后台管理，按功能域分子目录：problem/ user/ news/ contest/，框架公共页留根目录
     ├── theme/             # 唯一主题（原 template/syzoj，已合并 bs3 共享资源）
     ├── lang/              # 语言文本
     └── ace/ kindeditor/ mergely/ bootstrap/ ...  # 前端第三方资源

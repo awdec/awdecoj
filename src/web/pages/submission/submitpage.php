@@ -1,16 +1,16 @@
 <?php
-require_once('./include/db_info.inc.php');
-require_once('./include/const.inc.php');
-require_once('./include/my_func.inc.php');
-require_once('./include/memcache.php');
-require_once('./include/setlang.php');
-require_once('./include/curl.php');
+require_once(__DIR__ . '/../../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/const.inc.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
+require_once(OJ_ROOT . '/include/memcache.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . '/include/curl.php');
 $view_title = $MSG_SUBMIT;
 if (!isset($_SESSION[$OJ_NAME . '_' . 'user_id'])) {
     if (isset($OJ_GUEST) && $OJ_GUEST) {
         $_SESSION[$OJ_NAME . '_' . 'user_id'] = "Guest";
     } else {
-        $view_errors = "<a href=loginpage.php>$MSG_Login</a>";
+        $view_errors = "<a href=/pages/auth/loginpage.php>$MSG_Login</a>";
         require("theme/error.php");
         exit(0);
     }
@@ -45,7 +45,7 @@ if (isset($_GET['id'])) {
 } else if (isset($_GET['cid']) && isset($_GET['pid'])) {
     $cid = intval($_GET['cid']);
     $pid = intval($_GET['pid']);
-    require_once("contest-check.php");
+    require_once(OJ_ROOT . '/include/contest-check.php');
     $psql = "SELECT problem_id FROM contest_problem WHERE contest_id=? AND num=?";
     $data = pdo_query($psql, $cid, $pid);
     $row = $data[0];
@@ -248,6 +248,6 @@ if ($row[0] > 10) {
 }
 
 /////////////////////////Template
-require("theme/submitpage.php");
+require("theme/submission/submitpage.php");
 /////////////////////////Common foot
 ?>

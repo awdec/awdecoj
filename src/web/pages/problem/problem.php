@@ -2,14 +2,14 @@
 $cache_time = 10;
 $OJ_CACHE_SHARE = false;
 
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/bbcode.php');
-require_once('./include/const.inc.php');
-require_once('./include/my_func.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/bbcode.php');
+require_once(OJ_ROOT . '/include/const.inc.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 if (isset($OJ_LANG)) {
-    require_once("./lang/$OJ_LANG.php");
+    require_once(OJ_ROOT . "/lang/$OJ_LANG.php");
 }
 
 $now = date("Y-m-d H:i", time());
@@ -25,6 +25,12 @@ $co_flag = false;
 if (isset($_GET['id'])) {
     //practice
     $id = intval($_GET['id']);
+    if ($id <= 0) {
+        $view_title = "<title>$MSG_NO_SUCH_PROBLEM!</title>";
+        $view_errors = "<h2>$MSG_NO_SUCH_PROBLEM!</h2>";
+        require("theme/error.php");
+        exit(0);
+    }
     //require("oj-header.php");
 
     $sql = "select c.contest_id,c.title from contest c inner join contest_problem cp on c.contest_id=cp.contest_id and cp.problem_id=?  WHERE ( c.`end_time`>'$now' and c.defunct='N' ) or c.`private`='1' ";
@@ -50,7 +56,7 @@ if (isset($_GET['id'])) {
     //contest
     $cid = intval($_GET['cid']);
     $pid = intval($_GET['pid']);
-    require_once("contest-check.php");
+    require_once(OJ_ROOT . '/include/contest-check.php');
     if (isset($_SESSION[$OJ_NAME . '_' . 'administrator']) || isset($_SESSION[$OJ_NAME . '_' . 'contest_creator']) || isset($_SESSION[$OJ_NAME . '_' . 'problem_editor']))
         $sql = "SELECT langmask,private,defunct FROM `contest` WHERE `contest_id`=?";
     else
@@ -121,7 +127,7 @@ if (count($result) != 1) {
             if (!(isset($OJ_EXAM_CONTEST_ID) || isset($OJ_ON_SITE_CONTEST_ID))) {
                 $view_errors .= "<hr><br>$MSG_PROBLEM_USED_IN:";
                 foreach ($used_in_contests as $contests) {
-                    $view_errors .= "<a class='ui label orange' href='contest.php?cid=" . $contests[0] . "'>" . $contests[1] . " </a><br>";
+                    $view_errors .= "<a class='ui label orange' href='/pages/contest/contest.php?cid=" . $contests[0] . "'>" . $contests[1] . " </a><br>";
 
                 }
                 //echo "</div>";
@@ -135,10 +141,8 @@ if (count($result) != 1) {
         $view_title = "<title>$MSG_NO_SUCH_PROBLEM!</title>";
         $view_errors .= "<h2>$MSG_NO_SUCH_PROBLEM!</h2>";
     }
-    if (!(isset($_SESSION[$OJ_NAME . '_administrator']) || isset($_SESSION[$OJ_NAME . '_problem_editor']))) {
-        require("theme/error.php");
-        exit(0);
-    }
+    require("theme/error.php");
+    exit(0);
 } else {
     $row = $result[0];
     $view_title = $row['title'];
@@ -175,8 +179,8 @@ if (file_exists($solution_file)) {
 }
 //if($row['spj']<=1) $row['description']=aaiw($row['description']);
 /////////////////////////Template
-require("theme/problem.php");
+require("theme/problem/problem.php");
 /////////////////////////Common foot
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 ?>

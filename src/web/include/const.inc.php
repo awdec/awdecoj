@@ -1,7 +1,7 @@
-<?php if(file_exists("include/db_info.inc.php")){
-		require_once("include/db_info.inc.php");
+<?php if(file_exists(__DIR__ . "/db_info.inc.php")){
+		require_once(__DIR__ . "/db_info.inc.php");
 	if(isset($OJ_LANG)){
-		require_once("./lang/$OJ_LANG.php");
+		require_once(__DIR__ . "/../lang/$OJ_LANG.php");
 	}
 }
 //新华社：新闻媒体和网站应当禁用的38个不文明用语

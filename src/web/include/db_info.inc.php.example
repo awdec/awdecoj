@@ -12,8 +12,7 @@ static $DB_HOST = 'localhost'; //数据库服务器ip或域名
 static $DB_NAME = 'jol'; //数据库名
 static $DB_USER = 'hustoj'; //数据库账户
 static $DB_PASS = 'your_db_password_here'; //数据库密码
-static $OJ_NAME = 'HUSTOJ'; //左上角显示的系统名称, 尽量简洁，避免用中文和空格
-static $OJ_HOME = './'; //主页目录
+static $OJ_NAME = 'ZSTUOJ'; //左上角显示的系统名称, 尽量简洁，避免用中文和空格
 static $OJ_ADMIN = 'root@localhost'; //管理员email
 static $SMTP_SERVER = 'smtp.example.com'; //SMTP服务器
 static $SMTP_PORT = 587; //SMTP服务器端口
@@ -23,7 +22,6 @@ static $OJ_DATA = '/home/judge/data'; //测试数据目录
 static $OJ_ONLINE = false; //是否记录在线情况
 static $OJ_LANG = 'cn'; //默认语言, 中文修改为"cn"
 static $OJ_SIM = false; //显示相似度
-static $OJ_DICT = false; //显示在线翻译
 static $OJ_LANGMASK = 33554356; //掩码计算器:https://pigeon-developer.github.io/hustoj-langmask/
 static $OJ_ACE_EDITOR = true; // 是否启用有高亮提示的提交代码输入框
 static $OJ_CSS = 'white.css'; // bing.css | kawai.css | black.css | blue.css | green.css | hznu.css
@@ -45,7 +43,6 @@ static $OJ_REDIS = false; //使用REDIS队列
 static $OJ_REDISSERVER = '127.0.0.1';
 static $OJ_REDISPORT = 6379;
 static $OJ_REDISQNAME = 'hustoj';
-static $SAE_STORAGE_ROOT = 'http://hustoj-web.stor.sinaapp.com/';
 static $OJ_CDN_URL = '';
 static $OJ_BG = '/image/background.jpg'; //背景图片
 static $OJ_LOGIN_MOD = 'hustoj'; //登录模块
@@ -60,24 +57,17 @@ static $OJ_KEEP_TIME = '30'; //登录Cookie有效时间(单位:天)
 static $OJ_AUTO_SHOW_OFF = false; //打开题目默认开启编辑器
 static $OJ_RANK_LOCK_PERCENT = 0; //比赛封榜时间比例
 static $OJ_RANK_LOCK_DELAY = 3600; //赛后封榜持续时间，单位秒
-static $OJ_SHOW_METAL = true; //榜单上是否按比例显示奖牌
 static $OJ_AINO = false; //开启AI防作弊提示
 static $OJ_SHOW_DIFF = true; //是否显示WA的对比说明
 static $OJ_HIDE_RIGHT_ANSWER = true; // 隐藏选择填空的正确答案
-static $OJ_DL_1ST_WA_ONLY = false; //是否只允许下载第一个WA的测试数据
-static $OJ_DOWNLOAD = false; //是否允许下载所有WA的测试数据
 static $OJ_TEST_RUN = false; //提交界面是否允许测试运行
 static $OJ_MATHJAX = true; // 激活mathjax
-static $OJ_BLOCKLY = false; //是否启用Blockly界面
 static $OJ_ENCODE_SUBMIT = false; //是否启用base64编码提交
 static $OJ_OI_1_SOLUTION_ONLY = false; //比赛是否仅保留最后一次提交
-static $OJ_OI_MODE = false; //是否开启OI比赛模式
 static $OJ_BENCHMARK_MODE = false; //测试模式
-static $OJ_CONTEST_RANK_FIX_HEADER = false; //比赛排名水平滚动时固定名单
 static $OJ_NOIP_KEYWORD = 'noip'; // noip模式关键词
 static $OJ_NOIP_HINT = false; //noip比赛中是否显示题目提示
 static $OJ_CONTEST_LIMIT_KEYWORD = '限时'; //比赛中个人限时关键词
-static $OJ_OFFLINE_ZIP_CCF_DIRNAME = true; // 是否强制判断导入离线比赛的目录名
 static $OJ_BEIAN = false; // 备案号
 static $OJ_RANK_HIDDEN = "'admin'"; // 管理员不显示在排名中
 static $OJ_FRIENDLY_LEVEL = 1; //系统友好级别 0-9
@@ -85,7 +75,6 @@ static $OJ_FREE_PRACTICE = false; //自由练习
 static $OJ_SUBMIT_COOLDOWN_TIME = 10; //提交冷却时间，单位秒
 static $OJ_POISON_BOT_COUNT = 10; //机器人投毒起始AC数
 static $OJ_MARKDOWN = 'marked.js'; // marked.js/markdown-it
-static $OJ_INDEX_NEWS_TITLE = '公告'; // 首页显示的文章标题
 static $OJ_DIV_FILTER = false; // 过滤题面中的div
 static $OJ_LIMIT_TO_1_IP = true; // 限制单IP登录
 static $OJ_NO_CONTEST_WATCHER = false; //是否禁止无权限用户观战私有比赛
@@ -97,10 +86,6 @@ static $OJ_FANCY_MP3 = 'http://cdn.hustoj.com/mp3.php'; // 正确时的音效
 
 /* recent contest */
 static $OJ_RECENT_CONTEST = false; // 外部近期比赛聚合
-
-static $OJ_ON_SITE_TEAM_TOTAL = 0; //现场赛队伍总数
-
-static $OJ_OPENID_PWD = 'your_openid_password_here';
 
 
 /* log */
@@ -114,8 +99,6 @@ static $OJ_LOG_URL_PARAM_ENABLED = false;
 static $OJ_LOG_TRACE_ENABLED = false;
 
 static $OJ_SaaS_ENABLE = false;
-static $OJ_MENU_NEWS = true;
-static $OJ_MENU_DROPDOWN = false;
 
 require_once dirname(__FILE__) . '/pdo.php';
 require_once dirname(__FILE__) . '/init.php';

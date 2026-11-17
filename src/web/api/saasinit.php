@@ -1,7 +1,7 @@
 <?php
 
-require_once("./include/db_info.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(__DIR__ . "/../include/db_info.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 
 if (isset($OJ_SaaS_ENABLE) && $OJ_SaaS_ENABLE) {
     if ($_SERVER['HTTP_HOST'] == $DOMAIN && isset($_SESSION[$OJ_NAME . '_user_id'])) {
@@ -13,9 +13,9 @@ if (isset($OJ_SaaS_ENABLE) && $OJ_SaaS_ENABLE) {
         header("location:http://$user_id.$DOMAIN");
         exit();
     }
-    header("location:modifypage.php");
+    header("location:/pages/auth/modifypage.php");
 } else {
 
-    header("location:index.php");
+    header("Location: /");
 
 }

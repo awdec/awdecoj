@@ -10,5 +10,5 @@ if (isset($_SERVER['HTTP_X_FORWARDED_FOR']) && !empty(trim($_SERVER['HTTP_X_FORW
     $tmp_ip = explode(',', $REMOTE_ADDR);
     $ip = (htmlentities($tmp_ip[0], ENT_QUOTES, "UTF-8"));
 }
-header("location:http://your.public.domain.com/session.php?lip=" . ip2long($ip));
+header("location:http://your.public.domain.com/api/session.php?lip=" . ip2long($ip));
 // 修改上面的域名、服务地址为你的公网服务器地址。

@@ -27,67 +27,6 @@
             </div>
             <?php } ?>
 
-            <h4 class="ui top attached block header"><i class="ui info icon"></i><?php echo $MSG_NEWS; ?></h4>
-            <div class="ui bottom attached segment">
-                <table class="ui very basic table">
-                    <thead>
-                        <tr>
-                            <th><?php echo $MSG_TITLE; ?></th>
-                            <th><?php echo $MSG_TIME; ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php
-                        $sql_news =
-                            "select * FROM `news` WHERE `defunct`!='Y' ORDER BY `importance` desc,`time` DESC LIMIT 10";
-                        $result_news = mysql_query_cache($sql_news);
-                        if ($result_news) {
-                            foreach ($result_news as $row) {
-                                echo '<tr>' .
-                                    '<td>' .
-                                    "<a href=\"viewnews.php?id=" .
-                                    $row['news_id'] .
-                                    "\">" .
-                                    $row['title'] .
-                                    '</a></td>' .
-                                    '<td>' .
-                                    $row['time'] .
-                                    '</td>' .
-                                    '</tr>';
-                            }
-                        } else {
-                            echo 'check database connection or account ! ';
-                        }
-                        ?>
-                    </tbody>
-                </table>
-            </div>
-			<?php if (isset($pages) && $pages > 1) {
-       echo "<div style='display:inline;'>";
-       echo "<div class='ui pagination menu' style='box-shadow:none;'>";
-       echo "<a class='icon item' href='index.php?page=" . strval(1) . "'><i class='fast backward icon'></i></a>";
-       echo "<a class='icon item' href='index.php?page=" .
-           ($page == 1 ? strval(1) : strval($page - 1)) .
-           "'><i class='left chevron icon'></i></a>";
-       for ($i = $spage; $i <= $epage; $i++) {
-           echo "<a class='" .
-               ($page == $i ? 'active ' : '') .
-               "item' title='go to page' href='index.php?page=" .
-               $i .
-               "'>" .
-               $i .
-               '</a>';
-       }
-       echo "<a class='icon item' href='index.php?page=" .
-           ($page == $pages ? strval($page) : strval($page + 1)) .
-           "'><i class='right chevron icon'></i></a>";
-       echo "<a class='icon item' href='index.php?page=" .
-           strval($pages) .
-           "'><i class='fast forward icon'></i></a>";
-       echo '</div>';
-       echo '</div>';
-   } ?>
-
 <?php
 $month_id = mysql_query_cache(
     'select solution_id from solution where  in_date<date_add(curdate(),interval -day(curdate())+1 DAY) order by solution_id desc limit 1;',
@@ -100,20 +39,23 @@ if (!empty($month_id) && isset($month_id[0][0])) {
 $view_month_rank = mysql_query_cache(
     "select user_id,nick,count(distinct(problem_id)) ac from solution where solution_id>$month_id and problem_id>0  $not_in_noip_contests and user_id not in (" .
         $OJ_RANK_HIDDEN .
-        ')  and result=4 and first_time=1 group by user_id,nick order by ac desc limit 10',
+        ')  and result=4 and first_time=1 group by user_id,nick order by ac desc limit 3',
 );
 if (!empty($view_month_rank)) { ?>
             <h4 class="ui top attached block header"><i class="ui star icon"></i><?php echo '本月之星'; ?></h4>
             <div class="ui bottom attached segment">
                 <table class="ui very basic center aligned table" style="table-layout: fixed; ">
                     <tbody>
-        <?php foreach ($view_month_rank as $row) {
+        <?php
+        $month_medals = ['🥇', '🥈', '🥉'];
+        foreach ($view_month_rank as $rank => $row) {
             echo '<tr>' .
-                "<td><a target='_blank' href='userinfo.php?user=" .
+                "<td><a target='_blank' href='/pages/user/userinfo.php?user=" .
                 htmlentities($row[0], ENT_QUOTES, 'UTF-8') .
-                "'>⭐" .
+                "'>" .
+                $month_medals[$rank] .
                 htmlentities($row[0], ENT_QUOTES, 'UTF-8') .
-                '⭐</a></td>' .
+                '</a></td>' .
                 '<td>' .
                 $row[1] .
                 '</td>' .
@@ -130,27 +72,6 @@ if (!empty($view_month_rank)) { ?>
 /* 本月之星  */
 ?>
 
-            <h4 class="ui top attached block header"><i class="ui star icon"></i><?php echo $OJ_INDEX_NEWS_TITLE; ?></h4>
-            <div class="ui bottom attached segment">
-                <table class="ui very basic left aligned table" style="table-layout: fixed; ">
-                    <tbody>
-
-                        <?php
-                        $sql_news = "select * FROM `news` WHERE `defunct`!='Y' AND `title`='$OJ_INDEX_NEWS_TITLE' ORDER BY `importance` ASC,`time` DESC LIMIT 10";
-                        $result_news = mysql_query_cache($sql_news);
-                        if ($result_news) {
-                            foreach ($result_news as $row) {
-                                echo '<tr>' .
-                                    '<td>' .
-                                    bbcode_to_html($row['content']) .
-                                    '</td></tr>';
-                            }
-                        }
-                        ?>
-
-                    </tbody>
-                </table>
-            </div>
         </div>
         <div class="five wide column">
             <h4 class="ui top attached block header"><i class="ui calendar icon"></i><?php echo $MSG_RECENT_CONTEST; ?></h4>
@@ -172,7 +93,7 @@ if (!empty($view_month_rank)) { ?>
                         foreach ($result_contests as $row) {
                             echo '<tr>' .
                                 '<td>' .
-                                "<a href=\"contest.php?cid=" .
+                                "<a href=\"/pages/contest/contest.php?cid=" .
                                 $row['contest_id'] .
                                 "\">" .
                                 $row['title'] .

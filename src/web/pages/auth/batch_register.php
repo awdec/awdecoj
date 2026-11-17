@@ -1,10 +1,10 @@
 <?php
 $cache_time = 10;
 $OJ_CACHE_SHARE = false;
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
-require_once('./include/my_func.inc.php');
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . '/include/my_func.inc.php');
 
 if (!isset($_SESSION[$OJ_NAME . '_administrator']) && !isset($_SESSION[$OJ_NAME . '_user_adder'])) {
     $view_errors = "<a href=./loginpage.php>$MSG_Login</a>";
@@ -21,7 +21,7 @@ $skipped = 0;
 $errors = 0;
 
 if (isset($_POST['do'])) {
-    require_once('./include/check_post_key.php');
+    require_once(OJ_ROOT . '/include/check_post_key.php');
     $ulist = trim((string)$_POST['ulist']);
     $lines = preg_split('/\r\n|\r|\n/', $ulist);
     $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '127.0.0.1';
@@ -125,12 +125,12 @@ include("theme/header.php");
     <h1>批量注册用户</h1>
     <p>每行一条，格式：<code>user_id,nick,employee_num</code>（也支持空格分隔）。默认密码固定为 <code>123456</code>。</p>
 
-    <form action="batch_register.php" method="post" class="ui form">
+    <form action="/pages/auth/batch_register.php" method="post" class="ui form">
         <div class="field">
             <label>批量输入</label>
             <textarea name="ulist" rows="12" style="width:100%;" placeholder="u1001,张三,20230001\nu1002,李四,20230002"><?php echo htmlentities($ulist, ENT_QUOTES, 'UTF-8'); ?></textarea>
         </div>
-        <?php require_once('./include/set_post_key.php'); ?>
+        <?php require_once(OJ_ROOT . '/include/set_post_key.php'); ?>
         <button name="do" type="submit" class="ui button">开始批量注册</button>
         <button type="reset" class="ui button">重置</button>
     </form>
@@ -148,7 +148,7 @@ include("theme/header.php");
 </div>
 <?php include("theme/footer.php"); ?>
 <?php
-if (file_exists('./include/cache_end.php')) {
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php')) {
+    require_once(OJ_ROOT . '/include/cache_end.php');
 }
 ?>

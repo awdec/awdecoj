@@ -9,17 +9,24 @@ $cache_time = 30;
  */
 $OJ_CACHE_SHARE = false;
 
-require_once('./include/cache_start.php');
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
+require_once(__DIR__ . '/../../include/cache_start.php');
+require_once(OJ_ROOT . '/include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
 
 $view_title = "$OJ_NAME";
 
-require_once("./include/const.inc.php");
+require_once(OJ_ROOT . "/include/const.inc.php");
 
 // 获取问题ID和页面参数
-if (isset($_GET['id']))
-    $id = intval($_GET['id']);
+$id = isset($_GET['id']) ? intval($_GET['id']) : 0;
+$sql = "SELECT 1 FROM `problem` WHERE `problem_id`=?";
+if ($id <= 0 || empty(pdo_query($sql, $id))) {
+    $view_errors = "<h2>$MSG_NO_SUCH_PROBLEM!</h2>";
+    require("theme/error.php");
+    exit(0);
+}
+
+$now = date('Y-m-d H:i', time());
 
 if (isset($_GET['page']))
     $page = strval(intval($_GET['page']));
@@ -32,7 +39,6 @@ else
  * 检查是否存在NOIP关键词限制，如果有正在进行的相关比赛则显示警告信息
  */
 if (isset($OJ_NOIP_KEYWORD) && $OJ_NOIP_KEYWORD) {
-    $now = date('Y-m-d H:i', time());
     $sql = "select count(contest_id) from contest where start_time<'$now' and end_time>'$now' and title like '%$OJ_NOIP_KEYWORD%'";
     $row = pdo_query($sql);
     $cols = $row[0];
@@ -84,7 +90,7 @@ $result = pdo_query($sql, $id);
 
 foreach ($result as $row) {
     $view_problem[$i][0] = $jresult[$row[0]];
-    $view_problem[$i][1] = "<a href=status.php?problem_id=$id&jresult=" . $row[0] . ">" . $row[1] . "</a>";
+    $view_problem[$i][1] = "<a href=/pages/submission/status.php?problem_id=$id&jresult=" . $row[0] . ">" . $row[1] . "</a>";
 
     $view_problem_title[$i] = $jresult[$row[0]];
     $view_problem_number[$i] = $row[1];
@@ -119,9 +125,9 @@ if ($start + $sz > $acuser)
 /**
  * 检查问题是否在进行中的比赛中
  */
-$sql = "SELECT 1 FROM `contest_problem` WHERE `problem_id`=$id AND `contest_id` IN (SELECT `contest_id` FROM `contest` WHERE `start_time`<? AND `end_time`>?)";
-$rrs = pdo_query($sql, $now, $now);
-$flag = count($rrs) == 0;
+$sql = "SELECT 1 FROM `contest_problem` WHERE `problem_id`=? AND `contest_id` IN (SELECT `contest_id` FROM `contest` WHERE `start_time`<? AND `end_time`>?)";
+$rrs = pdo_query($sql, $id, $now, $now);
+$flag = empty($rrs);
 
 /**
  * 检查当前用户是否已通过该问题
@@ -191,7 +197,7 @@ foreach ($result as $row) {
     if (intval($row['att']) > 1)
         $view_solution[$j][1] .= "(" . $row['att'] . ")";
 
-    $view_solution[$j][2] = "<a href='userinfo.php?user=" . $row['user_id'] . "'>" . $row['user_id'] . "</a>";
+    $view_solution[$j][2] = "<a href='/pages/user/userinfo.php?user=" . $row['user_id'] . "'>" . $row['user_id'] . "</a>";
 
     if ($flag)
         $view_solution[$j][3] = "$s_memory KiB";
@@ -207,7 +213,7 @@ foreach ($result as $row) {
         isset($_SESSION[$OJ_NAME . '_' . 'source_browser']))) {
         $view_solution[$j][5] = $language_name[$row['language']];
     } else {
-        $view_solution[$j][5] = "<a target=_blank href=showsource.php?id=" . $row['solution_id'] . ">" . $language_name[$row['language']] . "</a>";
+        $view_solution[$j][5] = "<a target=_blank href=/pages/submission/showsource.php?id=" . $row['solution_id'] . ">" . $language_name[$row['language']] . "</a>";
     }
 
     if ($flag)
@@ -249,9 +255,9 @@ if (isset($_GET['id'])) {
 }
 
 /////////////////////////Template
-require("theme/problemstatus.php");
+require("theme/problem/problemstatus.php");
 /////////////////////////Common foot
-if (file_exists('./include/cache_end.php'))
-    require_once('./include/cache_end.php');
+if (file_exists(OJ_ROOT . '/include/cache_end.php'))
+    require_once(OJ_ROOT . '/include/cache_end.php');
 ?>
 

@@ -6,11 +6,9 @@ require_once './include/cache_start.php';
 require_once './include/db_info.inc.php';
 require_once './include/memcache.php';
 require_once './include/setlang.php';
-require_once './include/bbcode.php';
 $view_title = 'Welcome To Online Judge';
-$result = false;
 if (isset($OJ_ON_SITE_CONTEST_ID)) {
-    header('location:contest.php?cid=' . $OJ_ON_SITE_CONTEST_ID);
+    header('location:/pages/contest/contest.php?cid=' . $OJ_ON_SITE_CONTEST_ID);
     exit();
 }
 ///////////////////////////MAIN
@@ -33,23 +31,6 @@ if (!empty($noip_contests)) {
     $noip_contests = rtrim($noip_contests, ',');
     $not_in_noip_contests = " and contest_id not in ( $noip_contests )";
 }
-//新闻翻页
-$sql = "SELECT COUNT('news_id') AS ids FROM `news` where `defunct`!='Y' ";
-$result = pdo_query($sql);
-$row = $result[0];
-$ids = intval($row['ids']);
-$idsperpage = 15;
-$pages = intval(ceil($ids / $idsperpage));
-if (isset($_GET['page'])) {
-    $page = intval($_GET['page']);
-} else {
-    $page = 1;
-}
-$pagesperframe = 5;
-$frame = intval(ceil($page / $pagesperframe));
-$spage = ($frame - 1) * $pagesperframe + 1;
-$epage = min($spage + $pagesperframe - 1, $pages);
-$sid = ($page - 1) * $idsperpage;
 
 // 获取最近提交统计的起始ID
 // $view_apc_info = "";
@@ -106,7 +87,7 @@ if (
     isset($_COOKIE[$OJ_NAME . '_user']) &&
     isset($_COOKIE[$OJ_NAME . '_check'])
 ) {
-    echo "<script>let xhr=new XMLHttpRequest();xhr.open('GET','login.php',true);xhr.send();setTimeout('location.reload()',800);</script>";
+    echo "<script>let xhr=new XMLHttpRequest();xhr.open('GET','/api/login.php',true);xhr.send();setTimeout('location.reload()',800);</script>";
 }
 
 /////////////////////////Common foot

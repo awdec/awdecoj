@@ -2,6 +2,7 @@
 if (!defined('OJ_ROOT')) {
     define('OJ_ROOT', dirname(__DIR__));
 }
+set_include_path(OJ_ROOT . PATH_SEPARATOR . get_include_path());
 // 启用 XSS 保护，仅对同源资源启用
 header("X-XSS-Protection: 1; mode=block; sameorigin");
 header("X-Download-Options: noopen");
@@ -24,18 +25,18 @@ require_once(dirname(__FILE__)."/memcache.php");
 //if(date('H')<5||date('H')>21||isset($_GET['dark'])) $OJ_CSS="dark.css";
 
 //自动识别语言
-if (isset($_SESSION[$OJ_NAME . '_' . 'OJ_LANG'])) {
+if (isset($_SESSION[$OJ_NAME . '_' . 'OJ_LANG']) && in_array($_SESSION[$OJ_NAME . '_' . 'OJ_LANG'], array("cn", "en"))) {
 	$OJ_LANG=$_SESSION[$OJ_NAME . '_' . 'OJ_LANG'];
-} else if (isset($_COOKIE['lang']) && in_array($_COOKIE['lang'], array("cn", "ug", "en", 'fa', 'ko', 'th'))) {
+} else if (isset($_COOKIE['lang']) && in_array($_COOKIE['lang'], array("cn", "en"))) {
 	$OJ_LANG=$_COOKIE['lang'];
-} else if (isset($_GET['lang']) && in_array($_GET['lang'], array("cn", "ug", "en", 'fa', 'ko', 'th'))) {
+} else if (isset($_GET['lang']) && in_array($_GET['lang'], array("cn", "en"))) {
 	$OJ_LANG=$_GET['lang'];
 } else if (isset($_SERVER['HTTP_ACCEPT_LANGUAGE']) &&   $OJ_LANG != "cn") {
     $userLanguages = explode(',', $_SERVER['HTTP_ACCEPT_LANGUAGE']);
     foreach ($userLanguages as $userLang) {
         $langParts = explode(';', $userLang);
         $lang = strtolower(substr($langParts[0], 0, 2));
-	if (in_array($lang, array("zh", "ug", "en", 'fa', 'ko', 'th'))) {
+	if (in_array($lang, array("zh", "en"))) {
             $OJ_LANG = $lang;
 	    if($lang=="zh") $OJ_LANG="cn";
             break;
@@ -111,7 +112,6 @@ switch($OJ_FRIENDLY_LEVEL) {
 	case 9:
 	   $OJ_GUEST=true;
 	case 8:
-	   $OJ_DOWNLOAD=true;
 	case 7:
 	   $OJ_FREE_PRACTICE=true;
 	case 6:

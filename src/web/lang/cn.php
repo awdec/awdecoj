@@ -138,8 +138,7 @@ $MSG_TOO_SIMPLE = '太简单';
 $MSG_TOO_BAD = '请文明上网';
 
 //problem.php
-$MSG_NO_SUCH_PROBLEM =
-    '题目当前不可用!<br>它可能被用于未来的比赛、过去的私有比赛，或者管理员由于尚未测试通过等其他原因暂时停止了该题目用于练习。';
+$MSG_NO_SUCH_PROBLEM = '题目当前不可用!';
 $MSG_Description = '题目描述';
 $MSG_Input = '输入';
 $MSG_Output = '输出';
@@ -185,7 +184,6 @@ $MSG_BACKUP_DATABASE = '备份数据库';
 $MSG_ONLINE = '在线';
 $MSG_SET_LOGIN_IP = '指定登录IP';
 $MSG_PRIVILEGE_TYPE = '权限 类型';
-$MSG_NEWS_MENU = '是否展示到菜单';
 $MSG_LAST_LOGIN = '最后登录';
 $MSG_OFFLINE_ZIP_IMPORT = '导入zip文件，遵循下面的目录结构:';
 $MSG_OFFLINE = '离线';
@@ -248,8 +246,6 @@ $MSG_MODIFY_NOT_ALLOWED_FOR_EXAM = '考试期间,禁止修改帐号信息。';
 $MSG_LOAD_TEMPLATE_CONFIRM = "是否加载默认模板?\\n 如果选择是，当前代码将被覆盖!";
 $MSG_NO_MAIL_HERE = '本OJ不支持内部邮件哦~';
 
-$MSG_BLOCKLY_OPEN = '可视化';
-$MSG_BLOCKLY_TEST = '翻译运行';
 $MSG_MY_SUBMISSIONS = '我的提交';
 $MSG_MY_CONTESTS = "我的$MSG_CONTEST";
 $MSG_Creator = '命题人';
@@ -277,7 +273,7 @@ $MSG_HELP_USER_IMPORT = '导入用户';
 $MSG_HELP_ADD_PROBLEM = "手动添加新题目，可填写题面、样例、测试输入输出、语言和来源信息。";
 $MSG_HELP_PROBLEM_LIST = '查看、检索和删除已有题目。';
 $MSG_HELP_ADD_CONTEST = '规划新的比赛，用逗号分隔题号。可以设定私有比赛，用密码或名单限制参与者。';
-$MSG_HELP_CONTEST_LIST = '查看和检索已有的竞赛与作业。';
+$MSG_HELP_CONTEST_LIST = '查看、检索和编辑已有的竞赛&作业。';
 $MSG_HELP_SET_LOGIN_IP = '记录考试期间的计算机(登录IP)更改。';
 $MSG_HELP_TEAMGENERATOR =
     '批量生成大量比赛帐号、密码，用于来自不同学校的参赛者。小系统不要随便使用，可能产生垃圾帐号，无法删除。';
@@ -290,8 +286,8 @@ $MSG_HELP_ADD_CONTEST_USER = '给用户添加单个比赛权限。';
 $MSG_HELP_ADD_SOLUTION_VIEW = '给用户添加单个题目的答案查看权限。';
 $MSG_HELP_PRIVILEGE_LIST = '查看已有的特殊权限列表、进行删除操作。';
 $MSG_HELP_GIVESOURCE = '将导入系统的标程赠与指定帐号，用于训练后辅助未通过的人学习参考。';
-$MSG_HELP_EXPORT_PROBLEM = '将系统中的题目以fps.xml文件的形式导出。';
-$MSG_HELP_IMPORT_PROBLEM = '导入从官方群共享或tk.hustoj.com下载到的fps.xml文件。';
+$MSG_HELP_EXPORT_PROBLEM = '系统中的题目以 fps.xml 文件的形式导出。';
+$MSG_HELP_IMPORT_PROBLEM = '将题目以 fps.xml 文件的形式导入系统。';
 $MSG_HELP_UPDATE_DATABASE =
     '更新数据库结构，在每次升级（sudo bash fixing.sh）之后或者导入老系统数据库备份，应至少操作一次。';
 $MSG_HELP_ONLINE = '查看在线用户';

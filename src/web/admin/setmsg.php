@@ -1,7 +1,7 @@
 <?php
 require_once("admin-header.php");
 if(!(isset($_SESSION[$OJ_NAME.'_'.'administrator']))){
-  echo "<a href='../loginpage.php'>Please Login First!</a>";
+  echo "<a href='/pages/auth/loginpage.php'>Please Login First!</a>";
   exit(1);
 }
 
@@ -46,4 +46,3 @@ include("kindeditor.php");
   </form>
 </div>
 
-<?php require_once('../oj-footer.php'); ?>

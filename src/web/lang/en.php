@@ -168,7 +168,6 @@
 	$MSG_ONLINE="Online";
   $MSG_SET_LOGIN_IP="SetLoginIP";
 	$MSG_PRIVILEGE_TYPE="Privilege Type";
-	$MSG_NEWS_MENU="Show in menu";
         $MSG_LAST_LOGIN="Last Login";
         $MSG_OFFLINE_ZIP_IMPORT="Import a offline contest ZIP file, which using the following structure: ";
         $MSG_OFFLINE="Offline";
@@ -228,8 +227,6 @@
   $MSG_LOAD_TEMPLATE_CONFIRM="Do you want to reload template?\\n You may lost all code that you've typed here!";
   $MSG_NO_MAIL_HERE="This OJ doesn't support Mail.";  
 
-  $MSG_BLOCKLY_OPEN="Blockly"; 
-  $MSG_BLOCKLY_TEST="Blockly Test Run"; 
   $MSG_MY_SUBMISSIONS="My Submissions"; 
   $MSG_MY_CONTESTS="My Contests"; 
   $MSG_Creator="Creator";
@@ -254,6 +251,7 @@
   $MSG_HELP_NEWS_LIST="edit or shutdown published news";
   $MSG_HELP_USER_LIST="enable/disable user";
 	$MSG_HELP_USER_ADD="add new user";  
+  $MSG_HELP_USER_IMPORT="import users";
   $MSG_HELP_ADD_PROBLEM="add a new problem with statement, samples, test input/output, languages and source information";
   $MSG_HELP_PROBLEM_LIST="view, search and delete existing problems";
   $MSG_HELP_ADD_CONTEST="schedule a new contest, problem list seperated with comma. You can set up private contest and restrict participants with passwords or lists.";
@@ -268,8 +266,8 @@
 	$MSG_HELP_ADD_SOLUTION_VIEW="Add Problem Solution View for User.";
 	$MSG_HELP_PRIVILEGE_LIST= "looks at the existing list of special permissions and deletes them. ";
 	$MSG_HELP_GIVESOURCE=" transfers the label of the import system to the designated account number, which is used to assist the person who has not passed the training after the training. ";
-	$MSG_HELP_EXPORT_PROBLEM= "export the problems of the system in the form of fps.xml file. ";
-	$MSG_HELP_IMPORT_PROBLEM=" import fps.xml files downloaded from internet or tk.hustoj.com. ";
+	$MSG_HELP_EXPORT_PROBLEM= "Export the problems of the system in the form of fps.xml files.";
+	$MSG_HELP_IMPORT_PROBLEM="Import problems into the system in the form of fps.xml files.";
 	$MSG_HELP_UPDATE_DATABASE= "update the database structure, after each upgrade (sudo bash fixing.sh), run it once. ";
 	$MSG_HELP_ONLINE= "view online users";
   $MSG_HELP_AC="Congratulations!"; 

@@ -1,6 +1,8 @@
 # src/web 目录整理方案
 
-> **更新（2026-11-17）**：模板部分已另行完成合并——`template/syzoj/` 与 `template/bs3/` 已整合为唯一主题目录 `src/web/theme/`，`bs3` 共享资源并入后删除，`$OJ_TEMPLATE` 多主题切换机制一并移除。下文涉及 `template/syzoj/`、`template/bs3/` 的表述以 `theme/` 为准；其余 `pages/`、`vendor/`、`static/` 整理仍按本方案执行。
+> **更新（2026-11-17 晚）**：本方案已全部执行完毕，且 URL 策略经用户确认改为**直接启用新 URL**：根目录转发壳全部删除（仅留 `index.php`），浏览器 URL 即 `/pages/...`、`/api/...` 实现路径，旧根目录 URL 失效。全站链接/表单/AJAX/重定向改为根绝对路径；`theme/header.php` 增加 `<base href="/">` 兜底数据库内容中的相对资源路径；`include/init.php` 定义 `OJ_ROOT` 并设置 `include_path`，pages/api 引导 require 改为 `__DIR__`/`OJ_ROOT`。下文"保留兼容壳"的表述（§二.4、§5.1）已被此决定取代。
+>
+> **更新（2026-11-17）**：模板部分已另行完成合并——`template/syzoj/` 与 `template/bs3/` 已整合为唯一主题目录 `src/web/theme/`，`bs3` 共享资源并入后删除，`$OJ_TEMPLATE` 多主题切换机制一并移除。下文涉及 `template/syzoj/`、`template/bs3/` 的表述以 `theme/` 为准。
 
 ## 一、现状问题
 
@@ -92,8 +94,13 @@ src/web/
 │   ├── lip.php
 │   └── session.php                 # iframe / 内网 IP 会话端点
 │
-├── admin/                         # 后台管理（结构不变，内部可进一步细分）
-│   └── ...（现有文件不动）
+├── admin/                         # 后台管理（2026-11-17 已按功能域细分）
+│   ├── index.php / menu2.php / help.php / admin-header.php
+│   ├── ajax.php / setmsg.php / kindeditor.php
+│   ├── problem/                   # 题目管理（含 rejudge.php）
+│   ├── user/                      # 用户与权限（含 users.csv 模板）
+│   ├── news/                      # 公告管理
+│   └── contest/                   # 比赛管理
 │
 ├── include/                       # PHP 公共库
 │   ├── db_info.inc.php            # 主配置（被 .gitignore 忽略）
@@ -137,8 +144,6 @@ src/web/
 │   │   └── Exception.php
 │   ├── jquery/
 │   │   └── jquery-latest.js       # 从 include/ 移入；主题内置版本暂保留
-│   ├── vue/
-│   │   └── vue2.min.js            # 从 include/ 移入
 │   ├── flot/
 │   │   └── jquery.flot.js         # 从 include/ 移入
 │   └── misc/
@@ -266,7 +271,7 @@ src/web/
 | `include/jquery-latest.js` | `vendor/jquery/jquery-latest.js` | 第三方 JS |
 | `include/jquery.flot.js` | `vendor/flot/jquery.flot.js` | 第三方 JS |
 | `include/jquery.tablesorter.js` | `vendor/misc/jquery.tablesorter.js` | 第三方 JS |
-| `include/vue2.min.js` | `vendor/vue/vue2.min.js` | 第三方 JS |
+| `include/vue2.min.js` | 已删除（2026-11-17，唯一消费页 langmask.html 移除后清理） | 第三方 JS |
 | `include/wz_jsgraphics.js` | `vendor/misc/wz_jsgraphics.js` | 第三方 JS |
 
 `include/email.class.php` 目前以同目录相对路径加载 PHPMailer、SMTP 与 Exception；迁移这三个文件时，必须同步改为基于 `OJ_ROOT` 的 `vendor/phpmailer/` 路径。`simple_html_dom.php` 暂留在 `include/`，因为多个后台抓题页面直接引用它。
@@ -292,7 +297,7 @@ src/web/
 
 | 目录 | 文件数 | 说明 |
 |------|--------|------|
-| `bootstrap/` | 9 | `admin/admin.css` 和 `include/hoj.css` 仍引用其中的 CSS；其中 CSS/JS 版本混杂，暂不删除 |
+| `bootstrap/` | 9 | `static/css/hoj.css` 仍 `@import` 其中的 `bootstrap.css`（后台 admin-header 加载 hoj.css）；原 `admin/admin.css` 已删除（2026-11-17，零引用死文件）；其中 CSS/JS 版本混杂，暂不删除 |
 | `highlight/` | 50 | `template/syzoj/problem.php`、`showsource.php`、`ceinfo.php` 使用 SyntaxHighlighter |
 | `sqlite/` | 6 | `template/syzoj/submitpage.php` 加载 `sqlite/sqlite3.js` |
 
@@ -365,3 +370,11 @@ require OJ_ROOT . '/include/db_info.inc.php';
 3. **第二阶段**：迁移 JS/CSS/字体与第三方库，完成全局引用替换；保留 `bootstrap/`、`highlight/`、`sqlite/`。
 4. **第三阶段**：迁移 API、OAuth 回调和用户页面实现；每个旧根目录 PHP 都保留兼容壳，浏览器仍使用旧 URL。
 5. **第四阶段**：在功能、登录、提交、比赛、后台、源码高亮和 SQLite 本地运行测试通过后，再按实际引用清理内容相同的资源。不得将当前 `bootstrap/`、`highlight/`、`sqlite/` 作为本次直接删除项。
+
+## 六、执行结果（2026-11-17 晚，路由重组轮）
+
+1. **theme/ 模板分子目录**：框架层（header/footer/css.php/js.php/error/index）留根目录；页面模板移入 `problem/`、`contest/`、`submission/`、`user/`、`auth/`、`misc/`，全部 require 引用同步更新。模板无直接 URL，无路由影响。
+2. **theme/ 静态资源归位**：`Chart.min.js`、`semantic.min.js` 从 css/ 移入 js/；根层 `bootstrap.min.js`、`clipboard.min.js`、`auto_refresh.js` 移入 js/，`bootstrap.min.css`（字体 url 同步改 `../fonts/`）、`bootstrap-theme.min.css` 移入 css/；根层 `jquery.min.js` 与 js/ 版 md5 相同，删根层副本，admin 引用改指 js/。Google Fonts ttf 统一归 fonts/（css/ 同名副本 md5 相同，删除；Exo/latin.css 的 url 改 `../fonts/`）。
+3. **死文件删除（三重验证零引用）**：KaTeX 字体两批（`theme/fonts/KaTeX_*`、`theme/css/fonts/`）、`theme/mathjax.css`（MathJax v2 遗留）、`theme/css/latin-ext.css`、`theme/fonts/icons.ttf`（与 css/icons.ttf 重复，semantic 用 css/ 版）、死模板 `theme/contest/contestrank-team.php`（零引用且 nav.php 缺失）、`bootstrap/js/`、SAE 遗留 `sae_app_wizard.xml`/`config.yaml`/`test.lst`/`service.html`、`src/core/judge_client/getindocker.sh`（Docker 测试脚本，范围外）。`bootstrap/img/` 被 BS2 CSS url() 引用，保留；`white.css`/`kawai.css`/`miku.css` 等为 `$OJ_CSS` 动态皮肤，保留。
+4. **路由迁移**：删除 46 个根目录转发壳；URL 映射见 `docs/web-php-files.md`。特殊修正：`api/submit.php` 的 `strstr(REQUEST_URI)` 拼接、`api/register.php` 激活邮件 `dirname(REQUEST_URI)` 拼接改绝对路径；`include/problem.php` 新题链接指 `/admin/problem/problem.php`；`index.php` 重定向指 `/`；缓存文件路径（cache_start/submit）改 `OJ_ROOT` 基准；`api/vcode.php` 字体路径改 `OJ_ROOT`。
+5. **admin/ 前台链接**：`../loginpage.php`、`../status.php`、`../online.php`、`../../problem.php` 等改 `/pages/...` 绝对路径；admin 内部相对引用（`../admin-header.php` 等）不变；`$admin_path_fix` 仅继续用于 theme/static 资源前缀。

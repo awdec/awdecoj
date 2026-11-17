@@ -39,7 +39,11 @@ bash deploy.sh \
   -y
 ```
 
-部署脚本会将项目同步到 `/home/judge`，安装系统依赖，初始化数据库，编译判题核心，配置 Web 服务并注册 `hustoj-judged` 服务。
+部署脚本会先安装系统依赖（含 `rsync`），再把仓库**镜像同步**到 `/home/judge`，随后初始化数据库、编译判题核心、配置 Web 服务并注册 `hustoj-judged` 服务。
+
+镜像同步会删除目标端多余的代码文件（如目录重组前的旧页面、旧 `template/`），但运行时数据与配置受保护，不会被覆盖或删除：`data/`、`etc/`、`run*`、`log/`、`backup/`、`problem_pdf/`、`client*.pid`、`src/web/upload/`（用户上传）、`src/web/admin/msg/`、`src/web/image/bg.url`、`src/web/SaaS/`、`src/web/include/db_info.inc.php`。`.git`、`node_modules` 与开发期产物 `AGENTS.md`、`docs/`、`report/` 不部署到生产服务器，旧部署残留的这三项会被定点清理；`src/` 与安装/卸载脚本保留。
+
+凭据文件 `/root/zstuoj-deploy-credentials.txt` 在安装**成功后**才写入；安装失败时不产生凭据文件，可重新运行部署（数据库密码与管理员密码会重新生成并写入）。
 
 ## 部署后检查
 
@@ -82,10 +86,12 @@ sudo bash uninstall-full.sh
 
 旧部署没有资源清单时，脚本会保守地保留数据库、`/home/judge`、`judge` 用户和系统软件包，只移除能明确识别为 HUSTOJ 的资源。
 
+`uninstall-full.sh` 清理的判题二进制包含 `sim_text`，并会移除 `install.sh` 创建的 `gmcs`/`lua`/`luac`/`f95` 符号链接（仅当链接仍指向安装时的目标，避免误删用户自有文件）。重复部署不会丢失首次部署的记录：数据库/用户/目录的创建标志与新增软件包清单会跨部署继承合并。
+
 ## 验收
 
 1. 使用管理员账号登录。
-2. 在后台导入一道题目。
+2. 在后台「题目-导入」页（`admin/problem/problem_import.php`）导入一道 FPS 题目（.xml 或含 .xml 的 .zip），或在「题目-新增」页手工添加。
 3. 将测试数据放入 `/home/judge/data/<problem_id>/`（手工放置时权限要求见下文「判题安全与数据权限」）。
 4. 提交一个正确程序，确认结果为 AC。
 5. 提交一个错误程序，确认结果为 WA、CE 或 RE。
@@ -100,7 +106,35 @@ sudo ./make.sh
 sudo systemctl restart hustoj-judged
 ```
 
-默认 cron 任务仅包含每日备份与内存保护。当前版本不包含打卡、AI 队列或 Docker 判题。
+默认 cron 任务包含每日备份（00:01）、内存保护（每小时）与成就结算（每日 00:00）。当前版本不包含打卡、AI 队列或 Docker 判题。
+
+### 成就结算
+
+`/etc/cron.d/hustoj` 中的 `0 0 * * * root /usr/bin/php ${INSTALL_HOME}/src/install/settle.php` **每天 00:00 执行一次**，按顺序做三件事：
+
+1. **比赛前三**：结算 `end_time < 今日 00:00:00`、尚未结算、公开（`defunct='N'`、`private=0`、无密码）、允许看榜（`contest_type & 20 = 0`、标题不含 NOIP 关键词）的比赛，按 ACM 口径（解题数降序、罚时升序，与 `pages/contest/contestrank.php` 共用 `include/contest_rank_lib.php`）取前三名，分别记 🥇🥈🥉，写入 `achievement(kind=1, ref_id=contest_id)`。
+   - 条件用「今日 00:00 之前且未结算」而非「恰好前一天」：正常日子等价于结算昨日结束的比赛，**漏跑一天次日会自动补发**，首次运行也会补发全部历史比赛。
+   - **仍有非终态提交的比赛本次跳过**（`result < 4` 或 `result in (15,16,17)`，即待判/重判/编译/运行/提交中/远程待判），次日重试，避免榜单未定就发错牌。
+   - 解题数为 0 的用户与 `$OJ_RANK_HIDDEN` 中的用户不发牌。
+   - 名次按赛后完整榜单计算，不受封榜期（`OJ_RANK_LOCK_PERCENT`/`OJ_RANK_LOCK_DELAY`）影响。
+2. **月度之星（仅每月 1 日）**：先把 `users.month_ac` 重算为**上月完整窗口**的值（补上月最后一天），再按该字段降序取前三（排除隐藏用户、`month_ac=0`、`defunct='Y'`），写入 `achievement(kind=2, ref_id=YYYYMM)`。并列时按 `user_id` 升序，结果确定。
+3. **当月计数重算**：把 `users.month_ac` 重算为**当月窗口**的值。月初当月刚开始 → 全为 0，等价于「结算后清空」，当天起即开始累计新月计数。
+
+`users.month_ac` 是**派生字段**（当月首次 AC 的去重题数），每次运行按窗口用一条 `UPDATE users LEFT JOIN (聚合)` 重算，不做增量累加：因此天然抗 rejudge、抗删提交/改判，也不会因 `firstAC` 触发器只置 1 不归零而重复计数。口径与首页本月之星一致——`result=4 and first_time=1`（**历史首次** AC，同题跨月只计一次）、`problem_id>0`，并排除 NOIP 关键词与禁榜（`contest_type & 20`）比赛的提交。
+
+历史月份补发：除当月外的未结算月份用同口径聚合直接补发（每月 1 日的上月由第 2 步按字段结算，不重复处理）。
+
+脚本幂等：唯一键 `(kind, ref_id, place)` + `insert ignore`，重复运行不会重复发牌。启动时执行 `CREATE TABLE IF NOT EXISTS achievement` 与 `ALTER TABLE users ADD COLUMN IF NOT EXISTS month_ac`（MariaDB 语法），因此**已有部署无需手工建表/加列**（`install.sh` 对已存在的数据库会跳过 `db.sql` 导入）。
+
+手工触发与查看结果：
+
+```bash
+sudo php /home/judge/src/install/settle.php
+mysql jol -e "select * from achievement order by kind, ref_id, place"
+mysql jol -e "select user_id, month_ac from users order by month_ac desc"
+```
+
+注意：空比赛或无首次 AC 的月份不会产生记录，因此每次运行都会重新扫描这些比赛/月份（各一条索引查询，开销可忽略）。结算与 00:01 的 `bak.sh` 相邻，`mysqldump` 会锁表，用户量极大时留意两者耗时重叠。
 
 ## 判题安全与数据权限
 

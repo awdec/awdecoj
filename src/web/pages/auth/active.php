@@ -1,8 +1,8 @@
 <?php
-require_once('./include/db_info.inc.php');
-require_once('./include/setlang.php');
-require_once("./include/const.inc.php");
-require_once("./include/my_func.inc.php");
+require_once(__DIR__ . '/../../include/db_info.inc.php');
+require_once(OJ_ROOT . '/include/setlang.php');
+require_once(OJ_ROOT . "/include/const.inc.php");
+require_once(OJ_ROOT . "/include/my_func.inc.php");
 
 /**
  * 用户账户激活功能
@@ -23,5 +23,5 @@ if (isset($OJ_EMAIL_CONFIRM)) {
 }
 
 // 重定向到登录页面
-header("location:loginpage.php");
+header("location:/pages/auth/loginpage.php");
 ?>

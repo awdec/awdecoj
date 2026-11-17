@@ -1,19 +1,18 @@
 <?php
 $cache_time = 10;
 $OJ_CACHE_SHARE = false;
-require_once './include/cache_start.php';
-require_once './include/db_info.inc.php';
-require_once './include/setlang.php';
-require_once './include/my_func.inc.php';
+require_once __DIR__ . '/../../include/cache_start.php';
+require_once OJ_ROOT . '/include/db_info.inc.php';
+require_once OJ_ROOT . '/include/setlang.php';
+require_once OJ_ROOT . '/include/my_func.inc.php';
 $view_title = 'Welcome To Online Judge';
 if (!isset($_SESSION[$OJ_NAME . '_' . 'user_id'])) {
-    header('location:loginpage.php');
+    header('location:/pages/auth/loginpage.php');
     exit(0);
 }
-require_once './include/const.inc.php';
+require_once OJ_ROOT . '/include/const.inc.php';
 if (!isset($_GET['sid'])) {
     echo "No such code!\n";
-    require_once 'oj-footer.php';
     exit(0);
 }
 function is_valid($str2)
@@ -155,11 +154,11 @@ if (!isset($_SESSION[$OJ_NAME . '_' . 'source_browser']) && $OJ_SHOW_DIFF == fal
     require 'theme/error.php';
     exit(0);
 } else {
-    require 'theme/reinfo.php';
+    require 'theme/submission/reinfo.php';
 }
 /////////////////////////Common foot
-if (file_exists('./include/cache_end.php')) {
-    require_once './include/cache_end.php';
+if (file_exists(OJ_ROOT . '/include/cache_end.php')) {
+    require_once OJ_ROOT . '/include/cache_end.php';
 }
 ?>
 

@@ -112,10 +112,24 @@ remove_hustoj_web_config() {
 remove_hustoj_binaries_and_logs() {
     log "正在删除判题二进制、部署凭据和专属日志..."
     rm -f /usr/bin/judged /usr/bin/judge_client /usr/bin/sim.sh \
-        /usr/bin/sim_c /usr/bin/sim_cc /usr/bin/sim_java /usr/bin/sim_pas /usr/bin/sim_scm
+        /usr/bin/sim_c /usr/bin/sim_cc /usr/bin/sim_java /usr/bin/sim_pas /usr/bin/sim_scm /usr/bin/sim_text
+    remove_created_command_links
     rm -rf -- /var/log/hustoj
     rm -f /var/log/nginx/hustoj.access.log /var/log/nginx/hustoj.error.log
     rm -f /root/zstuoj-deploy-credentials.txt
+}
+
+# 只删除 install.sh ensure_commands 创建的符号链接，避免误删用户自有文件
+remove_created_command_links() {
+    local link target
+    for link in /usr/bin/gmcs /usr/bin/lua /usr/bin/luac /usr/bin/f95; do
+        [[ -L "${link}" ]] || continue
+        target="$(readlink "${link}")"
+        case "${link} -> ${target}" in
+            "/usr/bin/gmcs -> /usr/bin/mcs"|"/usr/bin/lua -> /usr/bin/lua5.4"|"/usr/bin/luac -> /usr/bin/luac5.4"|"/usr/bin/f95 -> /usr/bin/gfortran")
+                rm -f "${link}" ;;
+        esac
+    done
 }
 
 remove_created_database() {
