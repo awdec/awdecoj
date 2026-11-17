@@ -1,0 +1,39 @@
+# HUSTOJ-lite 忽略规则
+# 仓库只保存源码、文档、部署脚本与项目自带静态资源。
+# 运行时生成的文件、凭据与本地工具数据一律不入库。
+
+# --- 运行时配置与凭据（仓库只保留 .example 模板）---
+src/web/include/db_info.inc.php
+src/web/include/db_info*.php
+!src/web/include/db_info.inc.php.example
+
+# --- 题目测试数据（部署后使用 /home/judge/data/，仓库只留占位）---
+data/*
+!data/.gitkeep
+
+# --- 用户上传内容（保留防目录列表的空 index.html）---
+src/web/upload/*
+!src/web/upload/index.html
+
+# --- 本地助手 / 编辑器工作数据（不删除，仅忽略）---
+.workbuddy/
+.idea/
+.vscode/
+
+# --- 备份、日志与临时文件 ---
+*.tar.gz
+*.tgz
+*.bak
+*.log
+*.tmp
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- 判题核心编译产物（源码与 makefile 仍入库）---
+src/core/**/*.o
+src/core/judged/judged
+src/core/judge_client/judge_client
+src/core/sim/sim_3_01/sim
