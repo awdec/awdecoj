@@ -1,0 +1,46 @@
+W2 真实 Chromium 验收  base=http://127.0.0.1:35055  chromium=/snap/bin/chromium
+边界：不连库 / 不造数 / 不读 db_info.inc.php / 不改灰度开关 / 不改 W2 运行时代码 / 不触碰生产
+夹具：v2 模板真实内联 CSS + 等价 DOM 骨架 + 真实 Vite 产物 JS + theme 既有全局渲染脚本
+DTO：受控 mock（含恶意 XSS / Markdown / BBCode 样本）；真实 DB 权限矩阵与生产放量仍属 V5 / W5 前置
+
+--- B5 题目列表（真实 Chromium） ---
+PASS  B5 mount 成功（history.state 已写入滚动基线）  | ojPlScroll=0
+PASS  B5 首屏由服务端输出且挂载点齐全  | rows=2
+PASS  B5 首屏恶意 title 经 htmlspecialchars 转义为纯文本（无脚本执行）  | window.__PL_XSS undefined
+PASS  B5 筛选无刷新（navigation 计数不变）且 URL pushState 同步  | URL=/pages/problem/problemset.php?title=%E5%BF%AB
+PASS  B5 筛选走 fetch /api/v1/problems.php（server 记录命中）  | hits=1
+PASS  B5 mock DTO 恶意 title/tags/source 经 createElement+textContent 渲染，零 XSS 执行  | 纯文本原样显示
+PASS  B5 分页点击无刷新且 URL 同步 page=2  | first row problem_id=1050
+PASS  B5 深链刷新后首屏按 query 回填、筛选框值保持、内容可读  | title=快, page=2
+PASS  B5 goBack 触发 popstate 并恢复滚动位置（无需人工 replaceState，真实保存上一条历史）  | scrollY=602, title=快
+PASS  B5 清除筛选同步清空表单输入框与 URL  | titleInput=""
+PASS  B5 show_tag 开关隐藏标签并持久化 localStorage  | {"hideAttr":"1","display":"none","stored":"0"}
+PASS  B5 并发请求取消（AbortController）+ 请求序号，无陈旧数据覆盖  | hits=2, final=快
+PASS  B5 320px 视口无横向溢出、thead 隐藏、data-label 卡片化生效  | scrollWidth=320, thead=none, label="题号"
+PASS  B5 运行时 v2 容器内零 innerHTML 写入  | writes=0
+
+--- B6 题目详情与内容渲染链（真实 Chromium） ---
+PASS  B6 无 JavaScript 首屏所有 sections 以纯文本可读  | raw blocks=5
+PASS  B6 无 JS 首屏 html_sanitized 去标签（不暴露 <p>/<div>/<br> 字面量）  | hint firstScreen 无 HTML 字面量
+PASS  B6 无 JS 首屏不执行任何注入脚本（含恶意样本）  | 恶意样本以文本存在
+PASS  B6 markdown / html_sanitized 源码经消毒链注入（plain 原样保留）  | md=4, enh=0, plain=1
+PASS  B6 公式 / 代码块 / 题面相对图片在消毒后保留  | formula=true, pre/code=3, img=1
+PASS  B6 SyntaxHighlighter.all() 在增强后被调用（真实 shCore.js）  | calls=2
+PASS  B6 恶意 Markdown/BBCode 样本：script / onerror / javascript: 被清除，无脚本执行  | flags=0, scripts=0, onerror=0, jsHref=0
+PASS  B6 html_sanitized（hint）二次消毒：保留安全 <b>，移除危险节点  | bold=1
+PASS  B6 运行时 v2 容器内零 innerHTML 写入  | writes=0
+PASS  B6 PDF iframe 声明 loading="lazy" 且带无障碍标题（视口外初始未请求）  | loading=lazy, pdfHits=0
+PASS  B6 PDF 滚动进入视口后才发起请求（懒加载真实生效）  | pdfHits=1
+PASS  B6 B9 上下文写入 sessionStorage（problem_id / cid / pid / langmask / title）  | context={"problem_id":1000,"cid":0,"pid":-1,"langmask":0,"title":"P1000：W2 浏览器验收样例题"}
+PASS  B6 320px 视口无横向溢出、布局转单列、章节无逐段滚动动画  | scrollWidth=320, cols=320px, animation=none
+
+--- B6-3 CLS / MathJax 探测（真实测量，不预设达标） ---
+INFO  B6-3 增强过程 layout-shift 实测  | fixture 未开启 CLS observer
+PASS  B6-3 首屏题面预留可读占位（white-space 保留换行）  | white-space=pre-wrap
+INFO  B6-3 MathJax 真实排版探测  | MathJax 就绪，累计 CLS=0.0000；真实题面公式快照仍属 W5 终验
+
+INFO  页面运行时异常（pageerror）  | 0 个
+INFO  telemetry 端点命中（mock 200，不写入真实遥测）  | 19
+INFO  dev 数据库 / 真实 DB 权限矩阵 / 生产 p75 / 绝对 LCP / P7  | 未触及，仍属 V5 造数 + W5 终验 + 生产放量独立前置
+
+汇总：28 PASS / 0 FAIL

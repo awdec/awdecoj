@@ -14,7 +14,7 @@
   color: var(--oj-color-text-primary);
   background: var(--oj-color-surface-canvas);
   font-family: var(--oj-font-body);
-  line-height: var(--oj-font-line-normal, 1.6);
+  line-height: var(--oj-font-line-normal);
 }
 
 .oj-home .oj-section {
@@ -24,8 +24,8 @@
 .oj-home .oj-section > h2 {
   margin: 0 0 var(--oj-space-4);
   font-family: var(--oj-font-display);
-  font-size: var(--oj-font-size-xl, 24px);
-  line-height: var(--oj-font-line-tight, 1.3);
+  font-size: var(--oj-font-size-xl);
+  line-height: var(--oj-font-line-tight);
 }
 
 /* ---------- Hero：静态网格背景 + 轻量错峰入场（总 stagger <= 240ms） ---------- */
@@ -53,15 +53,14 @@
 .oj-home .oj-hero h1,
 .oj-home .oj-hero-desc,
 .oj-home .oj-hero-actions {
-  animation: oj-home-enter var(--oj-motion-duration-enter, 240ms)
-    var(--oj-motion-easing-standard, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+  animation: oj-home-enter var(--oj-motion-duration-enter) var(--oj-motion-easing-standard) both;
 }
 
 .oj-home .oj-hero-kicker {
   margin: 0 0 var(--oj-space-2);
   color: var(--oj-color-brand-primary);
   font-family: var(--oj-font-mono);
-  font-size: var(--oj-font-size-xs, 12px);
+  font-size: var(--oj-font-size-xs);
   letter-spacing: 0.08em;
   animation-delay: 0ms;
 }
@@ -69,8 +68,8 @@
 .oj-home .oj-hero h1 {
   margin: 0;
   font-family: var(--oj-font-display);
-  font-size: var(--oj-font-size-2xl, 32px);
-  line-height: var(--oj-font-line-tight, 1.3);
+  font-size: var(--oj-font-size-2xl);
+  line-height: var(--oj-font-line-tight);
   animation-delay: 60ms;
 }
 
@@ -90,7 +89,7 @@
 @keyframes oj-home-enter {
   from {
     opacity: 0;
-    transform: translateY(var(--oj-motion-distance-md, 16px));
+    transform: translateY(var(--oj-motion-distance-md));
   }
 
   to {
@@ -114,8 +113,7 @@
   font: inherit;
   text-decoration: none;
   cursor: pointer;
-  transition: transform var(--oj-motion-duration-fast, 160ms)
-    var(--oj-motion-easing-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+  transition: transform var(--oj-motion-duration-fast) var(--oj-motion-easing-standard);
 }
 
 .oj-home .oj-btn:hover {
@@ -162,7 +160,7 @@
 
 .oj-home .oj-contest-title {
   color: var(--oj-color-text-link);
-  font-size: var(--oj-font-size-lg, 18px);
+  font-size: var(--oj-font-size-lg);
   font-weight: 600;
   text-decoration: none;
 }
@@ -178,7 +176,7 @@
   border-radius: var(--oj-radius-full);
   background: var(--oj-color-surface-sunken);
   color: var(--oj-color-text-secondary);
-  font-size: var(--oj-font-size-xs, 12px);
+  font-size: var(--oj-font-size-xs);
 }
 
 .oj-home .oj-badge[data-state='running'] {
@@ -189,7 +187,7 @@
 .oj-home .oj-contest-time,
 .oj-home .oj-countdown {
   color: var(--oj-color-text-muted);
-  font-size: var(--oj-font-size-sm, 13px);
+  font-size: var(--oj-font-size-sm);
 }
 
 .oj-home .oj-countdown {
@@ -226,8 +224,7 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity var(--oj-motion-duration-view, 300ms)
-    var(--oj-motion-easing-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+  transition: opacity var(--oj-motion-duration-view) var(--oj-motion-easing-standard);
 }
 
 .oj-home .oj-carousel-slide.is-active {
@@ -270,7 +267,7 @@
   border-radius: var(--oj-radius-sm);
   background: var(--oj-color-surface-overlay);
   color: var(--oj-color-text-inverse);
-  font-size: var(--oj-font-size-xs, 12px);
+  font-size: var(--oj-font-size-xs);
 }
 
 .oj-home .oj-carousel-placeholder {
@@ -307,7 +304,7 @@
 .oj-home .oj-generated {
   margin-top: var(--oj-space-7);
   color: var(--oj-color-text-muted);
-  font-size: var(--oj-font-size-xs, 12px);
+  font-size: var(--oj-font-size-xs);
 }
 
 /* ---------- 响应式（320px 可用） ---------- */

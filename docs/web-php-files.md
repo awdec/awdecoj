@@ -51,26 +51,36 @@
 | `pages/misc/fancy.php` | AC 动画页（iframe）。 |
 | `api/service.php`、`api/lip.php`、`api/saasinit.php` | 内部 API、内网 IP 探测、SaaS 初始化。 |
 
-## 渐进式前端重构新增文件（W0 / W1 起）
+## 渐进式前端重构新增文件（W0 / W1 / W2 起）
 
 | 文件 | 作用 |
 |---|---|
 | `api/v1/session.php`、`api/v1/home.php` | B3 会话摘要与首页 DTO 端点（JSON，`private, no-store`）。 |
 | `api/v1/submission.php?sid=`、`api/v1/submission-status-batch.php` | B4 单条/批量判题状态 DTO；旧 `api/status-ajax.php` 默认 CSV 文本协议不变。 |
 | `api/v1/telemetry.php` | **G2** 遥测接收端点：POST JSON，事件/字段白名单 + 脱敏 + `request_id` + `ip_hash`，按天写 `var/telemetry/YYYY-MM-DD.jsonl`；405/403/400/503/200 语义、`private, no-store`、不引入 `cache_start.php`。 |
+| `api/v1/problems.php` | **B5** ProblemListDTO 端点（GET，分页/筛选走 query）；复刻旧题目列表的筛选优先级、`page_cnt=50`、隐藏题规则与 AC/尝试状态，只返回纯文本字段。 |
+| `api/v1/problem.php?id=` | **B6** ProblemDTO 端点（GET，`?id=1000`，D1 物理映射）；练习/比赛权限、私有题、NOIP 统计掩码、PDF 元信息与题面 sections 均由服务端判定。 |
 | `var/telemetry/` | **G2** 运行时遥测 JSONL 目录（`.gitignore` 忽略，不入库）；须允许 PHP-FPM 运行用户写入，生产部署前评审属主与轮转。 |
 | `include/frontend_v2.php` | 页面级灰度开关、Vite manifest loader、失败静默降级与遥测骨架。 |
 | `include/frontend_v2.inc.php.example` | 开关配置模板；真实 `frontend_v2.inc.php` 不入库、默认全关。 |
 | `include/home_dto.php` | HomeDTO / SessionDTO 构建层（收口旧首页直连 SQL 的统计与轮播探测）。 |
 | `include/submission_dto.php` | SubmissionDTO 白名单、`visibility` 服务端判定与 `/api/v1` 统一响应/错误结构。 |
+| `include/problem_list_dto.php` | **B5** ProblemListItem / ProblemListDTO / PageMeta 纯函数层与查库 build；复刻旧列表的 SQL 分发与权限追加，不消费 `$view_problemset` 的拼好 HTML 行。 |
+| `include/problem_dto.php` | **B6** ProblemDTO 纯函数层与查库 build；`description/input/output` 为 markdown 源码、`hint` 经 `bbcode_to_html()` 标记 `html_sanitized`，`stats_masked` 表达 NOIP 统计隐藏。 |
 | `theme/index_v2.php` | `frontend_v2.home` 命中时的新版首页模板；首屏服务端输出，Vue 只做交互岛屿。 |
 | `theme/index.php` | 首页旧模板；开头新增开关分支，命中时 `require index_v2.php` 并 `return`，不命中时输出与旧版逐字节一致。 |
+| `theme/problem/problemset_v2.php` | **B5** `frontend_v2.problemset` 命中时的新版题目列表模板；首屏服务端输出筛选栏 / 表格 / 分页 / 空态，无 JavaScript 时仍可读；320px 表格转摘要卡片。 |
+| `theme/problem/problemset.php` | 题目列表旧模板；首个 PHP 块新增开关分支，不命中时输出与旧版逐字节一致。 |
+| `theme/problem/problem_v2.php` | **B6** `frontend_v2.problem` 命中时的新版题目详情模板；任何输出前等价复刻 `statement_pdf=1` 的 PDF 直出，首屏以 `<pre>` 纯文本输出题面，前端增强走 `marked`/`markdown-it` → `DOMPurify` → `DOMParser` → `DocumentFragment`。 |
+| `theme/problem/problem.php` | 题目详情旧模板；首个 PHP 块新增开关分支（在 PDF 直出之前），不命中时输出与旧版逐字节一致。 |
 | `static/app/` | 前端构建产物目录（`manifest.json` + 内容 hash 的 JS/CSS）；按版本保留上一稳定版以支持回滚，不手工修改。 |
 | `frontend/` | 构建期工程（Node 22 + Vite 多入口 + TypeScript），**不是 Web 运行时代码**；`node_modules/` 不部署。 |
 
 约束与门禁见 [前端重构分批落地计划](frontend-modernization-batches.md)、[部署说明](deployment.md#前端构建产物b1-起)、
 [W0/W1 资产索引](w0-baseline/README.md)。源码改动后必须重新 `npm run build` 再灰度，
-否则会出现「注入了路径但产物仍是旧占位版」；`docs/w0-baseline/scripts/verify-w1.py` 的 T7 已校验产物内容。
+否则会出现「注入了路径但产物仍是旧占位版」；`docs/w0-baseline/scripts/verify-w1.py` 的 T7 已校验产物内容，
+W2 起 `docs/w0-baseline/scripts/verify-w2.py` 的 T7 进一步按 B5/B6 入口分 chunk 校验注入产物有效性
+（Vite 会 minify 局部标识符，故只断言稳定的字符串字面量与全局 API 名）。
 
 ## 后台与公共资源
 

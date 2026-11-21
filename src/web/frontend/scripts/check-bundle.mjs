@@ -49,7 +49,7 @@ for (const page of ENTRIES) {
     files.add(entry.file)
     pass(`入口 ${page} -> ${entry.file}`)
   }
-  // Vite 把共享 CSS 挂在首个入口，其余入口经 imports 间接引用；沿链递归收集。
+  // Vite 把共享 JS/CSS 拆成独立 chunk，其余入口经 imports 间接引用；沿链递归收集。
   const seen = new Set()
   let entryCss = 0
   const collect = (nodeKey) => {
@@ -57,12 +57,20 @@ for (const page of ENTRIES) {
     seen.add(nodeKey)
     const node = manifest[nodeKey]
     if (!node || typeof node !== 'object') return
+    if (nodeKey !== key && node.file) {
+      if (!HASHED.test(node.file)) fail(`入口 ${page} 依赖 chunk 非 hash 命名: ${node.file}`)
+      else files.add(node.file)
+    }
     for (const css of node.css ?? []) {
       if (!HASHED.test(css)) fail(`入口 ${page} 的 CSS 非 hash 命名: ${css}`)
       else {
         files.add(css)
         entryCss += 1
       }
+    }
+    for (const asset of node.assets ?? []) {
+      if (!HASHED.test(asset)) fail(`入口 ${page} 的静态资源非 hash 命名: ${asset}`)
+      else files.add(asset)
     }
     for (const imp of node.imports ?? []) {
       if (typeof imp === 'string') collect(imp)

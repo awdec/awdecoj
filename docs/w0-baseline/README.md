@@ -1,7 +1,7 @@
 # W0 / B0 基线冻结与回归资产
 
 - 文档状态：**已评审签认、已归档**（B0 是 W0 地基波次的第一批；签认记录见 [11-review-signoff.md](11-review-signoff.md)）
-- 交付日期：2026-11-20；**2026-11-21 更新**：B1 的 G1 硬门禁已由项目所有者书面签认通过（[11 §8](11-review-signoff.md)），W1（B2/B3/B4）已解锁开工；**同日 W1 收尾完成实现自验、产物重建、验收归档、台账回填与 L8/S4 真实切换补演练**；**同日 L10 补齐（B2 完整组件库 / Storybook / 组件级 axe / 视觉回归基线）与 G2 可代码闭环部分（遥测链路、监控看板 v1、告警规则、Web Vitals 真测）落盘**，判定见 [14-g2-metrics.md](14-g2-metrics.md)；**同日第二轮「继续 G2」补正判定口径、交付 [16 · L11 服务端基线偏差整改项](16-l11-remediation.md) 与治理可行性实测**，见 §8；**同日 12:14 第三轮：项目所有者书面签认「采用分支 2」→ G2 有条件放行、W2 解锁，生产全量灰度未放行**，见 §8.5 与 [11 §9](11-review-signoff.md)；**同日第四轮「继续完善 W1 · 授权审查」**：逐项核对 §5 B2/B3/B4 共 14 条验收标准（8 PASS / 6 部分）、审查复跑全门禁、处置 10 项审查发现（9 项修正、1 项登记待用户授权），见 [17 · W1 验收标准逐项审查与完善记录](17-w1-acceptance-audit.md)；**同日第五轮（14:17 授权）**：基线资产 / 报告 / 前端源码 / CI 工作流纳入版本控制并提交，F10 干净 CI 阻断解除；提交前自纠 F11（`slide0.jpg` 磁盘 309,760 B 与浏览器计时 310,060 B 属双口径，非抄写错误），见 [提交轮工作报告](../../report/2026-11-21/1420-version-control-and-f11.md)；**同日第六轮（14:30 授权）**：118 个历史遗留删除按显式路径清理、仓库与磁盘对齐，登记 `hoj.css` 的 `menu_bg.png` 既有 404 与 `docs/migration*` 的 `settle.php` 过时描述两项发现，`install.sh` 历史 `M` 仍保留，见 [清理报告](../../report/2026-11-21/1432-cleanup-118-deletions.md)
+- 交付日期：2026-11-20；**2026-11-21 更新**：B1 的 G1 硬门禁已由项目所有者书面签认通过（[11 §8](11-review-signoff.md)），W1（B2/B3/B4）已解锁开工；**同日 W1 收尾完成实现自验、产物重建、验收归档、台账回填与 L8/S4 真实切换补演练**；**同日 L10 补齐（B2 完整组件库 / Storybook / 组件级 axe / 视觉回归基线）与 G2 可代码闭环部分（遥测链路、监控看板 v1、告警规则、Web Vitals 真测）落盘**，判定见 [14-g2-metrics.md](14-g2-metrics.md)；**同日第二轮「继续 G2」补正判定口径、交付 [16 · L11 服务端基线偏差整改项](16-l11-remediation.md) 与治理可行性实测**，见 §8；**同日 12:14 第三轮：项目所有者书面签认「采用分支 2」→ G2 有条件放行、W2 解锁，生产全量灰度未放行**，见 §8.5 与 [11 §9](11-review-signoff.md)；**同日第四轮「继续完善 W1 · 授权审查」**：逐项核对 §5 B2/B3/B4 共 14 条验收标准（8 PASS / 6 部分）、审查复跑全门禁、处置 10 项审查发现（9 项修正、1 项登记待用户授权），见 [17 · W1 验收标准逐项审查与完善记录](17-w1-acceptance-audit.md)；**同日第五轮（14:17 授权）**：基线资产 / 报告 / 前端源码 / CI 工作流纳入版本控制并提交，F10 干净 CI 阻断解除；提交前自纠 F11（`slide0.jpg` 磁盘 309,760 B 与浏览器计时 310,060 B 属双口径，非抄写错误），见 [提交轮工作报告](../../report/2026-11-21/1420-version-control-and-f11.md)；**同日第六轮（14:30 授权）**：118 个历史遗留删除按显式路径清理、仓库与磁盘对齐，登记 `hoj.css` 的 `menu_bg.png` 既有 404 与 `docs/migration*` 的 `settle.php` 过时描述两项发现，`install.sh` 历史 `M` 仍保留，见 [清理报告](../../report/2026-11-21/1432-cleanup-118-deletions.md)；**同日第七轮：W2（B5/B6）落地**（题目列表 + 题目详情与内容渲染链），新增 `verify-b5.php` / `verify-b6.php` 契约单测与 `verify-w2.py` 黑盒验收 **62 PASS / 0 FAIL**、CI 扩展、台账与文档同步；**dev 空题库（V5 受阻），B6 题面首屏 / PDF 权限与懒加载等真实 HTTP 实测顺延，不伪造**；绝对 LCP 仍 FAIL、生产全量灰度未放行，见 [W2 工作报告](../../report/2026-11-21/1617-w2-completion.md)；**同日第八轮「继续完善 W2 · 独立审查」**：逐项核对 §5 B5/B6 共 8 条验收标准（3 PASS / 5 部分）、三项实现观察全部结案、修复首屏 `html_sanitized` 去标签缺陷、B6 契约 62 → 64 PASS；新发现「API 端点比赛模式权限弱于页面入口」登记为 W5 / 生产放量独立前置；门禁状态不变，见 [18 · W2 验收标准逐项审查与完善记录](18-w2-acceptance-audit.md) 与 [审查轮工作报告](../../report/2026-11-21/1749-w2-audit-and-refinement.md)
 - 上游：[前端现代化重构方案](../frontend-modernization-plan.md) · [前端重构分批落地计划](../frontend-modernization-batches.md) §5 B0
 - 适用范围：前台六个关键页面及公共壳；后台管理、判题核心、数据库结构均不在本批范围
 - 本批红线：**零运行时代码改动**。全部产出为文档与测试资产，`git status` 中不得出现 PHP/JS/CSS/配置/部署脚本的变更
@@ -32,6 +32,10 @@
 | `scripts/verify-b3.php` | **B3 首页 / 会话 DTO 契约单测（44 项，不连库）** | HomeDTO / SessionDTO 字段与旧入口行为 |
 | `scripts/verify-b4.php` | **B4 状态 DTO 契约与权限矩阵单测（64 项，不连库）** | DTO 白名单 / 权限 / 可见性 / 旧协议兼容 |
 | `scripts/verify-w1.py` | **W1 黑盒 HTTP 验收（T1–T7：零变化 / 灰度 / 回滚 / API 契约头 / D6/D7 / 产物内容有效性）** | W1 批次验收 |
+| `scripts/verify-b5.php` | **B5 题目列表契约单测（57 项，不连库）** | ProblemListDTO / 筛选优先级 / 权限 / 纯文本 / D5 / `show_tag` / `replaceState` / `check-bundle` 静态断言 |
+| `scripts/verify-b6.php` | **B6 题目详情契约单测（67 项，不连库，本地 stub `bbcode_to_html`；含 §0 共加载链与 §4 首屏去标签/比赛校验断言）** | ProblemDTO / sections / samples / pdf / permissions / PDF 直出 / 比赛权限 / 零 `innerHTML` |
+| `scripts/verify-w2.py` | **W2 黑盒 HTTP 验收（T1–T7：全关基线 / 灰度两页 / 两个 API / PDF 边界与回滚 / 注入产物内容有效性）** | W2 批次验收；需 dev 在线，`finally` 恢复全关配置 |
+| `../../src/web/frontend/scripts/verify-w2-browser.mjs` | **W2 真实 Chromium 浏览器验收（28 项，受控 mock DTO + 真实 Vite 产物）** | B5 交互/滚动恢复/`show_tag`/320px；B6 消毒链/XSS/PDF 懒加载/B9 上下文/MathJax |
 | `scripts/rollback-s4-drill.py` | **W1 / L8 · S4 真实两版产物切换回滚演练（20 项）** | 关闭开关 / 换 manifest 回退 / 切回当前版本 / 无 404 |
 | `baseline-data/2026-11-20-run1.tsv` | 实测基线数据（2 轮 × 25 项） | 数据规模与基线数据归档 |
 | `baseline-data/2026-11-20-redirects.txt` | 301 校验实测结果 | 偏差留痕 |
@@ -44,6 +48,8 @@
 | `baseline-data/2026-11-20-b1-reproducible-build.txt` | 干净环境 `npm ci`+`build` 逐字节一致性 | G1 第 1 项证据 |
 | `baseline-data/2026-11-20-b1-manifest.json` | **B1 产物 manifest 快照（供 S4 真实切换演练复现）** | L8 演练输入 |
 | `baseline-data/2026-11-21-w1-verification.txt` | **W1 黑盒验收实测（56 PASS / 0 FAIL，含 T7 产物内容校验）** | W1 批次证据 |
+| `baseline-data/2026-11-21-w2-verification.txt` | **W2 黑盒验收实测（62 PASS / 0 FAIL，含 T7 B5/B6 注入产物分 chunk 校验）** | W2 批次证据；附 dev 空题库边界声明 |
+| `baseline-data/2026-11-21-w2-browser-verification.txt` | **W2 真实 Chromium 浏览器验收实测（28 PASS / 0 FAIL，受控 mock DTO）** | B5 交互/320px/XSS 与 B6 消毒链/PDF 懒加载/MathJax 浏览器级证据 |
 | `baseline-data/2026-11-21-w1-php-contracts.txt` | **W1 PHP 语法（13 文件）+ B3 44 / B4 64 契约单测实测** | W1 契约证据 |
 | `baseline-data/2026-11-21-w1-frontend-gates.txt` | **W1 前端全门禁、单测 51、两次 build 复现、体积预算实测** | W1 工程证据 |
 | `baseline-data/2026-11-21-w1-s4-rollback-drill.txt` | **W1 / L8 · S4 真实两版产物切换演练（20 PASS / 0 FAIL）** | L8 闭环证据 |
@@ -69,6 +75,7 @@
 | `baseline-data/2026-11-21-w1-g2-round2-verification.txt` | **G2 第二轮全量验证汇总**（全门禁 7/7、黑盒 56 PASS、判定 A–G、探针 6 组、CI/链接检查、工作区状态） | 第二轮工程证据 |
 | `baseline-data/2026-11-21-w1-g2-branch2-verification.txt` | **G2 第三轮签认验证汇总**（签认落盘、判定链、CI 护栏、全门禁复跑、黑盒、链接、工作区状态） | 签认轮次工程证据 |
 | [17-w1-acceptance-audit.md](17-w1-acceptance-audit.md) | **W1 验收标准逐项审查与完善记录**：§5 B2/B3/B4 共 14 条验收标准 ↔ 证据矩阵（8 PASS / 6 部分）、未闭环子项归属、9 项审查发现与处置、审查轮复跑结果与边界声明 | 明确「已归档」的准确含义；不改变 12:14 签认与 W2 解锁 |
+| [18-w2-acceptance-audit.md](18-w2-acceptance-audit.md) | **W2 验收标准逐项审查与完善记录**：§5 B5/B6 共 8 条验收标准 ↔ 证据矩阵（3 PASS / 5 部分）、三项实现观察结案、5 项新发现、4 文件可安全闭环修复、复跑与证据保护、未闭环子项归属 | 明确「已归档」不扩大解释；新增「API 端点比赛模式权限差异」为 W5 / 生产放量独立前置；不改变 12:14 签认与 W2 解锁 |
 
 `scripts/` 下脚本为**测试资产**，不由 Web 运行时加载，需人工在 dev 实例执行；`baseline-data/` 为实测归档，不是运行时数据。
 

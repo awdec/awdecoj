@@ -22,7 +22,7 @@
 - `src/web/include/`：配置、数据库连接、权限、会话和公共函数。
 - `src/web/theme/`：唯一主题（原 `template/syzoj/`，已合并 `template/bs3/` 的共享前端资源）。
 
-## 渐进式前端重构层（W0 / W1 起）
+## 渐进式前端重构层（W0 / W1 / W2 起）
 
 采用「PHP 服务端壳 + Vue 3 交互岛屿 + `/api/v1` JSON DTO + 页面级灰度开关」的混合架构，旧模板与旧端点在任何开关状态下都保持可用：
 
@@ -33,10 +33,10 @@
 | PHP 门面 | `src/web/include/frontend_v2.php` | 读取 manifest、按 `frontend_v2.<page>` 开关决定是否注入资源；manifest 缺失/损坏一律静默降级，只渲染旧模板（D4） |
 | 开关配置 | `src/web/include/frontend_v2.inc.php`（仓库只提交 `.example`） | 默认全关、按页面覆盖、按用户组/用户白名单；只影响呈现，不参与授权判断（D3/D8） |
 | 缓存隔离 | `frontend_v2_prepare()` | 灰度命中页声明 `private, no-store` 并撤销 `$GLOBALS['cache_file']`，避免新版 HTML 写入共享缓存串给未命中用户 |
-| JSON API | `src/web/api/v1/`（扁平 PHP，D1） | W1 已落地 `session` / `home`（B3）、`submission` / `submission-status-batch`（B4）、`telemetry`（G2）；不引入 `cache_start.php`（D5），旧 `api/status-ajax.php` 文本协议不变 |
-| DTO 层 | `include/home_dto.php` / `include/submission_dto.php` | 服务端收口 SQL 与权限判定；DTO 只暴露页面所需字段，`visibility` 全部服务端判定 |
-| 新版模板 | `theme/index_v2.php`（B3） | 首屏由 PHP 输出、内容限定 `.oj-v2` 作用域，Vue 只挂载交互岛屿；无 JavaScript 时内容仍可读 |
-| 交互岛屿 | `src/web/frontend/src/features/` | 首页轮播/倒计时、状态轮询 composable；单测与契约测试覆盖 |
+| JSON API | `src/web/api/v1/`（扁平 PHP，D1） | W1 已落地 `session` / `home`（B3）、`submission` / `submission-status-batch`（B4）、`telemetry`（G2）；W2 新增 `problems`（B5）、`problem`（B6）。不引入 `cache_start.php`（D5），旧 `api/status-ajax.php` 文本协议不变 |
+| DTO 层 | `include/home_dto.php` / `include/submission_dto.php` / `include/problem_list_dto.php` / `include/problem_dto.php` | 服务端收口 SQL 与权限判定；DTO 只暴露页面所需字段，`visibility` 全部服务端判定。W2 的 `title` / `source` / `tags` 只返回纯文本，HTML 由模板或前端转义（B5 XSS 回归） |
+| 新版模板 | `theme/index_v2.php`（B3）、`theme/problem/problemset_v2.php`（B5）、`theme/problem/problem_v2.php`（B6） | 首屏由 PHP 输出、内容限定 `.oj-v2` 作用域；关闭开关时旧模板逐字节不变。B6 在任何输出前等价复刻 PDF 直出，题面首屏以纯文本 `<pre>` 可读 |
+| 交互增强 | `src/web/frontend/src/features/`（W1 Vue 岛屿） + `src/app/problemset.ts` / `src/app/problem.ts`（W2 原生 DOM 渐进增强） | W1 首页轮播/倒计时、状态轮询 composable；W2 列表无刷新筛选/分页/`AbortController` 取消/迟到响应忽略/`pushState` URL 同步/滚动恢复，详情 Markdown → DOMPurify → DOMParser → DocumentFragment → MathJax/高亮/样例复制/B9 上下文保留；**零 `innerHTML`**，无 JavaScript 时首屏仍可读 |
 | 设计系统 | `src/web/frontend/src/components/` + `.storybook/`（B2/L10） | 22 个 `.oj-v2` 作用域组件、`--oj-*` 语义令牌、`COMPONENT_MANIFEST` 单一事实源；Storybook 23 story / 7 docs、组件级 axe、37 张视觉基线；不覆盖 Semantic UI、不改公共壳 |
 | 观测层 | `src/app/telemetry.ts` → `api/v1/telemetry.php` → `src/web/var/telemetry/*.jsonl` → `monitor-dashboard.py`（G2） | Web Vitals / `window.error` / `unhandledrejection` / `mount_error` → 脱敏白名单 → 按天 JSONL → M1–M13 聚合、A-* 告警、`dashboard/index.html` + `alerts.json`；默认不外发 |
 

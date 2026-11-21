@@ -1,11 +1,11 @@
 name: frontend-ci
 
 # W0 / B1 建立、W1（B2/B3/B4）扩展、L10/G2 补齐、G2 第二轮判定口径补正、
-# G2 第三轮分支 2 书面签认：
-# 前端门禁 + W1 PHP 契约单测 + Storybook 构建 + 组件级 axe + 监控告警规则演练
+# G2 第三轮分支 2 书面签认、W2（B5/B6）落地：
+# 前端门禁 + W1/W2 PHP 契约单测 + Storybook 构建 + 组件级 axe + 监控告警规则演练
 # + G2 判定证据一致性检查（含签认记录字段校验、防绝对 LCP 洗白、防伪造生产数据）。
 # 本工作流只做校验与构建，不提交产物、不部署、不执行安装/卸载脚本。
-# 黑盒 HTTP 验收（verify-w1.py / rollback-s4-drill.py）、Web Vitals 真测、
+# 黑盒 HTTP 验收（verify-w1.py / verify-w2.py / rollback-s4-drill.py）、Web Vitals 真测、
 # L11 治理探针（probe:l11）与视觉像素比对需 dev 实例或固定版本 Chromium，
 # 不在本工作流跑（见 14-g2-metrics.md / 16-l11-remediation.md）。
 
@@ -38,6 +38,15 @@ on:
       - 'docs/w0-baseline/14-g2-metrics.md'
       - 'docs/w0-baseline/15-b2-dependency-review.md'
       - 'docs/w0-baseline/16-l11-remediation.md'
+      - 'src/web/include/problem_list_dto.php'
+      - 'src/web/include/problem_dto.php'
+      - 'src/web/theme/problem/problemset.php'
+      - 'src/web/theme/problem/problemset_v2.php'
+      - 'src/web/theme/problem/problem.php'
+      - 'src/web/theme/problem/problem_v2.php'
+      - 'docs/w0-baseline/scripts/verify-b5.php'
+      - 'docs/w0-baseline/scripts/verify-b6.php'
+      - 'docs/w0-baseline/scripts/verify-w2.py'
       - '.github/workflows/frontend-ci.yml'
   pull_request:
     paths:
@@ -67,6 +76,15 @@ on:
       - 'docs/w0-baseline/14-g2-metrics.md'
       - 'docs/w0-baseline/15-b2-dependency-review.md'
       - 'docs/w0-baseline/16-l11-remediation.md'
+      - 'src/web/include/problem_list_dto.php'
+      - 'src/web/include/problem_dto.php'
+      - 'src/web/theme/problem/problemset.php'
+      - 'src/web/theme/problem/problemset_v2.php'
+      - 'src/web/theme/problem/problem.php'
+      - 'src/web/theme/problem/problem_v2.php'
+      - 'docs/w0-baseline/scripts/verify-b5.php'
+      - 'docs/w0-baseline/scripts/verify-b6.php'
+      - 'docs/w0-baseline/scripts/verify-w2.py'
       - '.github/workflows/frontend-ci.yml'
   workflow_dispatch:
     inputs:
@@ -140,26 +158,36 @@ jobs:
           print(f'visual baseline: {len(m)} entries, all PNGs present')
           PY
 
-      - name: PHP syntax (B1 + W1 + G2 telemetry)
+      - name: PHP syntax (B1 + W1 + W2 + G2 telemetry)
         run: |
           for f in \
             src/web/include/frontend_v2.php \
             src/web/include/frontend_v2.inc.php.example \
             src/web/include/home_dto.php \
             src/web/include/submission_dto.php \
+            src/web/include/problem_list_dto.php \
+            src/web/include/problem_dto.php \
             src/web/api/v1/session.php \
             src/web/api/v1/home.php \
             src/web/api/v1/submission.php \
             src/web/api/v1/submission-status-batch.php \
             src/web/api/v1/telemetry.php \
+            src/web/api/v1/problems.php \
+            src/web/api/v1/problem.php \
             src/web/index.php \
             src/web/theme/index.php \
             src/web/theme/index_v2.php \
             src/web/theme/header.php \
             src/web/theme/footer.php \
+            src/web/theme/problem/problemset.php \
+            src/web/theme/problem/problemset_v2.php \
+            src/web/theme/problem/problem.php \
+            src/web/theme/problem/problem_v2.php \
             docs/w0-baseline/scripts/verify-b1-php.php \
             docs/w0-baseline/scripts/verify-b3.php \
-            docs/w0-baseline/scripts/verify-b4.php; do
+            docs/w0-baseline/scripts/verify-b4.php \
+            docs/w0-baseline/scripts/verify-b5.php \
+            docs/w0-baseline/scripts/verify-b6.php; do
               php -l "$f"
             done
           bash -n docs/w0-baseline/scripts/verify-b1-php.sh
@@ -171,6 +199,13 @@ jobs:
         run: |
           php docs/w0-baseline/scripts/verify-b3.php
           php docs/w0-baseline/scripts/verify-b4.php
+
+      # W2（B5 / B6）：纯函数契约单测不连库；黑盒脚本只做语法解析（需 dev 实例，不在 CI 跑）。
+      - name: W2 contract tests (B5 / B6, 不连库) + black-box script syntax
+        run: |
+          php docs/w0-baseline/scripts/verify-b5.php
+          php docs/w0-baseline/scripts/verify-b6.php
+          python3 -c "import ast, pathlib; ast.parse(pathlib.Path('docs/w0-baseline/scripts/verify-w2.py').read_text(encoding='utf-8')); print('verify-w2.py: syntax OK')"
 
       - name: G2 alert rules selftest (no telemetry data needed)
         run: python3 docs/w0-baseline/scripts/monitor-dashboard.py --selftest

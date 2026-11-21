@@ -66,7 +66,7 @@ src/web/static/app/
 - **开关配置**：仓库只提交 `src/web/include/frontend_v2.inc.php.example`；真实配置由部署时按环境生成、不入库，默认全关，生产与 dev 相互独立。
 - 命令与体积预算见 [前端工程底座](../src/web/frontend/README.md)；验收与回滚见 [W0/B0 资产索引](w0-baseline/README.md) 与 [10 · 回滚演练手册](w0-baseline/10-rollback-drill.md)。
 
-## /api/v1 端点（W1 起）
+## /api/v1 端点（W1 / W2 起）
 
 新增扁平 PHP 端点位于 `src/web/api/v1/`（D1：资源 ID 走 query 参数，不新增 nginx rewrite）：
 
@@ -77,6 +77,8 @@ src/web/static/app/
 | `GET /api/v1/submissions/{id}` | `submission.php?sid=` | B4 | 单条状态 DTO |
 | `POST /api/v1/submissions/status:batch` | `submission-status-batch.php` | B4 | 批量状态，最多 200 项 |
 | `POST /api/v1/telemetry` | `telemetry.php` | G2 | 前端 Web Vitals / 异常遥测接收，按天写 JSONL；事件与字段白名单、脱敏、`private, no-store` |
+| `GET /api/v1/problems` | `problems.php` | B5 | ProblemListDTO：分页/筛选走 query，纯文本字段（模板/前端转义），不引入共享缓存 |
+| `GET /api/v1/problems/{id}` | `problem.php?id=1000` | B6 | ProblemDTO：题面 sections、PDF 元信息、练习/比赛权限与 NOIP 统计掩码均由服务端判定（D1 逻辑→物理映射） |
 
 - **缓存隔离（D5）**：所有 `/api/v1/*` 端点不引入 `include/cache_start.php`，统一由 `src/web/include/submission_dto.php` 的响应层声明 `Cache-Control: private, no-store, max-age=0` 与 `Content-Type: application/json; charset=utf-8`。
 - **权限**：状态 DTO 的 `visibility` 字段全部由服务端判定（复用 `$OJ_PUBLIC_STATUS`、提交所有者、`source_browser`、NOIP 与 `contest_locked`），前端不得推断；DTO 不返回 `solution` 整行。
@@ -96,6 +98,21 @@ src/web/static/app/
 - **产物必须与源码同步**：`src/web/frontend/src/` 任何改动后须在 CI/开发机 `npm ci && npm run build`，并把 `static/app/` 随发布包同步；生产机不构建。W1 曾出现「源码已写完但产物仍是 B1 占位版（home JS 仅 1 B）」导致灰度页交互不生效，已由 [`verify-w1.py` T7](w0-baseline/README.md) 补上产物内容校验。
 - **回滚**：产物按内容 hash 保留上一稳定版本（`emptyOutDir: false`），真实「两版产物切换」演练见 [10 · 回滚手册 §4/§7](w0-baseline/10-rollback-drill.md)。
 - 未闭环验收项（47 条 301 HTTP 实测、真实数据规模端到端判题与压测、P7 补丁灰度、**生产 Web Vitals p75 与真实灰度窗口**）见 [12 §5](w0-baseline/12-w1-precondition-review.md) 与 [14 · G2 判定书](w0-baseline/14-g2-metrics.md)，不伪造实测数据。
+
+**W2（B5/B6）服务端 DTO、新版模板与灰度开关**（2026-11-21 收尾补充）：
+
+| 文件 | 作用 |
+|---|---|
+| `src/web/include/problem_list_dto.php` | B5 ProblemListDTO 纯函数层与查库 build；复刻旧列表的筛选优先级（`search > title > algorithm > source > resource > all`）、`page_cnt=50`、`LIMIT offset,50`、三分支隐藏题规则与 `MIN(result)>=4` 的 AC/尝试状态。**不返回** `$view_problemset` 的拼好 HTML 行。 |
+| `src/web/include/problem_dto.php` | B6 ProblemDTO 纯函数层与查库 build；练习/比赛权限、`private='1'` 比赛、`contest_problem.num`、`problem_locked()` 与 NOIP `stats_masked` 全部服务端判定；`hint` 经 `bbcode_to_html()` 标记 `html_sanitized`。 |
+| `src/web/theme/problem/problemset_v2.php` | B5 新版列表模板；首屏服务端输出筛选栏/表格/分页/空态，无 JavaScript 时仍可读；320px 表格转摘要卡片；初始数据岛用 `JSON_HEX_TAG/AMP/APOS/QUOT`。 |
+| `src/web/theme/problem/problem_v2.php` | B6 新版详情模板；**在任何输出之前**等价复刻 `statement_pdf=1` 的 PDF 直出与 404，题面首屏以 `<pre class="oj-pd-raw">` 纯文本输出，保留 `#description` 锚点与 `$OJ_AINO` 反作弊脚本。 |
+| `src/web/frontend/src/app/problemset.ts` / `problem.ts` | W2 渐进增强入口（原生 DOM，非 Vue 岛屿）；产物为 `static/app/assets/{problemset,problem}-<hash>.js`，与 `telemetry` 共享 chunk。 |
+
+- **页面级开关**：`frontend_v2.inc.php` 中 `pages.problemset = true` / `pages.problem = true` 分别灰度题目列表与详情页；关闭即回旧模板（R1），3 页 HTML 与 `pre-b1-html` 基线零差异已由 `verify-w2.py` T1 实测。开关只影响呈现，不参与授权判断。
+- **渲染链**：Markdown/MathJax/代码高亮/复制沿用 `theme` 目录既有全局脚本，B5/B6 专用 CSS 内联在 PHP 模板，**均不进 Vite 产物**，以守住 98 KiB 混合期预算；`check:bundle` 实测新增资源 raw **90,110 B / 上限 100,352 B**。前端注入内容一律经 `DOMPurify.sanitize()` → `DOMParser` → `DocumentFragment`，零 `innerHTML`。
+- **PDF 权限**：PDF 直出在 v2 模板首个 PHP 块，早于任何 HTML 输出；题目不存在时旧入口仍由 `theme/error.php` 结束，行为不变。
+- **dev 边界（不伪造）**：dev 的 `problem` 表为空（V5 造数受阻），`/api/v1/problems.php` 实测 `items=[] / total=0`、`/api/v1/problem.php?id=1000` 为 404。B6 真实题面首屏、PDF 权限与懒加载、恶意 Markdown/BBCode 样本、私有题/比赛题权限、NOIP 统计隐藏、管理员内联编辑与真实数据行回归的 HTTP 实测顺延，由 `verify-b5.php` / `verify-b6.php` 契约单测与 `verify-w2.py` 黑盒脚本覆盖。
 
 **G2 遥测端点的部署注意事项**（2026-11-21 补齐）：
 

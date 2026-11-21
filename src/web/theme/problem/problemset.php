@@ -1,4 +1,12 @@
-<?php $show_title="$MSG_PROBLEMS - $OJ_NAME"; ?>
+<?php
+// W2 / B5：开关命中时走 DTO 驱动的新版模板；不命中时本文件输出与旧版逐字节一致。
+// 分支必须位于任何输出之前，且 PHP 块结束后紧跟原有的换行（G1「开关全关零变化」延续）。
+require_once __DIR__ . '/../../include/frontend_v2.php';
+if (function_exists('frontend_v2_enabled') && frontend_v2_enabled('problemset')) {
+    require __DIR__ . '/problemset_v2.php';
+    return;
+}
+$show_title="$MSG_PROBLEMS - $OJ_NAME"; ?>
 <?php include("theme/header.php");?>
 <div class="padding">
 

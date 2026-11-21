@@ -1,14 +1,14 @@
 W1 验收  BASE=http://127.0.0.1:8080
 汇总：56 PASS / 0 FAIL
 
-PASS  T1 home 零差异  | status=200 base=493e2984f0bd now=493e2984f0bd bytes=13154
+PASS  T1 home 零差异  | status=200 base=493e2984f0bd now=493e2984f0bd bytes=13155
 PASS  T1 home 无注入  | 
 PASS  T1 problemset 零差异  | status=200 base=a78e6c24c499 now=a78e6c24c499 bytes=14358
 PASS  T1 problemset 无注入  | 
 PASS  T1 problem 零差异  | status=200 base=9b295bbedef1 now=9b295bbedef1 bytes=10075
 PASS  T1 problem 无注入  | 
 PASS  T1 全关无灰度缓存头  | Cache-Control=no-store, no-cache, must-revalidate
-PASS  T2 首页 200  | status=200 bytes=12310
+PASS  T2 首页 200  | status=200 bytes=12312
 PASS  T2 新版模板生效  | 
 PASS  T2 注入 JS+CSS  | 
 PASS  T2 挂载点存在  | 
@@ -50,9 +50,9 @@ PASS  T5 旧 status-ajax 仍为文本协议（非 JSON 错误体）  | status=20
 PASS  T6 全关时 home API 200  | status=200
 PASS  T7 首页 200 且提取到注入资源  | status=200 count=3
 PASS  T7 注入 JS/CSS 各至少 1 个  | js=1 css=2
-PASS  T7 /static/app/assets/home-D8QmpTqu.css 200 且非空  | status=200 bytes=7082
-PASS  T7 /static/app/assets/problem-D_9oEcRX.css 200 且非空  | status=200 bytes=4286
-PASS  T7 /static/app/assets/home-Chpi3IpT.js 200 且非空  | status=200 bytes=78742
+PASS  T7 /static/app/assets/home-B73CVkzJ.css 200 且非空  | status=200 bytes=6887
+PASS  T7 /static/app/assets/telemetry-D_9oEcRX.css 200 且非空  | status=200 bytes=4286
+PASS  T7 /static/app/assets/home-DstEPaDC.js 200 且非空  | status=200 bytes=59482
 PASS  T7 home JS 含 Vue 岛屿挂载  | 
 PASS  T7 home JS 含轮播增强  | 
 PASS  T7 home JS 含倒计时增强  | 
