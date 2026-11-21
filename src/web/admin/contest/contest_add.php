@@ -234,7 +234,7 @@ else {
 
 	function showTitles(){
 		let ts=$("#ptitles");
-		let pids=$("#plist").val().split(",");
+		let pids=$("#plist").val().split(",").map(function(s){return s.trim();}).filter(function(s){return s!=="";});
 		let html="";
 		pids.forEach(function(v,i,a){
 			let title=$.ajax({url:"../ajax.php",method:"post",data:{"pid":v,"m":"problem_get_title","postkey":$("input[name=postkey]").val()},async:false}).responseText;

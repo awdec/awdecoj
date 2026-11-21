@@ -1,0 +1,39 @@
+=== W0 回滚演练 v1 · 前置条件只读自检 (2026-11-20 21:20:27) ===
+
+[1] 前端工程与产物（B1 之前应全部为「不存在」）
+  src/web/frontend/package.json                        ABSENT (B0 预期)
+  src/web/static/app                                   ABSENT (B0 预期)
+  src/web/static/app/.vite/manifest.json               ABSENT (B0 预期)
+
+[2] 灰度开关配置模板（B1 应新增，仓库只提交 .example）
+  ABSENT (B0 预期；B1 交付 frontend_v2 开关配置 .example 模板)
+
+[3] install.sh rsync 同步清单（D2 关注点）
+166:    # 运行时数据与配置必须排除，rsync 对排除项不做删除。
+168:    rsync -a --delete \
+170:        --exclude='node_modules' \
+269:        rsync
+
+[4] 页面输出缓存目录（D3/D5 关注点）
+  缓存文件数: 0
+  注意: cache_end.php 的文件写入分支被注释，无 APCu/Memcache 时不落盘
+
+[5] dev 实例可达性（D8）
+  http://127.0.0.1:8080/ -> 200
+
+[6] B0 阶段不做的事（防止误操作）
+  - 不关闭任何开关（尚未存在）
+  - 不删除/回退任何构建产物（尚未存在）
+  - 不执行 install.sh / deploy.sh / uninstall.sh，也不修改任何安装/卸载脚本（AGENTS.md：默认冻结，须用户人为指定）
+  - 不改数据库、不动判题服务、不清理缓存目录
+
+=== B1 落地后必须补齐的演练步骤（本批仅登记，不执行）===
+  S1 关闭全部 frontend_v2.<page> 开关，确认开关全关时首页/题库/详情 HTML 与 B0 基线一致
+  S2 人为删除或写坏 manifest.json，确认页面仍完整渲染旧模板且错误被记录
+  S3 灰度开启单个测试页面，验证共享 HTML 缓存不把新版发给未命中用户（D3/D5 专项）
+  S4 产物回退到上一稳定版本目录，确认无需数据库回滚、无 hash 资源 404
+  S5 [冻结·待指定] 在 dev 实例完整走一遍 install.sh 同步，核对 rsync --delete 范围与 static/app 是否到位（AGENTS.md：须用户人为指定需要更新安装/卸载脚本）
+  S6 后台代表性页面冒烟（D7）：确认公共壳改动未影响后台样式与全局表单 CSRF 行为
+  S7 记录每一步的耗时、操作人、观察结果与回滚是否成功，写入执行台账
+
+=== 自检完成（只读，未做任何变更）===

@@ -95,6 +95,13 @@ if (isset($_GET['cid'])) {
     }
 }
 
+// 产品决策（2026-11-18）：status 仅考虑最新 10000 条提交，更早数据保留在库中但不在前端展示。
+// 窗口内任何过滤都是 ≤1 万行的有界扫描，计数直接 COUNT 即精确且毫秒级，无需缓存/分块/预热。
+$view_window_limit = 10000;
+$max_id_row = pdo_query("select max(solution_id) as m from solution");
+$window_floor = max(0, intval($max_id_row[0]['m']) - $view_window_limit);
+$sql .= " AND solution_id>$window_floor ";
+
 $start_first = true;
 $order_str = " ORDER BY `solution_id` DESC ";
 
@@ -180,50 +187,51 @@ if (isset($_GET['jresult'])) {
     $result = -1;
 }
 $showsim = isset($_GET['showsim']) ? intval($_GET['showsim']) : 0;
-if (($OJ_SIM & $showsim) > 0) {
+$sim_join = (($OJ_SIM & $showsim) > 0);
+if ($sim_join) {
     $fields = "solution.*,users.nick,users.group_name,sim.*";
 } else {
     $fields = "solution.*,users.nick,users.group_name";
 }
+$users_where = array();
+$users_param = array();
 if (isset($_GET['school']) && trim($_GET['school']) != "") {
     $school = trim($_GET['school']);
-    $sql .= " and users.school=? ";
-    array_push($param, $school);
+    $users_where[] = "users.school=?";
+    $users_param[] = $school;
     $str2 = $str2 . "&school=" . htmlentities($school, ENT_QUOTES);
 }
 if (isset($_GET['group_name']) && trim($_GET['group_name']) != "") {
     $group_name = trim($_GET['group_name']);
-    $sql .= " and users.group_name=? ";
-    array_push($param, $group_name);
+    $users_where[] = "users.group_name=?";
+    $users_param[] = $group_name;
     $str2 = $str2 . "&group_name=" . htmlentities($group_name, ENT_QUOTES);
 }
 
 $join = "from solution inner join users on solution.user_id=users.user_id and users.defunct='N'";
-if (($OJ_SIM & $showsim) > 0) {
+if ($sim_join) {
     $join .= " left join `sim` sim on solution.solution_id=sim.s_id";
     $sql .= " and sim.sim>=$showsim";
     $str2 .= "&showsim=$showsim";
 }
 
-$count_sql = "select count(1) $join $sql";
-if (!empty($param)) {
-    $count_rows = pdo_query($count_sql, $param);
-} else {
-    $count_rows = pdo_query($count_sql);
+if (!empty($users_where)) {
+    $sql .= " and " . implode(" and ", $users_where);
+    $param = array_merge($param, $users_param);
 }
-$view_total_page = max(1, intval(ceil(intval($count_rows[0][0]) / $page_cnt)));
+
+$count_sql = "select count(1) $join $sql";
+$count_rows = !empty($param) ? pdo_query($count_sql, $param) : pdo_query($count_sql);
+$count_value = intval($count_rows[0][0]);
+
+$view_total_page = max(1, intval(ceil($count_value / $page_cnt)));
 if ($page > $view_total_page) {
     $page = $view_total_page;
 }
 $offset = ($page - 1) * $page_cnt;
 
 $sql = "select $fields $join $sql $order_str LIMIT $offset,$page_cnt";
-
-if (!empty($param)) {
-    $result = pdo_query($sql, $param);
-} else {
-    $result = pdo_query($sql);
-}
+$result = !empty($param) ? pdo_query($sql, $param) : pdo_query($sql);
 
 if (!empty($result))
     $rows_cnt = count($result);
@@ -420,9 +428,9 @@ for ($i = 0; $i < $rows_cnt; $i++) {
                 $view_status[$i][6] = $language_name[$row['language']];
 
             if ((!(isset($OJ_OLD_FASHINED) && $OJ_OLD_FASHINED)) && $OJ_AUTO_SHOW_OFF) {
-                $edit_link = "problem.php";
+                $edit_link = "/pages/problem/problem.php";
             } else {
-                $edit_link = "submitpage.php";
+                $edit_link = "/pages/submission/submitpage.php";
             }
             if ($row["problem_id"] > 0) {
                 if ($row['contest_id'] > 0) {

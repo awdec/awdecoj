@@ -75,7 +75,7 @@ $row = $result[0];
 $errors = array();
 $warnings = array();
 $saved = false;
-$pdf_dir = '/home/judge/problem_pdf';
+$pdf_dir = rtrim(dirname($OJ_DATA), '/') . '/problem_pdf';
 $pdf_path = $pdf_dir . '/' . $problem_id . '.pdf';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

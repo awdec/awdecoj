@@ -1,0 +1,51 @@
+run	name	path	http_code	bytes	content_type	time_total_s	cache_marker
+1	home	/	200	13155	text/html; charset=UTF-8	0.009281	not cached
+1	problem-list	/pages/problem/problemset.php	200	14358	text/html; charset=UTF-8	0.002128	not cached
+1	problem-detail	/pages/problem/problem.php?id=1000	200	10075	text/html; charset=UTF-8	0.001950	-
+1	problem-status	/pages/problem/problemstatus.php?id=1000	200	10075	text/html; charset=UTF-8	0.001713	-
+1	status-list	/pages/submission/status.php	200	15301	text/html; charset=UTF-8	0.003113	not cached
+1	submit-page	/pages/submission/submitpage.php?id=1000	200	10105	text/html; charset=UTF-8	0.002409	-
+1	contest-list	/pages/contest/contest.php	200	12181	text/html; charset=UTF-8	0.001758	not cached
+1	contest-rank-acm	/pages/contest/contestrank.php?cid=1	200	10175	text/html; charset=UTF-8	0.001790	-
+1	contest-rank-oi	/pages/contest/contestrank-oi.php?cid=1	200	10168	text/html; charset=UTF-8	0.001654	-
+1	userinfo	/pages/user/userinfo.php?user=admin	200	10056	text/html; charset=UTF-8	0.001823	-
+1	login	/pages/auth/loginpage.php	200	11392	text/html; charset=UTF-8	0.001347	not cached
+1	news	/pages/misc/news.php	200	10186	text/html; charset=UTF-8	0.001947	not cached
+1	api-status-text	/api/status-ajax.php?solution_id=1	200	18	text/html; charset=UTF-8	0.001613	-
+1	api-status-json	/api/status-ajax.php?solution_id=1&t=json	200	18	text/html; charset=UTF-8	0.002495	-
+1	api-csrf	/api/csrf.php	200	102	text/html; charset=UTF-8	0.003490	-
+1	api-session	/api/session.php	200	73	text/html; charset=UTF-8	0.001161	-
+1	api-service	/api/service.php	404	15	text/html; charset=UTF-8	0.000900	-
+1	api-problem-ajax	/api/problem-ajax.php?pid=1000	200	12	text/html; charset=UTF-8	0.001873	-
+1	css-semantic	/theme/css/semantic.min.css?v=0.1	200	628345	text/css	0.001478	-
+1	css-style	/theme/css/style.css	200	6329	text/css	0.001126	-
+1	css-white	/theme/css/white.css?v=0.1	200	2360	text/css	0.000710	-
+1	js-jquery	/vendor/jquery/jquery-latest.js	200	89664	application/javascript	0.000781	-
+1	js-semantic	/theme/js/semantic.min.js	200	275730	application/javascript	0.001276	-
+1	js-mathjax	/theme/js/tex-chtml.js	200	797631	application/javascript	0.001482	-
+1	js-echarts	/theme/js/echarts.min.js	200	987689	application/javascript	0.001721	-
+2	home	/	200	13152	text/html; charset=UTF-8	0.003335	cached
+2	problem-list	/pages/problem/problemset.php	200	14355	text/html; charset=UTF-8	0.002382	cached
+2	problem-detail	/pages/problem/problem.php?id=1000	200	10075	text/html; charset=UTF-8	0.003144	-
+2	problem-status	/pages/problem/problemstatus.php?id=1000	200	10075	text/html; charset=UTF-8	0.001507	-
+2	status-list	/pages/submission/status.php	200	15298	text/html; charset=UTF-8	0.001319	cached
+2	submit-page	/pages/submission/submitpage.php?id=1000	200	10105	text/html; charset=UTF-8	0.001246	-
+2	contest-list	/pages/contest/contest.php	200	12178	text/html; charset=UTF-8	0.002560	cached
+2	contest-rank-acm	/pages/contest/contestrank.php?cid=1	200	10175	text/html; charset=UTF-8	0.001552	-
+2	contest-rank-oi	/pages/contest/contestrank-oi.php?cid=1	200	10168	text/html; charset=UTF-8	0.001496	-
+2	userinfo	/pages/user/userinfo.php?user=admin	200	10056	text/html; charset=UTF-8	0.001687	-
+2	login	/pages/auth/loginpage.php	200	11389	text/html; charset=UTF-8	0.001452	cached
+2	news	/pages/misc/news.php	200	10183	text/html; charset=UTF-8	0.001328	cached
+2	api-status-text	/api/status-ajax.php?solution_id=1	200	18	text/html; charset=UTF-8	0.002489	-
+2	api-status-json	/api/status-ajax.php?solution_id=1&t=json	200	18	text/html; charset=UTF-8	0.002534	-
+2	api-csrf	/api/csrf.php	200	102	text/html; charset=UTF-8	0.001676	-
+2	api-session	/api/session.php	200	73	text/html; charset=UTF-8	0.001656	-
+2	api-service	/api/service.php	404	15	text/html; charset=UTF-8	0.000877	-
+2	api-problem-ajax	/api/problem-ajax.php?pid=1000	200	12	text/html; charset=UTF-8	0.001402	-
+2	css-semantic	/theme/css/semantic.min.css?v=0.1	200	628345	text/css	0.002133	-
+2	css-style	/theme/css/style.css	200	6329	text/css	0.001358	-
+2	css-white	/theme/css/white.css?v=0.1	200	2360	text/css	0.000731	-
+2	js-jquery	/vendor/jquery/jquery-latest.js	200	89664	application/javascript	0.001059	-
+2	js-semantic	/theme/js/semantic.min.js	200	275730	application/javascript	0.001195	-
+2	js-mathjax	/theme/js/tex-chtml.js	200	797631	application/javascript	0.002640	-
+2	js-echarts	/theme/js/echarts.min.js	200	987689	application/javascript	0.001594	-

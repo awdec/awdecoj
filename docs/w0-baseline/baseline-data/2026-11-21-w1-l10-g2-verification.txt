@@ -1,0 +1,99 @@
+W1 / L10 + G2 · 补齐轮次全量复验汇总
+日期：2026-11-21    环境：dev 127.0.0.1:8080 / myoj_dev / 空库 / 系统 Chromium
+说明：本文件汇总本轮所有门禁的退出码与关键数字；逐项明细见同目录下各专项报告。
+      退出码由「命令 > 独立日志 2>&1; echo EXIT=$?」采集，不经管道吞掉。
+
+=== 1. 依赖与构建可复现 ===
+npm install --package-lock-only（同步 web-vitals 到 dependencies） ......... PASS
+  - package.json dependencies: vue ^3.5.0, web-vitals ^6.2.3
+  - package-lock.json root.dependencies 同步，devDependencies 中已移除 web-vitals
+npm ci --dry-run --ignore-scripts ...................................... PASS（exit 0）
+npm run build:storybook（清空 storybook-static 后构建） ............... PASS（exit 0）
+  - index.json: entries=30, stories=23, docs=7
+  - 注：在已有 storybook-static 上直接构建会触发本机沙箱
+    SAFE_DELETE_BULK_CONFIRM_REQUIRED（Storybook 清理 outputDir）；
+    CI 为干净 checkout，不存在该目录，故不受影响。
+
+=== 2. 前端全门禁（src/web/frontend） ===
+npm run format ........................................................ PASS（exit 0）
+npm run typecheck ..................................................... PASS（exit 0）
+npm run lint .......................................................... PASS（exit 0）
+npm run stylelint ..................................................... PASS（exit 0）
+npm run format:check .................................................. PASS（exit 0）
+npm test .............................................................. PASS（exit 0，69 PASS）
+npm run build ......................................................... PASS（exit 0）
+npm run check:bundle .................................................. PASS（exit 0）
+  - 入口 home -> assets/home-Chpi3IpT.js；5 个产物文件全部存在
+  - 初始 JS raw 78,774 B / gzip 30,840 B（上限 174,080 B）
+  - 新增资源 raw 90,142 B（上限 100,352 B）
+
+=== 3. L10 组件门禁 ===
+npm run a11y:components ............................................... PASS（exit 0）
+  - 23 story 全部 PASS；serious=0 critical=0 minor/moderate=0；渲染失败=0
+  - 报告含 incompleteRules 明细（bypass / color-contrast / label-content-name-mismatch）
+  - 明细：baseline-data/2026-11-21-w1-component-axe.{txt,json}
+npm run visual:baseline ............................................... PASS（exit 0）
+npm run visual:check .................................................. PASS（exit 0）
+  - 37 张 PNG，差异 0 张，320px 横向溢出 0 项
+  - 动效探针已纳入报告；full/reduced 静态截图可同 sha，降级以组件测试 isMotionAllowed 为准
+  - 明细：baseline-data/2026-11-21-w1-visual-baseline.txt、visual-baseline/
+
+=== 4. PHP 与 G2 监控 ===
+php -l src/web/api/v1/telemetry.php ................................... PASS（exit 0）
+monitor-dashboard.py（生成看板） ...................................... PASS（exit 0）
+  - 事件 19 / page_view 10；LCP p75=7592.0 (n=9)；异常 0 / 资源失败 0 / 挂载错误 0
+  - 产物：初始 JS gzip=30,756 B（Python zlib 口径）、新增资源 raw=90,142 B
+  - critical=1：A-LCP 真实触发（实测 7592.0 ms > 2500 ms）
+  - 详见 baseline-data/2026-11-21-w1-monitoring-dashboard.txt
+monitor-dashboard.py --selftest ....................................... PASS（exit 0）
+  - CASE1=PASS CASE2=PASS CASE3=PASS；A-LCP / A-JSERR / A-MOUNT / A-NO-DATA 按预期触发
+  - 详见 baseline-data/2026-11-21-w1-alert-selftest.txt
+
+=== 5. 黑盒 HTTP 回归（新产物 hash 下复跑） ===
+verify-w1.py .......................................................... PASS（exit 0）
+  - 56 PASS / 0 FAIL（T1 零变化 / T2 灰度 / T3 回滚 / T4 API / T5-T6 兼容 / T7 产物内容）
+  - 明细：baseline-data/2026-11-21-w1-verification.txt
+rollback-s4-drill.py .................................................. PASS（exit 0）
+  - 20 PASS / 0 FAIL；W1 hash 改为从 manifest.json 运行时推导，不再硬编码
+  - 明细：baseline-data/2026-11-21-w1-s4-rollback-drill.txt
+
+=== 6. Web Vitals 真测（G2，dev 预演口径） ===
+measure-web-vitals.mjs --runs 5 ....................................... FAIL（exit 1，门禁不通过）
+  - 10/10 次运行 variantMatch=MATCH（已消除 opcache 秒级 mtime 造成的版本污染）
+  - legacy: LCP p75=8424 ms  INP p75=152 ms  CLS p75=0.0362
+  - gray:   LCP p75=7592 ms  INP p75=16 ms   CLS p75=0.036
+  - 两版 consoleErr=0 pageErr=0 资源 4xx/5xx=0；configRestored=true
+  - 判定：INP / CLS 达标；LCP 绝对预算 FAIL（两版均超 2500 ms）→ G2 未通过
+  - 明细：baseline-data/2026-11-21-w1-web-vitals.{txt,json}
+diagnose-lcp.mjs（归因） .............................................. PASS（exit 0）
+  - TTFB 12 ms / DCL 5764 ms / load 8307 ms；最终 LCP 元素
+    DIV.carousel-slide.active @8432 ms（背景 /image/slide0.jpg 310,060 B）
+  - 关键路径：semantic.min.css 628,645 B（渲染阻塞）、semantic.min.js 276,030 B、
+    jquery 89,964 B、字体约 199 KiB，18 个资源约 1.7 MB
+  - 结论：LCP 由遗留公共壳主导，登记 L11 独立治理，非 v2 回归
+  - 明细：baseline-data/2026-11-21-w1-lcp-diagnosis.json
+
+=== 7. CI 工作流 ===
+.github/workflows/frontend-ci.yml 解析 ................................. PASS
+  - jobs=1, steps=15, triggers=push/pull_request/workflow_dispatch
+  - 新增：Storybook 构建、Playwright Chromium 安装、组件 axe、视觉基线资产完整性、
+    telemetry.php 语法、监控告警 --selftest
+  - visual:check 因 runner 字体/浏览器差异设为 workflow_dispatch 显式勾选才执行
+
+=== 8. 本轮修复的三处验收可信度缺陷 ===
+  1) verify-w1.py / rollback-s4-drill.py / measure-web-vitals.mjs 的 unlink/rmSync
+     在本机沙箱批量删除守卫下会终止进程并留下「灰度开启」脏配置 → 改为写入显式全关配置。
+  2) PHP opcache 以秒级 mtime 判定 include 文件变更，同秒覆写不生效 → 写入前跨 1 秒边界；
+     measure-web-vitals.mjs 增加 variantMatch 断言并纳入 pass。
+  3) rollback-s4-drill.py 硬编码 W1 hash（home-D9KjCSTq.js）在新构建后失效
+     → 改为从 manifest.json 的 src/app/home.ts 推导 file 与 css。
+
+=== 9. 门禁结论 ===
+G1：已书面签认通过（2026-11-21 08:08）。
+G2：仍未达标 → W2（B5/B6）不得开工。
+     阻塞性质由「无采集能力 / 无验收规格」收敛为「指标已可采、告警已可用，
+     LCP 绝对预算未达标且缺生产灰度窗口」。
+     放行前置：V5 造数 + 生产只读观测 + 真实灰度窗口 + L11 治理
+               （或项目所有者书面调整 LCP 口径）。
+     详见 docs/w0-baseline/14-g2-metrics.md §5。
+安装/卸载脚本：本轮零改动（AGENTS.md 默认冻结）。

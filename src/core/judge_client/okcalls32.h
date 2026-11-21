@@ -33,7 +33,7 @@ int LANG_JV[CALL_ARRAY_SIZE] = { 3,6,11,20,33,45,85,91,120,122,125,172,174,175,1
 		SYS_rt_sigaction, SYS_sigprocmask, SYS_getrlimit, SYS_fstat64,
 		SYS_getuid32, SYS_getgid32, SYS_geteuid32, SYS_getegid32,
 		SYS_set_thread_area, SYS_set_tid_address, SYS_set_robust_list,
-		SYS_exit_group, 0 };
+		SYS_exit_group, SYS_statfs, 0 };
 //ruby
 int LANG_RV[CALL_ARRAY_SIZE] = { 3,4,5,6,11,33,42,45,54,77,78,91,120,122,125,174,175,183,186,191,192,
 		    195,196,197,199,200,201,202,221,240,243,252,258,311,

@@ -1,0 +1,67 @@
+G2 第三轮「采用分支 2」签认 · 全量验证汇总
+日期：2026-11-21 12:19 CST
+范围：项目所有者 12:14 书面签认「采用分支 2」后的落盘、判定链、CI 护栏、全门禁与回归复跑
+结论：G2 门禁放行（分支 2，有条件）/ W2 解锁；分支 1 绝对 LCP 仍 FAIL；生产全量灰度未放行
+
+=== 1. 签认事实源 ===
+- 11-review-signoff.md §7 签认栏新增「G2 分支 2 口径签认人」行；新增 §9 完整签认记录（五条逐项裁定、生效范围、保留项、不追溯修改 §8）
+- baseline-data/2026-11-21-g2-branch2-signoff.json（机器可读，schema=oj.g2.branch2.signoff/v1）：
+    decision=branch-2
+    decided_by=项目所有者（用户）
+    decided_at=2026-11-21 12:14 CST
+    signatory_same_as_g1=true（G1 08:08 同一签认人）
+    agent_self_approval=false
+    effect.g2_gate=RELEASED_WITH_CONDITIONS
+    effect.w2_batches=UNLOCKED
+    effect.production_full_rollout=NOT_RELEASED
+    install_scripts_modified=false
+- 16-l11-remediation.md：标题/状态由「待签认稿」转「已签认 · 分支 2 生效」；新增 §6.1 裁定与生效范围；§7 风险条目按已批准更新
+
+=== 2. 判定链（g2-relative-check.py 重写）===
+读取签认记录且 fail-closed；新增 [B2] 判定；如实保留 B FAIL / F·G N/A；不修改实测数字或阈值。
+  [A]  相对无劣化：PASS（逐次 5/5，版本断言 10/10 MATCH）
+  [B]  分支 1 绝对预算：FAIL（gray LCP p75 7592 ms > 2500 ms；03 §8 阈值未改）
+  [B2] 分支 2 经批准的整改项：PASS
+  [C]  产物预算：PASS（新增资源 raw 90,142 B ≤ 98 KiB；初始 JS gzip 30,840 B ≤ 170 KiB）
+  [D]  核心路径零未处理异常 / 零 404 / 零挂载错误：PASS
+  [E]  监控与告警可用：PASS（10 规则、19 事件、A-LCP 真实触发）
+  [F]  真实灰度窗口（M9/M10/M12）：N/A
+  [G]  生产只读观测 p75：N/A
+  结论：G2 门禁：放行（分支 2，有条件）；W2（B5/B6）解锁，可开工。
+        生产全量灰度：未放行。绝对 LCP 复核：B11 退场 Semantic UI 后。
+  报告：baseline-data/2026-11-21-w1-g2-relative.txt（已重生成）
+  --fail-on-gate：exit 0（放行且证据完整才返回 0）
+
+=== 3. CI 护栏（.github/workflows/frontend-ci.yml）===
+- 16 steps；push / pull_request 路径白名单各 27 条，两处均显式含签认 JSON
+- 「G2 judgement evidence consistency」step 加强：
+    · 签认记录字段断言（decision / signatory_same_as_g1 / agent_self_approval=false / NOT_RELEASED / UNLOCKED）
+    · [B] 分支 1 仍 FAIL（防绝对 LCP 洗白）、[B2] PASS、A/C/D/E PASS
+    · F/G 仍 N/A、生产全量灰度未放行、A-LCP 保持启用不静默不调参
+- 本地模拟：11/11 断言 OK，GUARD_MISS=0
+- YAML 解析：triggers=push/pull_request/workflow_dispatch，steps=16，解析通过
+
+=== 4. 前端全门禁（本轮未改运行时代码，复跑确认无回归）===
+  typecheck=0   lint=0   stylelint=0   format:check=0
+  test=0（Vitest 69 PASS）   build=0   check:bundle=0
+  产物 hash home-Chpi3IpT.js 未漂移；初始 JS raw 78,774 B / gzip 30,840 B；新增资源 raw 90,142 B
+
+=== 5. 黑盒回归（需 dev 在线）===
+  verify-w1.py            = 0（56 PASS / 0 FAIL，含 T7 产物内容有效性）
+  rollback-s4-drill.py    = 0（20 PASS / 0 FAIL，B1/W1 两版真实切换、finally 恢复）
+  g2-relative-check.py --fail-on-gate = 0
+
+=== 6. 文档与工作区状态 ===
+  全库 Markdown 本地链接：44 文件 / 323 链接 / 0 失效
+  开关配置 src/web/include/frontend_v2.inc.php：enabled=false, pages=[], telemetry=false（显式全关）
+  dashboard/alerts.json：A-LCP 仍触发（不静默、不调参、看板继续如实显示超标）
+  安装/卸载脚本：零改动；未触碰数据库 / 判题数据；未改公共壳（D6/D7 不触发）
+  历史报告 1207-g2-round2.md 未覆盖（按 AGENTS.md 同日新增报告不覆盖已有）
+
+=== 7. 保留项（生产全量放量与 W5 终验独立前置，不免除 / 不伪造 / 不视为已测）===
+  ① V5 造数后重采 p75（03 §3）
+  ② 生产只读观测复核（03 §7 M7 / §8）
+  ③ 真实灰度窗口采 M9 / M10 / M12（错误率、回退率）
+  ④ V4 301 HTTP 实测与 P7 XFF 补丁灰度（P7 补丁草案仍未应用）
+  绝对 LCP 复核：B11 退场 Semantic UI 后（16 §5 复测触发条件 1）
+  G3 / G4 不受本次签认覆盖，仍按各自规则。

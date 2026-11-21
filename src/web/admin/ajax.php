@@ -63,7 +63,7 @@ if($_SERVER['REQUEST_METHOD']=="POST"){
 		$sql= "update problem set time_limit=? where problem_id=?";		
 		echo pdo_query($sql,$time,$pid);
 	}
-	if($m=="problem_get_title"  && ( isset($_SESSION[$OJ_NAME.'_administrator']) || isset($_SESSION[$OJ_NAME.'_problem_editor']) )){
+	if($m=="problem_get_title"  && ( isset($_SESSION[$OJ_NAME.'_administrator']) || isset($_SESSION[$OJ_NAME.'_problem_editor']) || isset($_SESSION[$OJ_NAME.'_contest_creator']) )){
                 $pid=intval($_POST['pid']);
                 $sql= "select title,source from problem where problem_id=?";
                 $row=mysql_query_cache($sql,$pid)[0];

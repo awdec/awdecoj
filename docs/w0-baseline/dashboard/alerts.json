@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-11-21 02:55:46 UTC",
+  "environment": "dev / myoj_dev / 空库（V5 造数受阻）",
+  "critical": [
+    {
+      "id": "A-LCP",
+      "level": "critical",
+      "triggered": true,
+      "condition": "LCP p75 > 2500 ms",
+      "detail": "实测 7592.0 ms（n=9）"
+    }
+  ],
+  "warning": [],
+  "metrics": {
+    "lcp": 7592.0,
+    "inp": null,
+    "cls": null,
+    "lcp_n": 9,
+    "inp_n": 0,
+    "cls_n": 0,
+    "page_views": 10,
+    "js_errors": 0,
+    "resource_errors": 0,
+    "mount_errors": 0,
+    "js_error_rate": 0.0,
+    "api_total": 0,
+    "api_5xx": 0,
+    "api_fail_rate": null,
+    "api_429": 0,
+    "rollbacks": 0,
+    "rollback_rate": 0.0,
+    "js_gzip": 30756,
+    "total_raw": 90142,
+    "total_events": 19
+  },
+  "rules": [
+    {
+      "id": "A-LCP",
+      "level": "critical",
+      "triggered": true,
+      "condition": "LCP p75 > 2500 ms",
+      "detail": "实测 7592.0 ms（n=9）"
+    },
+    {
+      "id": "A-INP",
+      "level": "critical",
+      "triggered": false,
+      "condition": "INP p75 > 200 ms",
+      "detail": "无样本"
+    },
+    {
+      "id": "A-CLS",
+      "level": "critical",
+      "triggered": false,
+      "condition": "CLS p75 > 0.1",
+      "detail": "无样本"
+    },
+    {
+      "id": "A-JSERR",
+      "level": "critical",
+      "triggered": false,
+      "condition": "未处理异常 > 0 或 JS 错误率 > 1%",
+      "detail": "异常 0 条，错误率 0.0"
+    },
+    {
+      "id": "A-404",
+      "level": "critical",
+      "triggered": false,
+      "condition": "资源失败 > 0",
+      "detail": "0 条"
+    },
+    {
+      "id": "A-MOUNT",
+      "level": "critical",
+      "triggered": false,
+      "condition": "挂载错误 > 0",
+      "detail": "0 条"
+    },
+    {
+      "id": "A-API5XX",
+      "level": "critical",
+      "triggered": false,
+      "condition": "API 5xx 率 > 1%",
+      "detail": "0/0"
+    },
+    {
+      "id": "A-429",
+      "level": "warning",
+      "triggered": false,
+      "condition": "出现 429",
+      "detail": "0 次"
+    },
+    {
+      "id": "A-ROLLBACK",
+      "level": "warning",
+      "triggered": false,
+      "condition": "回退率 > 2%",
+      "detail": "0/10"
+    },
+    {
+      "id": "A-NO-DATA",
+      "level": "warning",
+      "triggered": false,
+      "condition": "窗口内无 page_view",
+      "detail": "page_view=10；指标不可判定"
+    }
+  ]
+}

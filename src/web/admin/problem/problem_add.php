@@ -165,7 +165,7 @@ if ($has_statement_pdf) {
     if (!$is_pdf) {
       $statement_pdf_message = "题面 PDF 上传失败：仅支持 PDF 文件。";
     } else {
-      $pdf_dir = "/home/judge/problem_pdf";
+      $pdf_dir = rtrim(dirname($OJ_DATA), "/") . "/problem_pdf";
       if (!is_dir($pdf_dir)) {
         @mkdir($pdf_dir, 0775, true);
       }

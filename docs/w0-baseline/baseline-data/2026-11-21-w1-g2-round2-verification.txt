@@ -1,0 +1,83 @@
+G2 第二轮「继续 G2」· 全量验证汇总
+日期：2026-11-21 12:07 CST
+环境：dev 127.0.0.1:8080 / myoj_dev / 空库 / 单机系统 Chromium / Slow 4G + CPU 4×
+范围：判定口径补正、L11 整改项、治理可行性实测、G2 判定证据生成器、CI 护栏、文档台账回填
+上游：docs/w0-baseline/14-g2-metrics.md §2.1、docs/w0-baseline/16-l11-remediation.md
+
+=== 1. 前端全门禁（复跑，源码仅新增 .mjs 探针与 npm script）===
+typecheck            EXIT=0
+lint                 EXIT=0
+stylelint            EXIT=0
+format:check         EXIT=0
+test                 EXIT=0（Vitest 69 PASS）
+build                EXIT=0
+check:bundle         EXIT=0
+
+check:bundle 关键数字：
+  PASS  入口 home -> assets/home-Chpi3IpT.js（hash 与上一轮一致，未漂移）
+  PASS  5 个产物文件全部存在
+  初始 JS: raw 78774 B / gzip 30840 B (上限 174080 B)
+  新增资源: raw 90142 B (上限 100352 B)
+  B1 产物门禁通过
+
+=== 2. 黑盒与判定脚本 ===
+verify-w1.py                         56 PASS / 0 FAIL（含 T7 产物内容有效性）
+g2-relative-check.py（默认）        EXIT=0，生成 2026-11-21-w1-g2-relative.txt
+g2-relative-check.py --fail-on-gate EXIT=1（符合「G2 未放行」预期，值守模式）
+php -l src/web/api/v1/telemetry.php No syntax errors detected
+CI YAML 解析                        有效；triggers=push/pull_request/workflow_dispatch；steps=16；push/pr paths 各 26 条
+CI 新增断言本地模拟                 5/5 全部可匹配（A/C/D/E PASS + 「G2 门禁：未放行」）
+全库 Markdown 本地链接              43 文件 / 245 链接 / 0 失效
+
+=== 3. L11 治理可行性探针（6 组 × 5 次，全部 MATCH，err=0）===
+工具：src/web/frontend/scripts/probe-l11-lcp.mjs（npm run probe:l11）
+方法：只拦截首页 HTML 文档，在 Node 侧改写 <head>；control 组同样经 route 原样 fulfill；
+      真实资源文件与 Slow 4G + CPU 4× 节流不变；不落盘 theme/css.php / header.php / 第三方资源。
+证据：2026-11-21-w1-l11-probe.txt / .json
+
+版本/组              LCP p75   INP p75   CLS p75   相对 control
+legacy/control        8352 ms   152 ms    0.0362    —
+legacy/combined       6772 ms   184 ms    0.5793    −1580 ms (18.9%)
+gray/control          7460 ms    24 ms    0.036     —
+gray/preload-lcp      7456 ms    16 ms    0.036     −4 ms (0.1%)
+gray/async-semantic   6732 ms    16 ms    0.0792    −728 ms (9.8%)
+gray/combined         6504 ms    16 ms    0.0792    −956 ms (12.8%)
+
+结论（负面结论，如实归档）：
+  1) 分支 1 绝对预算在 D1 混合期物理不可达：最优组 6504 ms = 2.5 s 预算的 2.6 倍。
+     Slow 4G 下 2.5 s 只允许约 500 KiB 首屏关键路径，而 semantic.min.css 单个 629 KB 已超预算。
+  2) preload-lcp 对灰度版仅 4 ms 收益（v2 轮播已 <img loading=eager>），不引入无效改动。
+  3) 异步 CSS 捷径把 legacy CLS 从 0.0362 推到 0.5793（超 0.1 预算 5.8 倍）、INP 逼近 200 ms，
+     不可直接上线；须内联 critical CSS 并跑 D7 视觉回归。
+方法学校验：gray/control 经 route 7460 ms vs measure-web-vitals.mjs（不拦截）7592 ms，
+            差 132 ms / 1.8%，route 机制偏差小，组间对照有效。
+
+=== 4. G2 判定证据（g2-relative-check.py 自动核查）===
+[A] 相对无劣化（主方案 §12.2）         PASS  逐次三项全不劣化 5/5；版本断言 MATCH 10/10
+[B] 分支 1 绝对预算（03 §8）            FAIL  LCP p75 7592 ms > 2500 ms；INP/CLS 达标
+[C] 现代入口产物预算                    PASS  5 产物齐全；raw 90142 B；gzip 30840 B
+[D] 无 P0 缺陷（dev 预演）              PASS  10 次运行异常/404/挂载错误合计 0；configRestored=True
+[E] 监控与告警可用                      PASS  10 条规则；真实触发 A-LCP；19 事件
+[F] 真实灰度窗口 M9/M10/M12             N/A   需真实用户流量，不伪造
+[G] 生产只读观测 p75（03 §7 M7）        N/A   需 V5 造数 + 生产环境
+分支 2（经批准的服务端基线偏差整改项）  材料齐备（16 文档 + 探针实测），「经批准」N/A
+
+结论：G2 未放行；W2（B5/B6）继续冻结。
+
+=== 5. 工作区状态 ===
+src/web/include/frontend_v2.inc.php    显式全关（enabled=false / pages=[] / telemetry=false）
+静态产物 hash                          home-Chpi3IpT.js（未漂移）
+安装/卸载脚本                          零改动（deploy.sh / install.sh / uninstall.sh / uninstall-full.sh）
+公共壳文件                             theme/css.php / theme/header.php / 第三方资源 零改动（D6/D7 不触发）
+数据库 / 判题数据 / cache_start.php     零改动
+运行时数据                             src/web/var/telemetry/ 仍由 .gitignore 忽略
+
+=== 6. 未闭环（不得伪造）===
+① G1 同一签认人对 16 §6 五条待签认事项的书面批准（代理不代签）
+② V5 造数（≥1000 题 / ≥10000 提交 / ≥500 用户 / ≥20 比赛）后重采 p75
+③ 生产只读观测复核真实用户 p75（03 §8 生产复核项）
+④ 真实灰度窗口采 M9 / M10 / M12（错误率 / API 失败率 / 回退率）
+⑤ L11 治理的责任批次 B11（退场 Semantic UI）尚未开工
+⑥ V4（47 条 301 HTTP 实测）、P7（cache_start.php XFF 补丁灰度）仍受运维权限硬阻
+
+A-LCP 告警保持启用、不静默不调参。本汇总不把 G2 判为通过，也不放宽任何冻结阈值。

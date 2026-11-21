@@ -37,7 +37,7 @@ if ($file_type === 'md') {
     exit;
 }
 
-$pdf_path = '/home/judge/problem_pdf/' . $problem_id . '.pdf';
+$pdf_path = rtrim(dirname($OJ_DATA), '/') . '/problem_pdf/' . $problem_id . '.pdf';
 if (!is_file($pdf_path) || !is_readable($pdf_path)) {
     http_response_code(404);
     echo '题面 PDF 不存在。';

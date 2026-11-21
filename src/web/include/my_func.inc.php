@@ -469,6 +469,58 @@ function getToken($length=32){
     return $token;
 }
 
+// 封顶计数：沿主键分块累加，达到 $cap 立即停止，用于只需要「本页能否装满」的场景。
+// 返回值为累加值：< $cap 表示精确总数；>= $cap 表示只是下限（真实总数可能更大）。
+// 无高选择性索引的过滤条件下，为翻第 1 页扫完全表要 20s 量级，封顶后通常一块即停。
+function status_count_capped($base_sql, $param = array(), $cap, $sleep_us = 100000)
+{
+    $cap = intval($cap);
+    if ($cap <= 0) {
+        return 0;
+    }
+    $r = pdo_query("select min(solution_id), max(solution_id) from solution");
+    $min = intval($r[0][0]);
+    $max = intval($r[0][1]);
+    if ($max <= 0) {
+        return 0;
+    }
+    $total = 0;
+    $step = 100000;
+    for ($a = $min; $a <= $max; $a += $step) {
+        $b = min($a + $step - 1, $max);
+        $c = pdo_query($base_sql . " and solution.solution_id between ? and ?",
+            array_merge($param, array($a, $b)));
+        $total += intval($c[0][0]);
+        if ($total >= $cap) {
+            break; // 已够装满本页，不再往下扫
+        }
+        usleep($sleep_us);
+    }
+    return $total;
+}
+
+// MyISAM 表级锁下长 SELECT 会阻塞全站读写：按主键范围分块计数，
+// 单块锁时间短、块间让出，写操作可插空。语义与整条 count 精确等价。
+function status_count_chunked($base_sql, $param = array(), $sleep_us = 100000)
+{
+    $r = pdo_query("select min(solution_id), max(solution_id) from solution");
+    $min = intval($r[0][0]);
+    $max = intval($r[0][1]);
+    if ($max <= 0) {
+        return 0;
+    }
+    $total = 0;
+    $step = 100000;
+    for ($a = $min; $a <= $max; $a += $step) {
+        $b = min($a + $step - 1, $max);
+        $c = pdo_query($base_sql . " and solution.solution_id between ? and ?",
+            array_merge($param, array($a, $b)));
+        $total += intval($c[0][0]);
+        usleep($sleep_us);
+    }
+    return $total;
+}
+
 function pwGen($password,$md5ed=False) 
 {
   if (!$md5ed) $password=md5($password);

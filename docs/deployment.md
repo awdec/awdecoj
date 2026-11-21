@@ -41,9 +41,68 @@ bash deploy.sh \
 
 部署脚本会先安装系统依赖（含 `rsync`），再把仓库**镜像同步**到 `/home/judge`，随后初始化数据库、编译判题核心、配置 Web 服务并注册 `hustoj-judged` 服务。
 
-镜像同步会删除目标端多余的代码文件（如目录重组前的旧页面、旧 `template/`），但运行时数据与配置受保护，不会被覆盖或删除：`data/`、`etc/`、`run*`、`log/`、`backup/`、`problem_pdf/`、`client*.pid`、`src/web/upload/`（用户上传）、`src/web/admin/msg/`、`src/web/image/bg.url`、`src/web/SaaS/`、`src/web/include/db_info.inc.php`。`.git`、`node_modules` 与开发期产物 `AGENTS.md`、`docs/`、`report/` 不部署到生产服务器，旧部署残留的这三项会被定点清理；`src/` 与安装/卸载脚本保留。
+镜像同步会删除目标端多余的代码文件（如目录重组前的旧页面、旧 `template/`），但运行时数据与配置受保护，不会被覆盖或删除：`data/`、`etc/`、`run*`、`log/`、`backup/`、`problem_pdf/`、`client*.pid`、`src/web/upload/`（用户上传）、`src/web/admin/msg/`、`src/web/SaaS/`、`src/web/include/db_info.inc.php`。`.git`、`node_modules` 与开发期产物 `AGENTS.md`、`docs/`、`report/` 不部署到生产服务器，旧部署残留的这三项会被定点清理；`src/` 与安装/卸载脚本保留。
+
+**前端构建产物（B1 起）**：`src/web/static/app/`（含 `manifest.json` 与内容 hash 资源）属发布包内容，随 `src/` 一起同步到生产；`src/web/frontend/node_modules/` 已被排除，生产机不安装 Node、不执行 `npm ci` / `npm run build`。当前 rsync 用默认全包含语义**隐式**同步 `static/app/`，并未设置显式 `--include` 规则；按 [AGENTS.md](../AGENTS.md)「安装/卸载脚本默认冻结」约定，显式规则与 dev 完整 rsync 演练列为**待用户人为指定**的待办（见 [09 决策记录](w0-baseline/09-decision-record.md) D2），本批不修改脚本。
 
 凭据文件 `/root/zstuoj-deploy-credentials.txt` 在安装**成功后**才写入；安装失败时不产生凭据文件，可重新运行部署（数据库密码与管理员密码会重新生成并写入）。
+
+## 前端构建产物（B1 起）
+
+前端渐进重构的工程底座位于 `src/web/frontend/`（Vite 多入口 + TypeScript），构建产物输出到 `src/web/static/app/`：
+
+```text
+src/web/static/app/
+├── manifest.json                 # 入口清单，PHP 侧 loader 读取
+└── assets/
+    ├── home-<hash>.js / .css
+    ├── problemset-<hash>.js
+    └── problem-<hash>.js
+```
+
+- **构建只在 CI / 开发机执行**：`cd src/web/frontend && npm ci && npm run build`，Node 22 LTS；生产机不安装 Node、不执行构建。
+- **产物随发布包交付**：PHP 侧 `src/web/include/frontend_v2.php` 读取 `manifest.json`，按页面级开关决定是否注入资源；开关全关时输出与旧模板完全一致。
+- **产物目录不手工修改**；`manifest.json` 使用非隐藏文件名，避免 nginx `location ~ /\.(?!well-known).*` 拒绝规则。内容 hash 资源保留上一稳定版本以支持「切回上一版产物」回滚。
+- **开关配置**：仓库只提交 `src/web/include/frontend_v2.inc.php.example`；真实配置由部署时按环境生成、不入库，默认全关，生产与 dev 相互独立。
+- 命令与体积预算见 [前端工程底座](../src/web/frontend/README.md)；验收与回滚见 [W0/B0 资产索引](w0-baseline/README.md) 与 [10 · 回滚演练手册](w0-baseline/10-rollback-drill.md)。
+
+## /api/v1 端点（W1 起）
+
+新增扁平 PHP 端点位于 `src/web/api/v1/`（D1：资源 ID 走 query 参数，不新增 nginx rewrite）：
+
+| 逻辑资源 | 物理文件 | 批次 | 说明 |
+|---|---|---|---|
+| `GET /api/v1/session` | `session.php` | B3 | 会话摘要，不返回完整 SESSION |
+| `GET /api/v1/home` | `home.php` | B3 | 首页 DTO（近期比赛 / 轮播 / 本月之星） |
+| `GET /api/v1/submissions/{id}` | `submission.php?sid=` | B4 | 单条状态 DTO |
+| `POST /api/v1/submissions/status:batch` | `submission-status-batch.php` | B4 | 批量状态，最多 200 项 |
+| `POST /api/v1/telemetry` | `telemetry.php` | G2 | 前端 Web Vitals / 异常遥测接收，按天写 JSONL；事件与字段白名单、脱敏、`private, no-store` |
+
+- **缓存隔离（D5）**：所有 `/api/v1/*` 端点不引入 `include/cache_start.php`，统一由 `src/web/include/submission_dto.php` 的响应层声明 `Cache-Control: private, no-store, max-age=0` 与 `Content-Type: application/json; charset=utf-8`。
+- **权限**：状态 DTO 的 `visibility` 字段全部由服务端判定（复用 `$OJ_PUBLIC_STATUS`、提交所有者、`source_browser`、NOIP 与 `contest_locked`），前端不得推断；DTO 不返回 `solution` 整行。
+- **旧端点不变**：`api/status-ajax.php` 的默认 CSV 文本协议与 `?t=json` 分支保持原样；`api/session.php` 的保活 iframe 与 `theme/js.php` 的 `#csrf` 注入在 B10 之前不迁移（D6）。
+- 契约见 [05 · OpenAPI](w0-baseline/05-api-v1-openapi.yaml)，前置整改与权限约束见 [12 · W1 前置整改复核](w0-baseline/12-w1-precondition-review.md)。
+
+**W1 服务端 DTO 与新版首页模板**（2026-11-21 收尾补充）：
+
+| 文件 | 作用 |
+|---|---|
+| `src/web/include/home_dto.php` | HomeDTO / SessionDTO 构建层：把旧 `theme/index.php` 直连 SQL 的「本月之星 / 近期比赛 / 轮播探测」收回服务端，模板不再拼 SQL；`home_v1_build()` 供 `api/v1/home.php` 与新版模板共用。 |
+| `src/web/include/submission_dto.php` | W1 统一响应层（`submission_v1_send` / `submission_v1_error`）、SubmissionDTO 白名单与 `visibility` 服务端判定；所有 `/api/v1` 端点经它输出。 |
+| `src/web/theme/index_v2.php` | `frontend_v2.home` 命中时由 `theme/index.php` 切换的新版首页模板；首屏全部服务端输出、内容置于 `.oj-v2` 作用域，Vue 只做轮播/倒计时交互岛屿。 |
+| `src/web/frontend/src/app/home.ts` | 首页交互岛屿入口；产物为 `static/app/assets/home-<hash>.js`。 |
+
+- **页面级开关**：`frontend_v2.inc.php` 中 `pages.home = true` 才灰度首页；关闭即回旧模板（R1）。开关只影响呈现，不参与授权判断。
+- **产物必须与源码同步**：`src/web/frontend/src/` 任何改动后须在 CI/开发机 `npm ci && npm run build`，并把 `static/app/` 随发布包同步；生产机不构建。W1 曾出现「源码已写完但产物仍是 B1 占位版（home JS 仅 1 B）」导致灰度页交互不生效，已由 [`verify-w1.py` T7](w0-baseline/README.md) 补上产物内容校验。
+- **回滚**：产物按内容 hash 保留上一稳定版本（`emptyOutDir: false`），真实「两版产物切换」演练见 [10 · 回滚手册 §4/§7](w0-baseline/10-rollback-drill.md)。
+- 未闭环验收项（47 条 301 HTTP 实测、真实数据规模端到端判题与压测、P7 补丁灰度、**生产 Web Vitals p75 与真实灰度窗口**）见 [12 §5](w0-baseline/12-w1-precondition-review.md) 与 [14 · G2 判定书](w0-baseline/14-g2-metrics.md)，不伪造实测数据。
+
+**G2 遥测端点的部署注意事项**（2026-11-21 补齐）：
+
+- 端点写入 `src/web/var/telemetry/YYYY-MM-DD.jsonl`，该目录须允许 **PHP-FPM 运行用户**（dev 为 `www-data`）写入；本轮用 `setfacl -m u:www-data:rwx` + 默认 ACL 对 dev 目录精确授权，**未写入任何安装/卸载脚本**（AGENTS.md 默认冻结）。生产部署前须另行评审目录属主、容量上限与日志轮转策略。
+- 隐私约束：不记录源码、stack、token、密码、cookie、Authorization、POST body 与表单内容；URL 只保留 path；客户端 IP 只取 `REMOTE_ADDR` 且以 `ip_hash` 入档。详见 [13 §3](w0-baseline/13-monitoring-dashboard.md)。
+- 看板与告警：`python3 docs/w0-baseline/scripts/monitor-dashboard.py`（生成 `dashboard/index.html` + `alerts.json`）、`--selftest`（规则演练）、`--fail-on-alert`（值守，有 critical 退出 1）；可选 `OJ_ALERT_WEBHOOK`，**默认不外发**。
+- **门禁状态**：G2 已于 2026-11-21 12:14 由项目所有者书面签认「采用分支 2」→ **有条件放行、W2（B5/B6）解锁**；签认记录 [11 §9](w0-baseline/11-review-signoff.md)、判定 [14 §2.2](w0-baseline/14-g2-metrics.md)、整改项 [16 · L11（已签认）](w0-baseline/16-l11-remediation.md)。**生产全量灰度仍未放行**：dev 预演 LCP p75 7592 ms > 2500 ms、分支 1 仍记 FAIL（阈值未改，复核顺延 B11 退场 Semantic UI 后），`A-LCP` 保持启用、不静默不调参、看板继续如实显示超标；V5 造数、生产只读观测、真实灰度窗口（M9/M10/M12）、V4 301 实测与 P7 补丁灰度为**生产放量与 W5 终验的独立前置**，不因签认免除，**部署侧不得据 dev 预演值宣称性能达标或据此全量放量**。
 
 ## 部署后检查
 
@@ -106,35 +165,11 @@ sudo ./make.sh
 sudo systemctl restart hustoj-judged
 ```
 
-默认 cron 任务包含每日备份（00:01）、内存保护（每小时）与成就结算（每日 00:00）。当前版本不包含打卡、AI 队列或 Docker 判题。
+`make.sh` 默认安装到 `/usr/bin`；用 `INSTALL_DIR=/usr/local/bin ./make.sh` 可装到别处（第二套开发实例即用此方式避免覆盖生产二进制，详见 [第二套（开发）实例](development-instance.md)）。
 
-### 成就结算
+默认 cron 任务包含每日备份（00:01）与内存保护（每小时）；安装时还会注册状态页计数预热（每 5 分钟），但 2026-11-19 状态页窗口化后预热不再被需要，现有实例已将该行注释暂停（可恢复）。当前版本不包含打卡、AI 队列、成就结算或 Docker 判题。
 
-`/etc/cron.d/hustoj` 中的 `0 0 * * * root /usr/bin/php ${INSTALL_HOME}/src/install/settle.php` **每天 00:00 执行一次**，按顺序做三件事：
-
-1. **比赛前三**：结算 `end_time < 今日 00:00:00`、尚未结算、公开（`defunct='N'`、`private=0`、无密码）、允许看榜（`contest_type & 20 = 0`、标题不含 NOIP 关键词）的比赛，按 ACM 口径（解题数降序、罚时升序，与 `pages/contest/contestrank.php` 共用 `include/contest_rank_lib.php`）取前三名，分别记 🥇🥈🥉，写入 `achievement(kind=1, ref_id=contest_id)`。
-   - 条件用「今日 00:00 之前且未结算」而非「恰好前一天」：正常日子等价于结算昨日结束的比赛，**漏跑一天次日会自动补发**，首次运行也会补发全部历史比赛。
-   - **仍有非终态提交的比赛本次跳过**（`result < 4` 或 `result in (15,16,17)`，即待判/重判/编译/运行/提交中/远程待判），次日重试，避免榜单未定就发错牌。
-   - 解题数为 0 的用户与 `$OJ_RANK_HIDDEN` 中的用户不发牌。
-   - 名次按赛后完整榜单计算，不受封榜期（`OJ_RANK_LOCK_PERCENT`/`OJ_RANK_LOCK_DELAY`）影响。
-2. **月度之星（仅每月 1 日）**：先把 `users.month_ac` 重算为**上月完整窗口**的值（补上月最后一天），再按该字段降序取前三（排除隐藏用户、`month_ac=0`、`defunct='Y'`），写入 `achievement(kind=2, ref_id=YYYYMM)`。并列时按 `user_id` 升序，结果确定。
-3. **当月计数重算**：把 `users.month_ac` 重算为**当月窗口**的值。月初当月刚开始 → 全为 0，等价于「结算后清空」，当天起即开始累计新月计数。
-
-`users.month_ac` 是**派生字段**（当月首次 AC 的去重题数），每次运行按窗口用一条 `UPDATE users LEFT JOIN (聚合)` 重算，不做增量累加：因此天然抗 rejudge、抗删提交/改判，也不会因 `firstAC` 触发器只置 1 不归零而重复计数。口径与首页本月之星一致——`result=4 and first_time=1`（**历史首次** AC，同题跨月只计一次）、`problem_id>0`，并排除 NOIP 关键词与禁榜（`contest_type & 20`）比赛的提交。
-
-历史月份补发：除当月外的未结算月份用同口径聚合直接补发（每月 1 日的上月由第 2 步按字段结算，不重复处理）。
-
-脚本幂等：唯一键 `(kind, ref_id, place)` + `insert ignore`，重复运行不会重复发牌。启动时执行 `CREATE TABLE IF NOT EXISTS achievement` 与 `ALTER TABLE users ADD COLUMN IF NOT EXISTS month_ac`（MariaDB 语法），因此**已有部署无需手工建表/加列**（`install.sh` 对已存在的数据库会跳过 `db.sql` 导入）。
-
-手工触发与查看结果：
-
-```bash
-sudo php /home/judge/src/install/settle.php
-mysql jol -e "select * from achievement order by kind, ref_id, place"
-mysql jol -e "select user_id, month_ac from users order by month_ac desc"
-```
-
-注意：空比赛或无首次 AC 的月份不会产生记录，因此每次运行都会重新扫描这些比赛/月份（各一条索引查询，开销可忽略）。结算与 00:01 的 `bak.sh` 相邻，`mysqldump` 会锁表，用户量极大时留意两者耗时重叠。
+容量调优（`install.sh` 自动应用，依据 2026-11-18 五百人压测，见 `report/2026-11-18/1905-perf-500users.md`）：Nginx `worker_connections 4096`（默认 768 在 500 并发突发下耗尽）；PHP-FPM `pm.max_children=128 / start_servers=16 / min_spare=8 / max_spare=32`（默认 spare 过小导致突发爬坡排队）。状态页自 2026-11-19 起仅考虑最新 10000 条提交（窗口条件 `solution_id > MAX(solution_id)-10000` 作用于全部视图），任何过滤的计数与扫行都被限制在 ≤1 万行，直接 COUNT 精确且毫秒级，不再依赖 SWR 缓存/分块计数/预热。
 
 ## 判题安全与数据权限
 

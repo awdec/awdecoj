@@ -39,6 +39,11 @@ if ($keyword !== '') {
         "SELECT `contest_id`, `title`, `start_time`, `end_time`, `private`, `defunct` FROM `contest` ORDER BY `contest_id` DESC LIMIT $offset, $perPage",
     );
 }
+
+$pagesperframe = 5;
+$frame = intval(ceil($page / $pagesperframe));
+$spage = ($frame - 1) * $pagesperframe + 1;
+$epage = min($spage + $pagesperframe - 1, $pages);
 ?>
 <title>Contest List</title>
 <hr>
@@ -49,14 +54,6 @@ if ($keyword !== '') {
     <input type="text" name="keyword" class="form-control search-query" value="<?php echo contest_h($keyword); ?>" placeholder="<?php echo contest_h($MSG_CONTEST_NAME . ', ' . $MSG_EXPLANATION); ?>">
     <button type="submit" class="form-control"><?php echo $MSG_SEARCH; ?></button>
   </form>
-
-  <?php if ($keyword === '' && $pages > 1) { ?>
-    <nav class="center"><ul class="pagination pagination-sm">
-      <?php for ($i = 1; $i <= $pages; $i++) { ?>
-        <li class="<?php echo $page === $i ? 'active ' : ''; ?>page-item"><a href="contest_list.php?page=<?php echo $i; ?>"><?php echo $i; ?></a></li>
-      <?php } ?>
-    </ul></nav>
-  <?php } ?>
 
   <p><?php echo $total; ?> <?php echo $MSG_CONTEST; ?></p>
   <table width="100%" border="1" style="text-align:center;">
@@ -76,11 +73,23 @@ if ($keyword !== '') {
         <td><a href="/pages/contest/contest.php?cid=<?php echo intval($row['contest_id']); ?>"><?php echo contest_h($row['title']); ?></a></td>
         <td><?php echo contest_h($row['start_time']); ?></td>
         <td><?php echo contest_h($row['end_time']); ?></td>
-        <td><?php echo (int) $row['private'] === 0 ? $MSG_Public : $MSG_Private; ?></td>
-        <td><?php echo $row['defunct'] === 'N' ? $MSG_AVAILABLE : $MSG_RESERVED; ?></td>
+        <td><a href="contest_pr_change.php?cid=<?php echo intval($row['contest_id']); ?>&amp;getkey=<?php echo $_SESSION[$OJ_NAME . '_getkey']; ?>&amp;page=<?php echo $page; ?>&amp;keyword=<?php echo urlencode($keyword); ?>"><span class="<?php echo (int) $row['private'] === 0 ? 'green' : 'red'; ?>"><?php echo (int) $row['private'] === 0 ? $MSG_Public : $MSG_Private; ?></span></a></td>
+        <td><a href="contest_df_change.php?cid=<?php echo intval($row['contest_id']); ?>&amp;getkey=<?php echo $_SESSION[$OJ_NAME . '_getkey']; ?>&amp;page=<?php echo $page; ?>&amp;keyword=<?php echo urlencode($keyword); ?>"><span class="<?php echo $row['defunct'] === 'N' ? 'green' : 'red'; ?>"><?php echo $row['defunct'] === 'N' ? $MSG_AVAILABLE : $MSG_RESERVED; ?></span></a></td>
         <td><a href="contest_edit.php?cid=<?php echo intval($row['contest_id']); ?>"><?php echo $MSG_EDIT; ?></a></td>
         <td><a href="../problem/problem_export_xml.php?cid=<?php echo intval($row['contest_id']); ?>&amp;getkey=<?php echo $_SESSION[$OJ_NAME . '_getkey']; ?>"><?php echo $MSG_EXPORT; ?></a></td>
       </tr>
     <?php } ?>
   </table>
+
+  <?php if ($keyword === '' && $pages > 1) { ?>
+    <nav class="center"><ul class="pagination pagination-sm">
+      <li class="page-item"><a href="contest_list.php?page=1">&lt;&lt;</a></li>
+      <li class="page-item"><a href="contest_list.php?page=<?php echo $page == 1 ? 1 : $page - 1; ?>">&lt;</a></li>
+      <?php for ($i = $spage; $i <= $epage; $i++) { ?>
+        <li class="<?php echo $page === $i ? 'active ' : ''; ?>page-item"><a href="contest_list.php?page=<?php echo $i; ?>"><?php echo $i; ?></a></li>
+      <?php } ?>
+      <li class="page-item"><a href="contest_list.php?page=<?php echo $page == $pages ? $pages : $page + 1; ?>">&gt;</a></li>
+      <li class="page-item"><a href="contest_list.php?page=<?php echo $pages; ?>">&gt;&gt;</a></li>
+    </ul></nav>
+  <?php } ?>
 </div>

@@ -1,6 +1,6 @@
 <?php
 /**
- * ACM 赛制比赛成绩计算，供排行榜（pages/contest/contestrank.php）与成就结算（install/settle.php）共用。
+ * ACM 赛制比赛成绩计算，供排行榜（pages/contest/contestrank.php）使用。
  */
 
 /**

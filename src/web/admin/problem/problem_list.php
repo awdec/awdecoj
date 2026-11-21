@@ -43,6 +43,11 @@ if ($keyword !== '') {
         "SELECT `problem_id`, `title`, `accepted`, `in_date`, `source` FROM `problem` ORDER BY `problem_id` DESC LIMIT $offset, $perPage",
     );
 }
+
+$pagesperframe = 5;
+$frame = intval(ceil($page / $pagesperframe));
+$spage = ($frame - 1) * $pagesperframe + 1;
+$epage = min($spage + $pagesperframe - 1, $pages);
 ?>
 <title>Problem List</title>
 <hr>
@@ -53,14 +58,6 @@ if ($keyword !== '') {
     <input type="text" name="keyword" value="<?php echo h($keyword); ?>" class="form-control search-query" placeholder="<?php echo h($MSG_PROBLEM_ID . ', ' . $MSG_TITLE . ', ' . $MSG_Description . ', ' . $MSG_SOURCE); ?>">
     <button type="submit" class="form-control"><?php echo $MSG_SEARCH; ?></button>
   </form>
-
-  <?php if ($keyword === '' && $pages > 1) { ?>
-    <nav class="center"><ul class="pagination pagination-sm">
-      <?php for ($i = 1; $i <= $pages; $i++) { ?>
-        <li class="<?php echo $page === $i ? 'active ' : ''; ?>page-item"><a href="problem_list.php?page=<?php echo $i; ?>"><?php echo $i; ?></a></li>
-      <?php } ?>
-    </ul></nav>
-  <?php } ?>
 
   <p><?php echo $total; ?> <?php echo $MSG_PROBLEM; ?></p>
   <table width="100%" border="1" style="text-align:center;">
@@ -85,10 +82,22 @@ if ($keyword !== '') {
         <td><?php echo h($row['source']); ?></td>
         <td>
           <?php if ($canDelete) { ?>
-            <a href="problem_del.php?id=<?php echo $pid; ?>&getkey=<?php echo $key; ?>" onclick="return confirm(<?php echo json_encode($MSG_DELETE . '[' . $row['title'] . ']?'); ?>)"><?php echo $MSG_DELETE; ?></a>
+            <a href="problem_del.php?id=<?php echo $pid; ?>&getkey=<?php echo $key; ?>" onclick="return confirm(<?php echo h(json_encode($MSG_DELETE . '[' . $row['title'] . ']?')); ?>)"><?php echo $MSG_DELETE; ?></a>
           <?php } ?>
         </td>
       </tr>
     <?php } ?>
   </table>
+
+  <?php if ($keyword === '' && $pages > 1) { ?>
+    <nav class="center"><ul class="pagination pagination-sm">
+      <li class="page-item"><a href="problem_list.php?page=1">&lt;&lt;</a></li>
+      <li class="page-item"><a href="problem_list.php?page=<?php echo $page == 1 ? 1 : $page - 1; ?>">&lt;</a></li>
+      <?php for ($i = $spage; $i <= $epage; $i++) { ?>
+        <li class="<?php echo $page === $i ? 'active ' : ''; ?>page-item"><a href="problem_list.php?page=<?php echo $i; ?>"><?php echo $i; ?></a></li>
+      <?php } ?>
+      <li class="page-item"><a href="problem_list.php?page=<?php echo $page == $pages ? $pages : $page + 1; ?>">&gt;</a></li>
+      <li class="page-item"><a href="problem_list.php?page=<?php echo $pages; ?>">&gt;&gt;</a></li>
+    </ul></nav>
+  <?php } ?>
 </div>

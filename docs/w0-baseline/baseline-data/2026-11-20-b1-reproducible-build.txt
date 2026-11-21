@@ -1,0 +1,43 @@
+B1 构建可复现验证（干净环境逐字节对比）
+==========================================
+日期：2026-11-20
+环境：Node 22.22.2 (managed) / npm 10.9.7 / PHP 8.1.2
+关联：G1 门禁第 1 项「构建可复现」；CI 见 .github/workflows/frontend-ci.yml
+
+方法
+----
+- 用 rsync 把 src/web/frontend/ 源码（排除 node_modules/ 与
+  vite.config.ts.timestamp-*）复制到独立空目录 /home/awdec/.b1-repro-check/frontend/。
+- 在该全新目录执行 npm ci，仅凭 package-lock.json 安装精确版本（无既有 node_modules
+  需要删除，规避受限环境的批量删除保护）。
+- 执行 npm run build，产物按 vite.config.ts 的 outDir '../static/app' 落到
+  /home/awdec/.b1-repro-check/static/app/；emptyOutDir: false 保证不清空任何产物目录。
+- 用 cmp 把 manifest 与 assets 逐字节对比仓库 src/web/static/app/。
+
+实测输出
+--------
+npm ci：added 278 packages in 10s
+        （警告 eslint@9.39.5 deprecated，非阻断，已登记）
+npm run build：✓ built in 128ms
+  ../static/app/manifest.json                  0.60 kB │ gzip: 0.21 kB
+  ../static/app/assets/home-Cm-hLKZ1.css       2.46 kB │ gzip: 0.86 kB
+  ../static/app/assets/home-BvY4pOua.js        0.00 kB │ gzip: 0.02 kB
+  ../static/app/assets/problem-BpnEqcQ5.js     0.03 kB │ gzip: 0.05 kB
+  ../static/app/assets/problemset-BpnEqcQ5.js  0.03 kB │ gzip: 0.05 kB
+
+逐字节对比
+----------
+PASS 干净环境 manifest 与仓库产物逐字节一致
+PASS home-BvY4pOua.js
+PASS home-Cm-hLKZ1.css
+PASS problem-BpnEqcQ5.js
+PASS problemset-BpnEqcQ5.js
+
+结论
+----
+PASS 干净环境 npm ci + npm run build 产物逐字节一致（构建可复现）。
+
+说明：此前在仓库内直接复跑 npm ci 时，npm 自清理 node_modules 触发受限环境的
+批量删除保护（SAFE_DELETE_BULK_CONFIRM_REQUIRED），曾产生一次「假通过」；本次改用
+独立空目录，不依赖任何删除动作，结果是可靠证据。构建产物 hash 由源码内容决定，
+与输出目录位置无关，故可直接与仓库产物比对。

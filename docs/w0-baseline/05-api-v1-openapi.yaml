@@ -1,0 +1,726 @@
+openapi: 3.0.3
+info:
+  title: HUSTOJ-lite /api/v1 (B0 Draft)
+  version: 0.1.0-draft
+  description: |
+    W0 / B0 阶段的 `/api/v1` **契约草案**，覆盖主方案 §6.1 全部资源。B4 定稿状态 DTO，
+    B5–B10 逐资源实现；B0 阶段不新增任何端点、不写业务代码。
+
+    ## B4 状态 DTO 定稿回填（2026-11-21，W1）
+    `SubmissionDTO` 与 `BatchStatusResponse` 已按本草案实现，物理映射不变：
+    `src/web/api/v1/submission.php`（`?sid=`）与 `submission-status-batch.php`（POST body）。
+    实现要点：`is_terminal` 为单一权威终态判定（4–13 终态，0–3 / 14–17 非终态），取代旧
+    auto_refresh.js / submitpage.php / status.php 三套不一致阈值；`visibility` 六字段全部由
+    服务端判定（`$OJ_PUBLIC_STATUS`、提交所有者、source_browser、administrator、NOIP、
+    `contest_locked` 位 1/8/16/32/256），前端不得推断；DTO 只暴露声明字段，不返回 solution 整行。
+    统一错误结构与 `private, no-store` 由 `src/web/include/submission_dto.php` 收口。
+    批量端点 POST 仅承载 id 列表、无写副作用，按 D6 不提前引入 B10 的一次性 CSRF 适配器，
+    403 / CSRF_FAILED 保留给 B10 提交端点；旧 `api/status-ajax.php` 默认文本协议与 `?t=json` 零改动。
+    契约与权限矩阵单测：`docs/w0-baseline/scripts/verify-b4.php`（64 项）、
+    `src/web/frontend/src/features/submissions/__tests__/`（18 项）。
+    尚未验证项（V5 造数受阻）：真实数据规模下的端到端判题与压测，见
+    `docs/w0-baseline/12-w1-precondition-review.md`。
+
+    ## D1 · 逻辑资源名与物理映射（强制）
+    主方案 §6.1 中的路径是**逻辑资源名**。生产物理形态为扁平 PHP 文件，资源 ID 走
+    query 参数，不使用 `/problems/{id}` 这类路径参数（当前 Nginx 为
+    `try_files $uri $uri/ /index.php?$query_string`，REST 风格路径需新增 rewrite 并同步
+    install.sh 与 dev 实例配置，改动面大）。每个 operation 的 `x-physical-file` 与
+    `x-physical-query` 为实现时必须遵守的映射：
+
+    | 逻辑资源 | 物理文件（src/web/） | 资源 ID 参数 |
+    |---|---|---|
+    | GET /api/v1/session | api/v1/session.php | — |
+    | GET /api/v1/home | api/v1/home.php | — |
+    | GET /api/v1/problems | api/v1/problems.php | 分页/筛选走 query |
+    | GET /api/v1/problems/{id} | api/v1/problem.php | `?id=1000` |
+    | GET /api/v1/submissions | api/v1/submissions.php | 筛选走 query |
+    | POST /api/v1/submissions | api/v1/submit.php | — |
+    | GET /api/v1/submissions/{id} | api/v1/submission.php | `?sid=<id>` |
+    | POST /api/v1/submissions/status:batch | api/v1/submission-status-batch.php | body 携带 id 列表 |
+    | GET /api/v1/contests/{cid}/rank | api/v1/contest-rank.php | `?cid=&mode=acm|oi` |
+    | GET /api/v1/users/{id} | api/v1/user.php | `?uid=<user_id>` |
+
+    ## D5 · 缓存隔离（强制）
+    所有 `/api/v1/*` 端点**不得引入 `include/cache_start.php`**（该缓存按 URI/会话/IP
+    生成共享 HTML，直接复用会把 JSON 或跨用户数据串缓存）。响应按资源显式设置缓存头：
+    个性化/权限敏感响应一律 `Cache-Control: private, no-store`；公开只读资源如需缓存须
+    单独评审并按资源设定，且**开关状态必须参与缓存键或声明 no-store**（D3）。
+    `Content-Type` 一律 `application/json; charset=utf-8`。
+
+    ## 统一约定
+    - 字段命名 snake_case；不得返回需要前端拆解的逗号分隔文本或拼好的 HTML 行。
+    - 写请求沿用同源 cookie + 现有 CSRF 机制，禁止绕过 `csrf_check.php` 与服务端权限判断。
+    - 比赛、封榜、隐藏题、NOIP、源码浏览等授权**全部在服务端重复执行**；DTO 的
+      `*_visible` 字段由服务端判定，前端不得自行推断（见 02-permission-matrix.md）。
+    - 旧端点保留到旧模板全部退场，新旧页面不得相互依赖对方响应格式。
+    - TypeScript 类型由契约生成或至少做一致性自动校验（B4 契约测试）。
+    - 前端错误上报记录页面入口、版本、浏览器、`request_id`；**不记录源码、token、密码**。
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: 第二套 dev 实例（docs/development-instance.md，OJ_NAME=MYOJ-DEV）
+  - url: /
+    description: 同源生产（相对根，所有资源用根绝对路径，见 D4）
+
+tags:
+  - name: session
+    description: 会话摘要与保活（B3）
+  - name: home
+    description: 首页 DTO（B3）
+  - name: problems
+    description: 题目列表与详情（B5 / B6）
+  - name: submissions
+    description: 提交、状态与批量轮询（B4 / B9 / B10）
+  - name: contests
+    description: 榜单展示 DTO（B7）
+  - name: users
+    description: 用户中心 DTO（B8）
+
+security:
+  - sessionCookie: []
+
+paths:
+  /api/v1/session:
+    get:
+      tags: [session]
+      summary: 当前会话摘要
+      operationId: getSession
+      x-physical-file: src/web/api/v1/session.php
+      x-batch: B3
+      description: |
+        返回页面所需最小会话摘要，不返回完整 SESSION。游客返回 `authenticated: false`。
+        不替代 `api/session.php` 的保活 iframe（D6：B10 才迁移）。
+      responses:
+        '200':
+          description: 'OK（Cache-Control: private, no-store）'
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'private, no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionDTO' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/home:
+    get:
+      tags: [home]
+      summary: 首页数据 DTO
+      operationId: getHome
+      x-physical-file: src/web/api/v1/home.php
+      x-batch: B3
+      description: |
+        把现有「本月之星 / 近期比赛 / 轮播图探测」逻辑收回服务端 DTO，模板不直连 SQL。
+        不改变现场比赛重定向、NOIP 排除、长期登录刷新、30 秒页面缓存语义。
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'private, no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HomeDTO' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/problems:
+    get:
+      tags: [problems]
+      summary: 题目列表 DTO
+      operationId: listProblems
+      x-physical-file: src/web/api/v1/problems.php
+      x-batch: B5
+      description: |
+        字段 DTO + 服务端筛选/分页，不再返回拼好的 HTML 行；`?ajax` 分支保留给旧模板。
+        搜索、分页、隐藏题规则的服务端行为与基线一致；用户 AC/尝试状态按当前会话判定。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: title, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: algorithm, in: query, schema: { type: string } }
+        - { name: cid, in: query, schema: { type: integer }, description: 比赛上下文 }
+        - { name: ajax, in: query, schema: { type: string }, description: 旧模板兼容分支，不用于新前端 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemListDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/problems/{id}:
+    get:
+      tags: [problems]
+      summary: 题目详情 DTO
+      operationId: getProblem
+      x-physical-file: src/web/api/v1/problem.php
+      x-physical-query: 'id=<problem_id>'
+      x-batch: B6
+      description: |
+        题面字段显式标记 `format` 与消毒状态：纯文本源码字段不得与富文本混用；
+        **禁止**把服务端返回内容直接 `v-html`/`innerHTML`（尤其 RE/CE 文本）。
+        PDF 题面保留服务端权限校验、`Content-Type`、内联输出与相对资源路径行为。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: cid, in: query, schema: { type: integer } }
+        - { name: pid, in: query, schema: { type: integer }, description: 比赛内题号 }
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema: { type: string, example: 'private, no-store' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProblemDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/submissions:
+    get:
+      tags: [submissions]
+      summary: 提交列表 DTO
+      operationId: listSubmissions
+      x-physical-file: src/web/api/v1/submissions.php
+      x-batch: B10
+      description: |
+        明确「仅显示最新 10000 条提交」窗口；筛选与分页写回 URL。普通/比赛模板合并
+        展示层但保留各自权限；管理员工具不进入普通用户包。
+      parameters:
+        - { name: problem_id, in: query, schema: { type: integer } }
+        - { name: user_id, in: query, schema: { type: string } }
+        - { name: cid, in: query, schema: { type: integer } }
+        - { name: language, in: query, schema: { type: integer, minimum: 0, maximum: 25 } }
+        - { name: jresult, in: query, schema: { type: integer, minimum: 0, maximum: 17 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: 'OK（Cache-Control: private, no-store）'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionListDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [submissions]
+      summary: 正式提交代码
+      operationId: createSubmission
+      x-physical-file: src/web/api/v1/submit.php
+      x-batch: B10
+      description: |
+        最高风险端点。统一 HTTP 状态与错误结构；防重复提交与冷却倒计时；
+        旧文本协议（`insert_id` / `-1`）继续供旧页使用。特殊分支（SQL WASM、编码提交、
+        文件答案、OI 赛末倒计时、相似度筛选、人工判题）逐项开关，不默认开启。
+        一次性 CSRF token 消费失败须按契约重取，不得无限复用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitRequest' }
+      responses:
+        '201':
+          description: 提交成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmitResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/submissions/{id}:
+    get:
+      tags: [submissions]
+      summary: 单条提交 DTO
+      operationId: getSubmission
+      x-physical-file: src/web/api/v1/submission.php
+      x-physical-query: 'sid=<solution_id>'
+      x-batch: B4
+      description: |
+        **B4 先行冻结的状态 DTO 样板**。只暴露页面所需最小字段，不返回 `solution` 整行。
+        编译/运行错误**可见性**、源码/CE/RE 可见性、比赛上下文全部由服务端判定
+        （复用 `$OJ_PUBLIC_STATUS`、提交所有者、source_browser、NOIP 限制）。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: 'OK（Cache-Control: private, no-store）'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmissionDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/submissions/status:batch:
+    post:
+      tags: [submissions]
+      summary: 批量判题状态
+      operationId: batchSubmissionStatus
+      x-physical-file: src/web/api/v1/submission-status-batch.php
+      x-batch: B4
+      description: |
+        按 `solution_id` 列表返回，支持服务端权限过滤。前端轮询约 1 秒起步、指数退避
+        封顶、终态立即停止、页面隐藏暂停、重新可见校准一次、失败有上限退避 + 抖动、
+        AbortController 取消、卸载清理。**旧 `api/status-ajax.php` 默认文本协议与
+        `?t=json` 行为完全不变。**
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchStatusRequest' }
+      responses:
+        '200':
+          description: 'OK（Cache-Control: private, no-store）'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchStatusResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/contests/{cid}/rank:
+    get:
+      tags: [contests]
+      summary: 榜单 DTO（ACM / OI 分别建模）
+      operationId: getContestRank
+      x-physical-file: src/web/api/v1/contest-rank.php
+      x-physical-query: 'cid=<contest_id>&mode=acm|oi'
+      x-batch: B7
+      description: |
+        分别消费现有两套计算结果（`include/contest_rank_lib.php` 与 OI 计分），
+        **不造通用模型、不改任何排名算法**。封榜期间结果按 0 处理，管理员豁免见 02 §6；
+        保留 Excel 导出、缺席列表、隐藏/显示行。
+      parameters:
+        - { name: cid, in: path, required: true, schema: { type: integer } }
+        - name: mode
+          in: query
+          required: true
+          schema: { type: string, enum: [acm, oi] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/AcmRankDTO' }
+                  - { $ref: '#/components/schemas/OiRankDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/users/{id}:
+    get:
+      tags: [users]
+      summary: 用户中心 DTO
+      operationId: getUser
+      x-physical-file: src/web/api/v1/user.php
+      x-physical-query: 'uid=<user_id>'
+      x-batch: B8
+      description: |
+        公开字段、统计、比赛记录、近期提交；管理员近期登录日志为**独立权限区块**，
+        不进入普通用户响应或组件包。不改变「读取资料时更新 users.solved/submit」的
+        业务语义，只迁移执行位置。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 'OK（Cache-Control: private, no-store）'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDTO' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: PHPSESSID
+      description: 同源 cookie；`SameSite=Strict`、`HttpOnly`；SESSION 键以 `$OJ_NAME` 为前缀
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: 一次性 token；B10 引入显式同源 credentials 与消费失败重取流程
+
+  responses:
+    BadRequest:
+      description: '400 参数错误/校验失败；`fields` 给出字段级错误'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'INVALID_PARAMETER', message: 'page 必须为正整数', request_id: 'req_01H...', fields: { page: 'must be >= 1' } }
+    Unauthorized:
+      description: '401 未登录或会话过期；写请求须重新获取会话与 CSRF token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'UNAUTHENTICATED', message: '请先登录', request_id: 'req_01H...' }
+    Forbidden:
+      description: '403 权限不足 / CSRF 校验失败 / 比赛锁定；不泄露资源存在性'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'CSRF_FAILED', message: 'Invalid csrf token', request_id: 'req_01H...' }
+    NotFound:
+      description: '404 资源不存在或当前角色不可见（统一为 404，避免存在性泄露）'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'NOT_FOUND', message: '资源不存在', request_id: 'req_01H...' }
+    Conflict:
+      description: '409 重复提交 / 冷却中 / 状态冲突'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'SUBMIT_COOLDOWN', message: '提交过于频繁', request_id: 'req_01H...', fields: { retry_after: 5 } }
+    TooManyRequests:
+      description: '429 限流（登录失败、提交/轮询超阈值）'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'RATE_LIMITED', message: '请求过于频繁', request_id: 'req_01H...', fields: { retry_after: 60 } }
+    InternalError:
+      description: '500 服务端错误；响应体不含堆栈、SQL、源码、token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: 'INTERNAL_ERROR', message: '服务暂时不可用', request_id: 'req_01H...' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: 稳定机器可读错误码（大写下划线），如 INVALID_PARAMETER / UNAUTHENTICATED / CSRF_FAILED / NOT_FOUND / SUBMIT_COOLDOWN / RATE_LIMITED / INTERNAL_ERROR
+        message:
+          type: string
+          description: 可直接展示的简短文案；不含堆栈、SQL、源码、token
+        request_id:
+          type: string
+          description: 贯穿前端错误上报与服务端日志的关联 ID；不记录源码/密码/token
+        fields:
+          type: object
+          additionalProperties: true
+          description: 可选字段级错误或重试参数（如 retry_after）
+
+    PageMeta:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0, description: 服务端总数；未知时用 pagination_total_unknown 语义 }
+        total_unknown: { type: boolean, default: false }
+
+    SessionDTO:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated: { type: boolean }
+        user_id: { type: string, nullable: true }
+        nick: { type: string, nullable: true }
+        roles:
+          type: array
+          description: 仅页面呈现所需角色标记，不作为授权依据
+          items: { type: string, enum: [administrator, source_browser, contest_creator, problem_editor] }
+        preferences:
+          type: object
+          properties:
+            theme: { type: string, enum: [light, dark, system] }
+            density: { type: string, enum: [comfortable, compact] }
+            reduced_motion: { type: boolean }
+        csrf_endpoint: { type: string, example: /api/csrf.php, description: B10 前沿用旧端点；token 一次性、会话最多 10 个 }
+
+    ContestCard:
+      type: object
+      properties:
+        cid: { type: integer }
+        title: { type: string }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time }
+        state: { type: string, enum: [pending, running, ended] }
+        private: { type: boolean }
+        url: { type: string, description: 根绝对路径 }
+
+    HomeDTO:
+      type: object
+      properties:
+        site_name: { type: string, description: '站点名取自 $OJ_NAME，不硬编码' }
+        contests: { type: array, items: { $ref: '#/components/schemas/ContestCard' } }
+        carousel: { type: array, items: { type: object, properties: { image: { type: string }, alt: { type: string }, url: { type: string } } } }
+        monthly_stars:
+          type: array
+          description: 沿用现有「本月之星」展示，不新增成就/月度结算逻辑
+          items: { type: object, properties: { user_id: { type: string }, nick: { type: string }, rank: { type: integer } } }
+        generated_at: { type: string, format: date-time }
+
+    ProblemListItem:
+      type: object
+      required: [problem_id, title]
+      properties:
+        problem_id: { type: integer }
+        title: { type: string, description: 纯文本；由前端转义，服务端不返回拼好的 HTML 行 }
+        source: { type: string, nullable: true }
+        tags: { type: array, items: { type: string } }
+        submit: { type: integer }
+        accepted: { type: integer }
+        pass_rate: { type: number, format: float, description: 0–1；前端同时给文本与条形图 }
+        user_status: { type: string, enum: [none, attempted, accepted], description: 当前会话对该题的状态 }
+        hidden_in_contest: { type: boolean, description: 比赛隐藏题语义，服务端判定 }
+
+    ProblemListDTO:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ProblemListItem' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+        contest_context:
+          type: object
+          nullable: true
+          properties: { cid: { type: integer }, title: { type: string } }
+
+    ProblemDTO:
+      type: object
+      required: [problem_id, title, sections]
+      properties:
+        problem_id: { type: integer }
+        title: { type: string }
+        time_limit: { type: string, description: 带单位的可读文本 }
+        memory_limit: { type: string }
+        judge_type: { type: string, nullable: true }
+        submit: { type: integer }
+        accepted: { type: integer }
+        sections:
+          type: array
+          description: 描述/输入/输出/样例/提示/来源；每项显式标注格式与消毒状态
+          items:
+            type: object
+            required: [key, format, content]
+            properties:
+              key: { type: string, enum: [description, input, output, hint, source] }
+              format: { type: string, enum: [plain, markdown, bbcode, html_sanitized, pdf] }
+              content: { type: string, description: 纯文本源码或已消毒标记；禁止直接 v-html }
+              sanitized: { type: boolean, description: 是否已完成服务端消毒 }
+        samples:
+          type: array
+          items:
+            type: object
+            properties: { input: { type: string }, output: { type: string } }
+        pdf:
+          type: object
+          nullable: true
+          properties:
+            available: { type: boolean }
+            url: { type: string, description: 根绝对路径；保留服务端权限校验与相对资源行为 }
+        permissions:
+          type: object
+          description: 服务端判定，前端只消费
+          properties:
+            can_submit: { type: boolean }
+            can_edit_inline: { type: boolean }
+            can_view_source: { type: boolean }
+        contest_context:
+          type: object
+          nullable: true
+          properties: { cid: { type: integer }, pid: { type: integer }, langmask: { type: integer } }
+
+    JudgeVerdict:
+      type: integer
+      minimum: 0
+      maximum: 17
+      description: |
+        `solution.result` 编号，语义见 02 §2：0 PD / 1 PR / 2 CI / 3 RJ / 4 AC / 5 PE /
+        6 WA / 7 TLE / 8 MLE / 9 OLE / 10 RE / 11 CE / 12 CO / 13 TR / 14 PD / 15 Submitting /
+        16 RP / 17 Remote Judging。**不得改变编号含义**。
+
+    SubmissionDTO:
+      type: object
+      required: [solution_id, result, is_terminal, visibility]
+      description: 只暴露页面所需最小字段，**不返回 solution 数据库整行**
+      properties:
+        solution_id: { type: integer }
+        result: { $ref: '#/components/schemas/JudgeVerdict' }
+        verdict_text: { type: string, description: 稳定枚举文案，不直接透传语言包（含 4/1 彩蛋） }
+        verdict_tone: { type: string, enum: [neutral, info, success, warning, danger], description: 语义令牌名，不返回十六进制颜色 }
+        is_terminal: { type: boolean, description: '单一权威终态判定：取代前端 `<4` / `>15` / `<4||>14` 三套不一致阈值' }
+        time_ms: { type: integer, nullable: true, description: 数值字段，不带 `ms` 后缀 }
+        memory_kb: { type: integer, nullable: true, description: 数值字段，不带 `KB` 后缀 }
+        score: { type: number, format: float, nullable: true, description: 'pass_rate 或 OI 得分；AC 时服务端强制 1' }
+        language: { type: integer, minimum: 0, maximum: 25 }
+        submit_time: { type: string, format: date-time }
+        contest_context:
+          type: object
+          nullable: true
+          properties: { cid: { type: integer, nullable: true }, problem_id: { type: integer, nullable: true }, num: { type: integer, nullable: true } }
+        visibility:
+          type: object
+          required: [source_visible, ce_visible, re_visible, diff_visible]
+          description: |
+            **全部由服务端判定**（复用 `$OJ_PUBLIC_STATUS`、提交所有者、source_browser、
+            NOIP、封榜、`contest_locked(...,8/16/32/256)`）。前端不得自行推断可见性。
+          properties:
+            source_visible: { type: boolean }
+            ce_visible: { type: boolean }
+            re_visible: { type: boolean }
+            diff_visible: { type: boolean }
+            judger_visible: { type: boolean, description: 仅 administrator / source_browser 为真；旧 CSV 对非管理员恒 `none` }
+            reason: { type: string, nullable: true, description: 不可见时说明原因，而非空白 }
+
+    SubmissionListDTO:
+      type: object
+      required: [items, page]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/SubmissionDTO' } }
+        page: { $ref: '#/components/schemas/PageMeta' }
+        window_limit: { type: integer, example: 10000, description: 仅显示最新 10000 条提交 }
+        window_notice: { type: string, example: '仅显示最新 10000 条提交' }
+
+    SubmitRequest:
+      type: object
+      required: [problem_id, language, source, csrf]
+      properties:
+        problem_id: { type: integer, description: 练习提交；比赛提交用 cid + pid }
+        cid: { type: integer, nullable: true }
+        pid: { type: integer, nullable: true, description: 比赛内题号 }
+        language: { type: integer, minimum: 0, maximum: 25 }
+        source: { type: string }
+        csrf: { type: string, description: 一次性 token；不得入 localStorage/日志 }
+        vcode: { type: string, nullable: true }
+        input_text: { type: string, nullable: true, description: test_run 自定义输入 }
+        test_run: { type: boolean, default: false }
+        encoded: { type: boolean, default: false }
+        answer_file: { type: string, nullable: true, description: 文件上传走 multipart，特殊分支默认关闭 }
+
+    SubmitResult:
+      type: object
+      required: [solution_id]
+      properties:
+        solution_id: { type: integer }
+        status_url: { type: string, description: 根绝对路径 }
+        cooldown_seconds: { type: integer, description: 冷却倒计时 }
+        deduplicated: { type: boolean, description: 是否命中防重复提交 }
+
+    BatchStatusRequest:
+      type: object
+      required: [solution_ids]
+      properties:
+        solution_ids:
+          type: array
+          maxItems: 200
+          items: { type: integer }
+          description: 只传当前可见且未终态的记录
+
+    BatchStatusResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SubmissionDTO' }
+        server_time: { type: string, format: date-time, description: 重新可见时用于校准一次 }
+
+    AcmRankRow:
+      type: object
+      properties:
+        user_id: { type: string }
+        nick: { type: string }
+        solved: { type: integer }
+        penalty_seconds: { type: integer, description: 含每次错误 20 分钟罚时；`$OJ_CE_PENALTY` 控制 CE 是否计罚 }
+        cells:
+          type: array
+          description: 同时含 +/-、尝试次数、时间、一血标记；颜色只作辅助并提供图例
+          items:
+            type: object
+            properties:
+              pid: { type: integer }
+              accepted: { type: boolean }
+              attempts: { type: integer }
+              accept_seconds: { type: integer, nullable: true }
+              first_blood: { type: boolean }
+
+    AcmRankDTO:
+      type: object
+      required: [mode, rows]
+      properties:
+        mode: { type: string, enum: [acm] }
+        cid: { type: integer }
+        title: { type: string }
+        state: { type: string, enum: [pending, running, ended] }
+        frozen: { type: boolean, description: 封榜期结果按 0 处理 }
+        last_updated_at: { type: string, format: date-time }
+        rows: { type: array, items: { $ref: '#/components/schemas/AcmRankRow' } }
+        export_url: { type: string, nullable: true }
+        absent_users: { type: array, items: { type: string } }
+
+    OiRankRow:
+      type: object
+      properties:
+        user_id: { type: string }
+        nick: { type: string }
+        total_score: { type: number, format: float }
+        pass_rate: { type: number, format: float }
+        cells:
+          type: array
+          items:
+            type: object
+            properties:
+              pid: { type: integer }
+              score: { type: number, format: float }
+              pass_rate: { type: number, format: float }
+
+    OiRankDTO:
+      type: object
+      required: [mode, rows]
+      properties:
+        mode: { type: string, enum: [oi] }
+        cid: { type: integer }
+        title: { type: string }
+        state: { type: string, enum: [pending, running, ended] }
+        frozen: { type: boolean, description: 'OI 榜缺省 `$OJ_RANK_LOCK_PERCENT=1`（全程封榜）' }
+        last_updated_at: { type: string, format: date-time }
+        rows: { type: array, items: { $ref: '#/components/schemas/OiRankRow' } }
+        export_url: { type: string, nullable: true }
+        absent_users: { type: array, items: { type: string } }
+
+    UserDTO:
+      type: object
+      required: [user_id, is_self]
+      properties:
+        user_id: { type: string }
+        nick: { type: string, nullable: true }
+        is_self: { type: boolean }
+        rank: { type: integer, nullable: true }
+        solved: { type: integer, nullable: true }
+        submit: { type: integer, nullable: true }
+        public_contact: { type: object, nullable: true, additionalProperties: { type: string } }
+        submission_calendar:
+          type: array
+          description: 提供文本汇总；ECharts 进入视口后再加载
+          items: { type: object, properties: { date: { type: string, format: date }, count: { type: integer } } }
+        recent_contests: { type: array, items: { $ref: '#/components/schemas/ContestCard' } }
+        recent_submissions: { type: array, items: { $ref: '#/components/schemas/SubmissionDTO' } }
+        settings_available: { type: boolean, description: 本人可见的资料/安全设置表单模块 }
+        admin_login_log:
+          type: object
+          nullable: true
+          description: '独立权限区块，仅 administrator；不进入普通用户响应或组件包'
+          properties: { items: { type: array, items: { type: object } } }

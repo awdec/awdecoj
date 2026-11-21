@@ -22,7 +22,7 @@ static $OJ_DATA = '/home/judge/data'; //测试数据目录
 static $OJ_ONLINE = false; //是否记录在线情况
 static $OJ_LANG = 'cn'; //默认语言, 中文修改为"cn"
 static $OJ_SIM = false; //显示相似度
-static $OJ_LANGMASK = 33554356; //掩码计算器:https://pigeon-developer.github.io/hustoj-langmask/
+static $OJ_LANGMASK = 33554356; //掩码计算器:https://pigeon-developer.github.io/hustoj-langmask/  注意：bit=1 表示【禁止】该语言；33554356=(1<<25)-1-75 即仅允许 C/C++/Java/Python(0,1,3,6)；26 语言表版本用 67108788
 static $OJ_ACE_EDITOR = true; // 是否启用有高亮提示的提交代码输入框
 static $OJ_CSS = 'white.css'; // bing.css | kawai.css | black.css | blue.css | green.css | hznu.css
 static $OJ_SAE = false; //使用新浪引擎

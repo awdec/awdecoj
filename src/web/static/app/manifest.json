@@ -1,0 +1,32 @@
+{
+  "src/app/home.ts": {
+    "file": "assets/home-Chpi3IpT.js",
+    "name": "home",
+    "src": "src/app/home.ts",
+    "isEntry": true,
+    "imports": [
+      "src/app/problem.ts"
+    ],
+    "css": [
+      "assets/home-D8QmpTqu.css"
+    ]
+  },
+  "src/app/problem.ts": {
+    "file": "assets/problem-VZgCdMbP.js",
+    "name": "problem",
+    "src": "src/app/problem.ts",
+    "isEntry": true,
+    "css": [
+      "assets/problem-D_9oEcRX.css"
+    ]
+  },
+  "src/app/problemset.ts": {
+    "file": "assets/problemset-DjLEqFkE.js",
+    "name": "problemset",
+    "src": "src/app/problemset.ts",
+    "isEntry": true,
+    "imports": [
+      "src/app/problem.ts"
+    ]
+  }
+}

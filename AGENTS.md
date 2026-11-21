@@ -27,7 +27,7 @@ src/
 │   ├── judge_client/      # 编译/运行/资源限制/比对（judge_client.cc、okcalls*.h 系统调用白名单）
 │   ├── sim/               # 代码相似度检测（sim_3_01、sim.sh）
 │   └── make.sh            # 编译全部核心并安装到 /usr/bin（需 root）
-├── install/               # 部署资源：db.sql、judge.conf、bak.sh、oomsaver.sh、settle.php（成就结算）、java0.policy
+├── install/               # 部署资源：db.sql、judge.conf、bak.sh、oomsaver.sh、java0.policy
 └── web/                   # PHP 站点根目录
     ├── include/           # 配置、数据库连接、权限、会话、CSRF、公共函数
     ├── admin/             # 后台管理，按功能域分子目录：problem/ user/ news/ contest/，框架公共页留根目录
@@ -47,6 +47,9 @@ src/
 
 ## 部署相关（高风险，须谨慎）
 
+- **安装/卸载脚本默认冻结，只有用户人为指定需要更新时才更新**：`deploy.sh`、`install.sh`、`uninstall.sh`、`uninstall-full.sh` 四个脚本**不随功能开发、前端重构、目录结构变化或文档变化同步修改**。只有当用户在当前任务中**明确、人为指定**需要更新安装/卸载脚本时，才允许改动；方案、分批计划、决策记录里已列出的脚本改动项（如 rsync 同步清单调整、新增 `--include` 规则）**不构成授权**，未经指定一律跳过，并在工作报告/执行台账中登记为「待用户指定」的遗留项。未获指定时仍可完成设计结论、文档说明与待办清单，但不得落盘修改脚本文件本身。
+- 上条只约束**修改**脚本文件；`src/install/db.sql` 等部署资源不属于该范围，数据库结构变更仍按「构建与验证」章节同步更新。
+- **运行**脚本另按下列高风险约定执行，与是否允许修改无关。
 - `deploy.sh` / `install.sh` 面向**干净的 Ubuntu 22.04/24.04 服务器**：安装 Nginx、PHP-FPM、MariaDB、memcached，改写 PHP 全局配置，移除 Nginx 默认站点，注册 `hustoj-judged` systemd 服务与 cron 任务。**不要在开发机上随意运行**，执行前必须获得用户明确确认。
 - `uninstall.sh --purge` 会删除数据库与题目数据，属破坏性操作，同样须先确认。
 - 部署后判题服务状态：`sudo systemctl status hustoj-judged`。
@@ -64,7 +67,7 @@ src/
 - 数据库访问沿用 `include/` 中现有连接与查询方式；用户输入必须转义/参数化，输出到 HTML 时注意 XSS。
 - 前端改动在 `theme/` 主题内进行；`ace/`、`kindeditor/`、`bootstrap/` 等为第三方资源，不要手工修改。
 - 判题核心是安全敏感代码：`judge_client` 以受限权限运行**不可信的选手代码**。修改 `okcalls*.h` 系统调用白名单、ptrace 逻辑、chroot、时间/内存限制或 `java0.policy` 时，须评估沙箱逃逸风险并保持各架构白名单（x86/64、arm、aarch64、mips、loongarch64）的一致性。
-- 当前范围不含训练队管理、打卡、画像、推荐、AI 辅助、外部平台同步、Docker 判题；不要重新引入这些已移除的功能。
+- 当前范围不含训练队管理、打卡、画像、推荐、AI 辅助、外部平台同步、Docker 判题、成就系统（比赛前三/月度之星结算）；不要重新引入这些已移除的功能。
 
 ## 工作报告
 

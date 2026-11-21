@@ -69,9 +69,6 @@ if (isset($_SESSION[$OJ_NAME . '_' . 'administrator'])) {
     $sql = "select user_id,ip,`time` FROM `loginlog` WHERE `user_id`=? order by `time` desc LIMIT 0,10";
     $view_userinfo = mysql_query_cache($sql, $user);
 }
-$sql = "select a.kind,a.ref_id,a.place,c.title from achievement a left join contest c on a.kind=1 and c.contest_id=a.ref_id where a.user_id=? order by a.kind,a.ref_id desc,a.place";
-$view_achievements = mysql_query_cache($sql, $user);
-
 /////////////////////////Template
 require("theme/user/userinfo.php");
 /////////////////////////Common foot

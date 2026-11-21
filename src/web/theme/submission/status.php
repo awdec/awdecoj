@@ -73,6 +73,7 @@
     </div>
   </form>
 
+  <p style="color:#888;margin:0 0 10px;">仅显示最新 <?php echo $view_window_limit; ?> 条提交</p>
 
   <table id="result-tab" class="ui very basic center aligned table" style="white-space: nowrap; " id="table">
     <thead>

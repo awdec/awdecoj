@@ -1,0 +1,23 @@
+W1 / G2 · 监控看板 v1 生成报告
+日期：2026-11-21    生成时间：2026-11-21 02:55:46 UTC
+事件总数：19    page_view：10
+LCP p75=7592.0 (n=9)  INP p75=None (n=0)  CLS p75=None (n=0)
+未处理异常=0  资源失败=0  挂载错误=0
+产物：初始 JS gzip=30756 B  新增资源 raw=90142 B
+critical=1  warning=0  规则总数=10
+Webhook：未配置（默认不外发）
+
+  [触发] A-LCP (critical) LCP p75 > 2500 ms — 实测 7592.0 ms（n=9）
+  [未触发] A-INP (critical) INP p75 > 200 ms — 无样本
+  [未触发] A-CLS (critical) CLS p75 > 0.1 — 无样本
+  [未触发] A-JSERR (critical) 未处理异常 > 0 或 JS 错误率 > 1% — 异常 0 条，错误率 0.0
+  [未触发] A-404 (critical) 资源失败 > 0 — 0 条
+  [未触发] A-MOUNT (critical) 挂载错误 > 0 — 0 条
+  [未触发] A-API5XX (critical) API 5xx 率 > 1% — 0/0
+  [未触发] A-429 (warning) 出现 429 — 0 次
+  [未触发] A-ROLLBACK (warning) 回退率 > 2% — 0/10
+  [未触发] A-NO-DATA (warning) 窗口内无 page_view — page_view=10；指标不可判定
+
+看板：/home/awdec/myoj/docs/w0-baseline/dashboard/index.html
+告警文件：/home/awdec/myoj/docs/w0-baseline/dashboard/alerts.json
+口径：dev 空库预演值，正式 p75 需生产只读观测复核（03 §3/§8）；回退率需灰度窗口；M13 属 B10。

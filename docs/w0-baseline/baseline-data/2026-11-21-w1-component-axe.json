@@ -1,0 +1,308 @@
+{
+  "gatePass": true,
+  "serious": 0,
+  "critical": 0,
+  "records": [
+    {
+      "id": "design-system-catalog--catalog-story",
+      "title": "Design System/Catalog",
+      "name": "Catalog",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 30,
+      "incomplete": 2,
+      "incompleteRules": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ]
+    },
+    {
+      "id": "ui-primitives--button-story",
+      "title": "UI/Primitives",
+      "name": "Button",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 15,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "ui-primitives--icon-button-story",
+      "title": "UI/Primitives",
+      "name": "IconButton",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 14,
+      "incomplete": 3,
+      "incompleteRules": [
+        "bypass",
+        "color-contrast",
+        "label-content-name-mismatch"
+      ]
+    },
+    {
+      "id": "ui-primitives--field-story",
+      "title": "UI/Primitives",
+      "name": "Field",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 19,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "ui-primitives--select-story",
+      "title": "UI/Primitives",
+      "name": "Select",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 17,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "ui-primitives--tabs-story",
+      "title": "UI/Primitives",
+      "name": "Tabs",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 21,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "ui-primitives--tooltip-story",
+      "title": "UI/Primitives",
+      "name": "Tooltip",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 16,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "ui-primitives--pagination-story",
+      "title": "UI/Primitives",
+      "name": "Pagination",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 16,
+      "incomplete": 2,
+      "incompleteRules": [
+        "bypass",
+        "label-content-name-mismatch"
+      ]
+    },
+    {
+      "id": "ui-primitives--data-table-story",
+      "title": "UI/Primitives",
+      "name": "DataTable",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 9,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "feedback-overlays--dialog-story",
+      "title": "Feedback/Overlays",
+      "name": "Dialog",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 10,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "feedback-overlays--drawer-story",
+      "title": "Feedback/Overlays",
+      "name": "Drawer",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 10,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "feedback-overlays--toast-story",
+      "title": "Feedback/Overlays",
+      "name": "Toast",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 15,
+      "incomplete": 2,
+      "incompleteRules": [
+        "bypass",
+        "color-contrast"
+      ]
+    },
+    {
+      "id": "feedback-overlays--live-region-story",
+      "title": "Feedback/Overlays",
+      "name": "LiveRegion",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 15,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "feedback-states--skeleton-story",
+      "title": "Feedback/States",
+      "name": "Skeleton",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 14,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "feedback-states--empty-story",
+      "title": "Feedback/States",
+      "name": "Empty",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 11,
+      "incomplete": 1,
+      "incompleteRules": [
+        "color-contrast"
+      ]
+    },
+    {
+      "id": "feedback-states--error-state-story",
+      "title": "Feedback/States",
+      "name": "ErrorState",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 14,
+      "incomplete": 0,
+      "incompleteRules": []
+    },
+    {
+      "id": "verdict-judge-semantics--all-verdicts-story",
+      "title": "Verdict/Judge Semantics",
+      "name": "JudgeVerdictBadge",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 8,
+      "incomplete": 1,
+      "incompleteRules": [
+        "color-contrast"
+      ]
+    },
+    {
+      "id": "verdict-judge-semantics--problem-status-story",
+      "title": "Verdict/Judge Semantics",
+      "name": "ProblemStatusIcon",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 7,
+      "incomplete": 2,
+      "incompleteRules": [
+        "bypass",
+        "color-contrast"
+      ]
+    },
+    {
+      "id": "verdict-judge-semantics--metrics-story",
+      "title": "Verdict/Judge Semantics",
+      "name": "SubmissionMetrics",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 9,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "verdict-judge-semantics--countdown-story",
+      "title": "Verdict/Judge Semantics",
+      "name": "ContestCountdown",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 12,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "verdict-judge-semantics--penalty-story",
+      "title": "Verdict/Judge Semantics",
+      "name": "PenaltyText",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 7,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "motion-motionprovider--reduced-motion-story",
+      "title": "Motion/MotionProvider",
+      "name": "MotionProvider",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 15,
+      "incomplete": 1,
+      "incompleteRules": [
+        "bypass"
+      ]
+    },
+    {
+      "id": "layout-siteshell--shell-story",
+      "title": "Layout/SiteShell",
+      "name": "SiteShell",
+      "status": "PASS",
+      "rendered": true,
+      "violations": [],
+      "passes": 12,
+      "incomplete": 0,
+      "incompleteRules": []
+    }
+  ]
+}

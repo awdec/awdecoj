@@ -13,7 +13,7 @@
 | `pages/auth/modifypage.php`、`api/modify.php` | 资料与密码修改。 |
 | `pages/auth/lostpassword.php`、`lostpassword2.php` | 邮件找回密码。 |
 | `pages/auth/active.php`、`batch_register.php` | 账号激活、批量注册。 |
-| `pages/user/userinfo.php` | 基础用户资料与提交统计（近一年提交日历）；头像下方展示成就（比赛前三 🥇🥈🥉 + 比赛编号 + 第一名/第二名/第三名，链接到 ACM 榜；月度之星「XXXX年X月之星」+ 奖牌），数据来自 `achievement` 表。 |
+| `pages/user/userinfo.php` | 基础用户资料与提交统计（近一年提交日历）。 |
 | `pages/user/online.php` | 在线用户列表。 |
 | `api/session.php`、`api/vcode.php`、`api/csrf.php` | 会话、验证码和表单安全支持。 |
 | `api/setlang.php`、`api/refresh-privilege.php` | 语言切换、权限刷新。 |
@@ -36,8 +36,8 @@
 |---|---|
 | `pages/contest/contest.php` | 比赛列表、详情。 |
 | `include/contest-check.php` | 比赛权限检查（纯 include，无 URL）。 |
-| `pages/contest/contestrank.php`、`contestrank-oi.php`、`contestrank.xls.php` | ACM、OI 榜单与导出。ACM 榜的 `TM`/`s_cmp` 成绩计算已抽到 `include/contest_rank_lib.php`，与成就结算脚本共用。 |
-| `include/contest_rank_lib.php` | ACM 赛制成绩计算共用库（纯 include，无 URL），被 `contestrank.php` 与 `src/install/settle.php` 引用。 |
+| `pages/contest/contestrank.php`、`contestrank-oi.php`、`contestrank.xls.php` | ACM、OI 榜单与导出。ACM 榜的 `TM`/`s_cmp` 成绩计算已抽到 `include/contest_rank_lib.php`。 |
+| `include/contest_rank_lib.php` | ACM 赛制成绩计算共用库（纯 include，无 URL），被 `contestrank.php` 引用。 |
 | `pages/contest/conteststatistics.php`、`recent-contest.php` | 比赛统计、近期比赛聚合。 |
 | 比赛提交状态复用 `pages/submission/status.php?cid=...` | 无独立 conteststatus 入口。 |
 
@@ -51,6 +51,27 @@
 | `pages/misc/fancy.php` | AC 动画页（iframe）。 |
 | `api/service.php`、`api/lip.php`、`api/saasinit.php` | 内部 API、内网 IP 探测、SaaS 初始化。 |
 
+## 渐进式前端重构新增文件（W0 / W1 起）
+
+| 文件 | 作用 |
+|---|---|
+| `api/v1/session.php`、`api/v1/home.php` | B3 会话摘要与首页 DTO 端点（JSON，`private, no-store`）。 |
+| `api/v1/submission.php?sid=`、`api/v1/submission-status-batch.php` | B4 单条/批量判题状态 DTO；旧 `api/status-ajax.php` 默认 CSV 文本协议不变。 |
+| `api/v1/telemetry.php` | **G2** 遥测接收端点：POST JSON，事件/字段白名单 + 脱敏 + `request_id` + `ip_hash`，按天写 `var/telemetry/YYYY-MM-DD.jsonl`；405/403/400/503/200 语义、`private, no-store`、不引入 `cache_start.php`。 |
+| `var/telemetry/` | **G2** 运行时遥测 JSONL 目录（`.gitignore` 忽略，不入库）；须允许 PHP-FPM 运行用户写入，生产部署前评审属主与轮转。 |
+| `include/frontend_v2.php` | 页面级灰度开关、Vite manifest loader、失败静默降级与遥测骨架。 |
+| `include/frontend_v2.inc.php.example` | 开关配置模板；真实 `frontend_v2.inc.php` 不入库、默认全关。 |
+| `include/home_dto.php` | HomeDTO / SessionDTO 构建层（收口旧首页直连 SQL 的统计与轮播探测）。 |
+| `include/submission_dto.php` | SubmissionDTO 白名单、`visibility` 服务端判定与 `/api/v1` 统一响应/错误结构。 |
+| `theme/index_v2.php` | `frontend_v2.home` 命中时的新版首页模板；首屏服务端输出，Vue 只做交互岛屿。 |
+| `theme/index.php` | 首页旧模板；开头新增开关分支，命中时 `require index_v2.php` 并 `return`，不命中时输出与旧版逐字节一致。 |
+| `static/app/` | 前端构建产物目录（`manifest.json` + 内容 hash 的 JS/CSS）；按版本保留上一稳定版以支持回滚，不手工修改。 |
+| `frontend/` | 构建期工程（Node 22 + Vite 多入口 + TypeScript），**不是 Web 运行时代码**；`node_modules/` 不部署。 |
+
+约束与门禁见 [前端重构分批落地计划](frontend-modernization-batches.md)、[部署说明](deployment.md#前端构建产物b1-起)、
+[W0/W1 资产索引](w0-baseline/README.md)。源码改动后必须重新 `npm run build` 再灰度，
+否则会出现「注入了路径但产物仍是旧占位版」；`docs/w0-baseline/scripts/verify-w1.py` 的 T7 已校验产物内容。
+
 ## 后台与公共资源
 
 - `admin/`：后台管理，按功能域分子目录（2026-11-17 整理）：
@@ -63,6 +84,8 @@
 - `include/`：数据库、配置、权限、缓存和公共函数（纯 PHP 库 + QQWry.Dat）。
 - `theme/`：唯一主题。框架层留根目录（`header.php`、`footer.php`、`css.php`、`js.php`、`error.php`、`index.php`、`pagination.php`），页面模板按功能域分子目录：`problem/`、`contest/`、`submission/`、`user/`、`auth/`、`misc/`（2026-11-17 整理）。模板仅被 `require` 引入，无直接 URL。静态资源归位 `css/`、`js/`、`fonts/`。
   - `pagination.php`：统一分页组件（2026-11-17）。问题列表、比赛列表、状态页（含比赛状态）共用，置于页面底部；页号按与当前页差值 ±1/±2/±4/±8 二倍倍增生成，另含首/末页与"跳转到第 N 页"输入框。调用前设 `$page`、`$view_total_page`、`$pagination_base`（以 `?` 或 `&` 结尾的 URL 前缀）。状态页由原 `top/prevtop` 游标分页改为页码分页（COUNT + `LIMIT offset,50`）。三处总页数均按筛选后的结果计数（COUNT 与列表查询同 WHERE）；比赛列表关键词搜索改为 GET 以便分页链接携带，`?my` 与关键词可叠加。
+    - 2026-11-18 增补 `$pagination_total_unknown`：置 true 时只渲染首/上/下页与当前页码，不渲染总页数、末页与跳转框（总数不可知，不能猜）。2026-11-19 状态页窗口化后不再置位（窗口内计数恒精确），组件保留该可选能力，其余页面不传该变量、行为不变。
+    - 2026-11-19 状态页窗口化（产品决策）：`pages/submission/status.php` 仅考虑最新 10000 条提交（`solution_id > MAX(solution_id)-10000`，含 cid/uid/pid 全部视图），更早数据保留在库中但不在前端展示；页面提示「仅显示最新 10000 条提交」。窗口内任何过滤均为有界小扫描，计数直接 COUNT 即精确毫秒级，SWR 文件缓存/分块/封顶计数与 cron 预热不再被状态页使用（`status-count-warm.php` 与 `my_func` 中分块函数保留，预热 cron 行在现有实例已注释暂停）。
 - `pages/`、`api/`：用户页面实现与表单/AJAX 端点（URL 即路径）。
 - `static/`：项目自有 JS/CSS/字体；`vendor/`：第三方 PHP/JS 库。
 - `ace/`：代码编辑器。

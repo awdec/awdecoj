@@ -98,6 +98,7 @@ static char php_path[BUFFER_SIZE];
 static int internal_client = 1;
 static int oj_dedicated=0;
 static int www_uid= 33;
+static char oj_client_path[BUFFER_SIZE];
 
 static volatile sig_atomic_t STOP = 0;
 static int DEBUG = 0;
@@ -209,6 +210,7 @@ void init_judge_conf() {
 	strcpy(oj_udpserver, "127.0.0.1");
 	strcpy(docker_path, "/usr/bin/docker");
 	strcpy(php_path, "src/web");
+	strcpy(oj_client_path, "/usr/bin/judge_client");
 	fp = fopen("./etc/judge.conf", "r");
 	if (fp != NULL) {
 		while (fgets(buf, BUFFER_SIZE - 1, fp)) {
@@ -248,6 +250,7 @@ void init_judge_conf() {
 			
                         read_buf(buf, "OJ_DOCKER_PATH", docker_path);
                         read_buf(buf, "OJ_PHP_PATH", php_path);
+                        read_buf(buf, "OJ_CLIENT_PATH", oj_client_path);
 
 			read_int(buf, "OJ_WWW_UID",&www_uid);
 
@@ -434,7 +437,7 @@ void run_client(int runid, int clientid) {
 		}
 
 	}else{
-		execl("/usr/bin/judge_client", "/usr/bin/judge_client", runidstr, buf,
+		execl(oj_client_path, oj_client_path, runidstr, buf,
 				oj_home, (char *) NULL);
 	}
 	//else

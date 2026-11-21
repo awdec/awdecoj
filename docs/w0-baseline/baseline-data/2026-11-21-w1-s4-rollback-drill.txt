@@ -1,0 +1,25 @@
+W1 / L8 · S4 真实两版产物切换回滚演练
+日期：2026-11-21    BASE=http://127.0.0.1:8080
+依据：10-rollback-drill.md §4 S4 / §8 L8；B1 manifest 快照 2026-11-20-b1-manifest.json
+汇总：20 PASS / 0 FAIL
+
+PASS  B1/W1 资源文件存在 home-BvY4pOua.js  | 
+PASS  B1/W1 资源文件存在 home-Cm-hLKZ1.css  | 
+PASS  B1/W1 资源文件存在 home-Chpi3IpT.js  | 
+PASS  B1/W1 资源文件存在 home-D8QmpTqu.css  | 
+PASS  当前 manifest 指向 W1 新 hash  | 
+PASS  切回后首页 200  | status=200 bytes=12239
+PASS  注入的是上一版旧 hash  | urls=['/static/app/assets/home-Cm-hLKZ1.css', '/static/app/assets/home-BvY4pOua.js']
+PASS  不含 W1 新 hash  | 
+PASS  旧版资源 200 无 404 /static/app/assets/home-Cm-hLKZ1.css  | status=200 bytes=2456
+PASS  旧版资源 200 无 404 /static/app/assets/home-BvY4pOua.js  | status=200 bytes=1
+PASS  无 hash 资源 404  | 
+PASS  首屏内容仍可读（模板与产物解耦）  | 
+PASS  无需数据库回滚（全程只读 GET）  | 未执行任何写操作
+PASS  切回后首页 200  | status=200 bytes=12310
+PASS  注入的是 W1 新 hash  | urls=['/static/app/assets/home-D8QmpTqu.css', '/static/app/assets/problem-D_9oEcRX.css', '/static/app/assets/home-Chpi3IpT.js']
+PASS  新版资源 200 且非空 /static/app/assets/home-D8QmpTqu.css  | status=200 bytes=7082
+PASS  新版资源 200 且非空 /static/app/assets/problem-D_9oEcRX.css  | status=200 bytes=4286
+PASS  新版资源 200 且非空 /static/app/assets/home-Chpi3IpT.js  | status=200 bytes=78742
+PASS  关闭开关后无注入  | status=200 bytes=13155
+PASS  finally 恢复 W1 manifest 与开关配置  | 

@@ -19,7 +19,7 @@
         box-shadow: none;
     }
     </style>
-    <?php include(dirname(__FILE__)."/js.php");?>
+    <?php include(dirname(__FILE__)."/js.php"); if (function_exists('frontend_v2_mount')) frontend_v2_mount();?>
     <div class="footer">
         <div class="ui center aligned container" title="如果你想移除这个信息，请编辑theme/footer.php" >
             <div>ZSTUOJ is powered by HUSTOJ, Authored by awdec</div>

@@ -1,0 +1,17 @@
+B1 PHP 侧确定性单元测试  PHP=/usr/bin/php
+脚本=/home/awdec/myoj/docs/w0-baseline/scripts/verify-b1-php.php
+时间=2026-11-20 22:20:32
+
+PASS  场景 default-off  | 断言 7 通过
+PASS  场景 page-on  | 断言 10 通过
+PASS  场景 imports-css  | 断言 1 通过
+PASS  场景 manifest-missing  | 断言 2 通过
+PASS  场景 manifest-corrupt  | 断言 2 通过
+PASS  场景 manifest-unsafe  | 断言 2 通过
+PASS  场景 asset-missing  | 断言 1 通过
+PASS  场景 config-corrupt  | 断言 1 通过
+PASS  场景 user-whitelist  | 断言 3 通过
+PASS  场景 page-key-map  | 断言 8 通过
+
+===== 汇总：场景 10 PASS / 0 FAIL；断言 37 PASS / 0 FAIL =====
+归档：docs/w0-baseline/baseline-data/2026-11-20-b1-php-tests.txt

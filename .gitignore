@@ -15,10 +15,16 @@ data/*
 src/web/upload/*
 !src/web/upload/index.html
 
+# --- 运行时缓存（开发实例直接跑仓库时会生成）---
+src/web/cache/
+
 # --- 本地助手 / 编辑器工作数据（不删除，仅忽略）---
 .workbuddy/
 .idea/
 .vscode/
+
+# --- 桌面回收站（工作区根部的本地垃圾目录，非项目资产）---
+.Trash-0/
 
 # --- 备份、日志与临时文件 ---
 *.tar.gz
@@ -37,3 +43,16 @@ src/core/**/*.o
 src/core/judged/judged
 src/core/judge_client/judge_client
 src/core/sim/sim_3_01/sim
+
+# --- 前端工程（W0 / B1）：依赖与运行时开关配置不入库，构建产物入库 ---
+src/web/frontend/node_modules/
+src/web/frontend/vite.config.ts.timestamp-*.mjs
+src/web/frontend/storybook-static/
+src/web/include/frontend_v2.inc.php
+!src/web/include/frontend_v2.inc.php.example
+
+# --- W1 / L10 · B2 组件库与 G2 遥测：运行时数据不入库 ---
+# Storybook 静态站点由 CI 重建；视觉基线与看板作为交付物入库，不受此规则影响。
+src/web/var/telemetry/
+src/web/frontend/playwright-report/
+src/web/frontend/test-results/

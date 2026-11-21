@@ -1,4 +1,12 @@
-<?php $show_title = "$MSG_HOME - $OJ_NAME"; ?>
+<?php
+// W1 / B3：首页开关命中时走 DTO 驱动的新版模板；不命中时本文件输出与旧版逐字节一致。
+// 分支必须位于任何输出之前，且 PHP 块结束后紧跟原有的换行，保证 G1「开关全关零变化」延续有效。
+require_once __DIR__ . '/../include/frontend_v2.php';
+if (function_exists('frontend_v2_enabled') && frontend_v2_enabled('home')) {
+    require __DIR__ . '/index_v2.php';
+    return;
+}
+$show_title = "$MSG_HOME - $OJ_NAME"; ?>
 <?php include "theme/header.php"; ?>
 <head>
 
@@ -7,21 +15,22 @@
 <div class="padding">
     <div class="ui three column grid">
         <div class="eleven wide column">
-            <?php if (file_exists('image/slide1.jpg')) { ?>
+            <?php $slide_start = file_exists('image/slide0.jpg') ? 0 : 1; ?>
+            <?php if (file_exists("image/slide$slide_start.jpg")) { ?>
             <h4 class="ui top attached block header" style='margin-top: 10px;'><i class="th icon"></i><?php echo $OJ_NAME; ?></h4>
             <div class="ui bottom attached center aligned segment carousel">
                 <div class="carousel-arrow left" onclick="prevSlide()">&lt;</div> <!-- 左箭头 -->
-                <?php for ($i = 1; file_exists("image/slide$i.jpg"); $i++) { ?>
-                <div class="carousel-slide <?php if ($i == 1) {
+                <?php for ($i = $slide_start; file_exists("image/slide$i.jpg"); $i++) { ?>
+                <div class="carousel-slide <?php if ($i == $slide_start) {
                     echo 'active';
                 } ?>" style="background-image: url('image/slide<?php echo $i; ?>.jpg')"></div>
                 <?php } ?>
                 <div class="carousel-arrow right" onclick="nextSlide()">&gt;</div> <!-- 右箭头 -->
                 <div class="carousel-dots">
-                    <?php for ($i = 1; file_exists("image/slide$i.jpg"); $i++) { ?>
-                    <span class="carousel-dot <?php if ($i == 1) {
+                    <?php for ($i = $slide_start; file_exists("image/slide$i.jpg"); $i++) { ?>
+                    <span class="carousel-dot <?php if ($i == $slide_start) {
                         echo 'active';
-                    } ?>" data-index="<?php echo $i - 1; ?>"></span>
+                    } ?>" data-index="<?php echo $i - $slide_start; ?>"></span>
                     <?php } ?>
                 </div>
             </div>
@@ -112,7 +121,7 @@ if (!empty($view_month_rank)) { ?>
     </div>
 </div>
 <?php include "theme/footer.php"; ?>
-<?php if (file_exists('image/slide1.jpg')) { ?>
+<?php if (file_exists("image/slide$slide_start.jpg")) { ?>
     <script>
         const slides = document.querySelectorAll('.carousel-slide');
         const dots = document.querySelectorAll('.carousel-dot');

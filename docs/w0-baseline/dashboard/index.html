@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUSTOJ-lite · 监控看板 v1（G2）</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #f8fafc; color: #0f172a;
+         font: 15px/1.6 system-ui, -apple-system, "PingFang SC", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 32px 0 12px; }
+  .sub { color: #475569; font-size: 13px; margin: 0 0 20px; }
+  .banner { padding: 14px 18px; border-radius: 10px; margin-bottom: 20px;
+             border: 1px solid #e2e8f0; background: #fff; }
+  .banner.ok { border-color: #86efac; background: #f0fdf4; }
+  .banner.bad { border-color: #fca5a5; background: #fef2f2; }
+  .banner strong { font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+  .card-id { font: 12px ui-monospace, monospace; color: #64748b; }
+  .card-name { font-weight: 600; margin: 4px 0 8px; }
+  .card-value { font: 16px ui-monospace, monospace; }
+  .card-limit { font-size: 12px; color: #64748b; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; background: #fff;
+           border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+  th { background: #f1f5f9; font-weight: 600; }
+  tr.bad { background: #fef2f2; }
+  tr.warn { background: #fffbeb; }
+  .note { background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #6366f1;
+           border-radius: 8px; padding: 14px 18px; font-size: 13px; color: #334155; }
+  code { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>监控看板 v1 · G2 门禁</h1>
+  <p class="sub">生成时间 2026-11-21 02:55:46 UTC · 数据源 <code>src/web/var/telemetry/*.jsonl</code> · 共 19 条事件 · 规格见 <code>docs/w0-baseline/13-monitoring-dashboard.md</code></p>
+
+  <div class="banner bad">
+    <strong>存在 critical 告警：1 条</strong>
+    <div>critical 触发 1 条 / warning 触发 0 条 / 规则总数 10 条</div>
+  </div>
+
+  <h2>指标卡（M1–M13）</h2>
+  <div class="grid">
+      <div class="card">
+        <div class="card-id">M1</div>
+        <div class="card-name">LCP</div>
+        <div class="card-value">7592 ms · p75 · n=9</div>
+        <div class="card-limit">阈值 ≤ 2500ms · FAIL</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M2</div>
+        <div class="card-name">INP</div>
+        <div class="card-value">无样本（需 ≥5 次有效运行）</div>
+        <div class="card-limit">阈值 ≤ 200ms · N/A</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M3</div>
+        <div class="card-name">CLS</div>
+        <div class="card-value">无样本（需 ≥5 次有效运行）</div>
+        <div class="card-limit">阈值 ≤ 0.1 · N/A</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M4</div>
+        <div class="card-name">初始 JS gzip</div>
+        <div class="card-value">30756 B</div>
+        <div class="card-limit">阈值 ≤ 174080 B</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M5</div>
+        <div class="card-name">混合期新增资源</div>
+        <div class="card-value">90142 B</div>
+        <div class="card-limit">阈值 ≤ 100352 B</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M6</div>
+        <div class="card-name">未处理异常</div>
+        <div class="card-value">0</div>
+        <div class="card-limit">阈值 0</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M7</div>
+        <div class="card-name">资源失败</div>
+        <div class="card-value">0</div>
+        <div class="card-limit">阈值 0</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M8</div>
+        <div class="card-name">挂载错误</div>
+        <div class="card-value">0</div>
+        <div class="card-limit">阈值 0</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M9</div>
+        <div class="card-name">JS 错误率</div>
+        <div class="card-value">0.00%</div>
+        <div class="card-limit">阈值 ≤ 1%</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M10</div>
+        <div class="card-name">API 失败率</div>
+        <div class="card-value">N/A（无 api_result）</div>
+        <div class="card-limit">阈值 ≤ 1%</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M11</div>
+        <div class="card-name">429 次数</div>
+        <div class="card-value">0</div>
+        <div class="card-limit">出现即调查</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M12</div>
+        <div class="card-name">回退率</div>
+        <div class="card-value">0.00%</div>
+        <div class="card-limit">阈值 ≤ 2%</div>
+      </div>
+      <div class="card">
+        <div class="card-id">M13</div>
+        <div class="card-name">轮询量 / 终态延迟</div>
+        <div class="card-value">N/A</div>
+        <div class="card-limit">B10 后启用</div>
+      </div>
+  </div>
+
+  <h2>告警规则</h2>
+  <table>
+    <thead><tr><th>规则</th><th>级别</th><th>条件</th><th>状态</th><th>实测</th></tr></thead>
+    <tbody>
+      <tr class="bad">
+        <td>A-LCP</td><td>critical</td>
+        <td>LCP p75 &gt; 2500 ms</td>
+        <td>触发</td>
+        <td>实测 7592.0 ms（n=9）</td>
+      </tr>
+      <tr class="">
+        <td>A-INP</td><td>critical</td>
+        <td>INP p75 &gt; 200 ms</td>
+        <td>未触发</td>
+        <td>无样本</td>
+      </tr>
+      <tr class="">
+        <td>A-CLS</td><td>critical</td>
+        <td>CLS p75 &gt; 0.1</td>
+        <td>未触发</td>
+        <td>无样本</td>
+      </tr>
+      <tr class="">
+        <td>A-JSERR</td><td>critical</td>
+        <td>未处理异常 &gt; 0 或 JS 错误率 &gt; 1%</td>
+        <td>未触发</td>
+        <td>异常 0 条，错误率 0.0</td>
+      </tr>
+      <tr class="">
+        <td>A-404</td><td>critical</td>
+        <td>资源失败 &gt; 0</td>
+        <td>未触发</td>
+        <td>0 条</td>
+      </tr>
+      <tr class="">
+        <td>A-MOUNT</td><td>critical</td>
+        <td>挂载错误 &gt; 0</td>
+        <td>未触发</td>
+        <td>0 条</td>
+      </tr>
+      <tr class="">
+        <td>A-API5XX</td><td>critical</td>
+        <td>API 5xx 率 &gt; 1%</td>
+        <td>未触发</td>
+        <td>0/0</td>
+      </tr>
+      <tr class="">
+        <td>A-429</td><td>warning</td>
+        <td>出现 429</td>
+        <td>未触发</td>
+        <td>0 次</td>
+      </tr>
+      <tr class="">
+        <td>A-ROLLBACK</td><td>warning</td>
+        <td>回退率 &gt; 2%</td>
+        <td>未触发</td>
+        <td>0/10</td>
+      </tr>
+      <tr class="">
+        <td>A-NO-DATA</td><td>warning</td>
+        <td>窗口内无 page_view</td>
+        <td>未触发</td>
+        <td>page_view=10；指标不可判定</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>最近 19 条事件</h2>
+  <table>
+    <thead><tr><th>时间 (UTC)</th><th>事件</th><th>页面</th><th>request_id</th></tr></thead>
+    <tbody>
+      <tr><td>2026-11-21T02:55:05.626Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>57c9c9e9-ed06-41ec-887e-de44b01e72c7</td></tr>
+      <tr><td>2026-11-21T02:55:02.414Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>57c9c9e9-ed06-41ec-887e-de44b01e72c7</td></tr>
+      <tr><td>2026-11-21T02:54:54.312Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>898a205b-9d56-43d9-afad-fb258cb56646</td></tr>
+      <tr><td>2026-11-21T02:54:51.098Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>898a205b-9d56-43d9-afad-fb258cb56646</td></tr>
+      <tr><td>2026-11-21T02:54:42.994Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>b5eda242-54e5-4056-ab50-fda548088547</td></tr>
+      <tr><td>2026-11-21T02:54:39.782Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>b5eda242-54e5-4056-ab50-fda548088547</td></tr>
+      <tr><td>2026-11-21T02:54:31.652Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>116bb714-eb38-43a5-94ad-b074057a309e</td></tr>
+      <tr><td>2026-11-21T02:54:28.467Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>116bb714-eb38-43a5-94ad-b074057a309e</td></tr>
+      <tr><td>2026-11-21T02:54:20.322Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>5e8fff65-2cda-46c0-b099-2726973cdefc</td></tr>
+      <tr><td>2026-11-21T02:54:17.099Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>5e8fff65-2cda-46c0-b099-2726973cdefc</td></tr>
+      <tr><td>2026-11-21T02:19:29.304Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>ad37bb63-f809-4eee-ae02-e1834a035c09</td></tr>
+      <tr><td>2026-11-21T02:19:26.128Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>ad37bb63-f809-4eee-ae02-e1834a035c09</td></tr>
+      <tr><td>2026-11-21T02:19:17.995Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>ad14baf4-3a04-489d-919b-e13c8455cb34</td></tr>
+      <tr><td>2026-11-21T02:19:14.792Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>ad14baf4-3a04-489d-919b-e13c8455cb34</td></tr>
+      <tr><td>2026-11-21T02:19:06.657Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>60930280-5360-4f85-a2cf-cfd9c47ba013</td></tr>
+      <tr><td>2026-11-21T02:19:03.480Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>60930280-5360-4f85-a2cf-cfd9c47ba013</td></tr>
+      <tr><td>2026-11-21T02:18:55.340Z</td>
+        <td>web_vital</td>
+        <td>home</td>
+        <td>75fd43f7-6f2b-4fee-aeb4-272280b4511c</td></tr>
+      <tr><td>2026-11-21T02:18:52.167Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>75fd43f7-6f2b-4fee-aeb4-272280b4511c</td></tr>
+      <tr><td>2026-11-21T01:00:00Z</td>
+        <td>page_view</td>
+        <td>home</td>
+        <td>probe-002</td></tr>
+    </tbody>
+  </table>
+
+  <h2>口径与局限</h2>
+  <div class="note">
+    本实例为 dev（<code>127.0.0.1:8080</code> / 库 <code>myoj_dev</code>），<strong>当前无题目与提交数据</strong>（V5 造数受运维权限限制）。
+    Web Vitals 数值为 dev 空库、单机 Chromium 的预演值，用于验证采集链路与告警判定可用；
+    按 <code>03-baseline-measurement.md §3/§8</code> 冻结口径，正式线上 p75 结论仍需生产只读观测复核与 V5 造数后重采。
+    回退率（M12）需要真实用户灰度窗口；轮询量 / 终态延迟（M13）属 B10。
+    本看板不记录源码、token、密码、cookie、POST body 或表单内容。
+  </div>
+</div>
+</body>
+</html>

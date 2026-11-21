@@ -1,6 +1,11 @@
 <?php
 // 引入缓存/数据库相关的公共组件
 require_once __DIR__ . '/../include/memcache.php';
+// W0/B1：前端 v2 门面（无顶层副作用；任何失败一律降级为全关，不改变旧模板输出）
+require_once __DIR__ . '/../include/frontend_v2.php';
+if (function_exists('frontend_v2_prepare')) {
+    frontend_v2_prepare();
+}
 
 // 当前请求路径，用于判断菜单高亮
 $url = basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
@@ -37,7 +42,7 @@ if (!empty($OJ_ONLINE)) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?php echo htmlspecialchars($show_title, ENT_QUOTES, 'UTF-8'); ?></title>
     <!-- 样式引入 -->
-    <?php include __DIR__ . '/css.php'; ?>
+    <?php include __DIR__ . '/css.php'; if (function_exists('frontend_v2_head')) frontend_v2_head(); ?>
 
     <style>
         /* 移动端展示/隐藏控制 */
@@ -53,12 +58,43 @@ if (!empty($OJ_ONLINE)) {
 
 <?php if (!isset($_GET['spa'])) { ?>
 <body id="MainBg-C" style="margin-top:49px;">
+    <!-- 慢页面（状态列表等）导航等待提示：服务端渲染期间旧页面保持可见 -->
+    <div id="oj-nav-loading" style="display:none;pointer-events:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:100000;background:rgba(255,255,255,.8);">
+        <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;">
+            <div class="ui active inline loader" style="display:block;margin:0 auto 12px;"></div>
+            <div style="font-size:16px;color:#555;">正在加载，请稍候…</div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var overlay = document.getElementById('oj-nav-loading');
+        var hideTimer = null;
+        function show() {
+            overlay.style.display = 'block';
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = setTimeout(hide, 45000);
+        }
+        function hide() { overlay.style.display = 'none'; }
+        window.addEventListener('pageshow', hide);
+        document.addEventListener('click', function (e) {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            var a = e.target.closest ? e.target.closest('a[href]') : null;
+            if (!a || a.target === '_blank') return;
+            if ((a.getAttribute('href') || '').indexOf('status.php') === -1) return;
+            show();
+        }, true);
+        document.addEventListener('submit', function (e) {
+            var action = e.target.getAttribute('action') || location.pathname;
+            if (action.indexOf('status.php') !== -1) show();
+        }, true);
+    })();
+    </script>
     <!-- 顶部导航栏 -->
     <div id="page-header" class="ui fixed borderless menu" style="height:49px;z-index:99999;">
         <div id="menu" class="ui stackable container" style="margin-left:auto;margin-right:auto;">
             <!-- 站点标题 -->
             <a class="header item" href="/" style="display:flex;align-items:center;">
-                <img src="/image/logo1.png" alt="logo" style="height:52px;width:auto;margin-right:10px;" onerror="this.style.display='none';">
+                <img src="/image/logo.png" alt="logo" style="height:44px;width:auto;max-width:120px;margin-right:10px;flex:none;object-fit:contain;border-radius:6px;" onerror="this.style.display='none';">
                 <span style="font-family:'Exo 2';font-size:1.5em;font-weight:600;">
                     <?php echo $domain == $DOMAIN
                         ? htmlspecialchars($OJ_NAME, ENT_QUOTES, 'UTF-8')

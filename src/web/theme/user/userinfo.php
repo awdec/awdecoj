@@ -16,28 +16,6 @@
                 <div class="blurring dimmable image" id="avatar_container">
                     <img src="/image/avatar.svg" alt="avatar">
                 </div>
-                <?php if (!empty($view_achievements)) {
-                    $achievement_medals = array(1 => '🥇', 2 => '🥈', 3 => '🥉');
-                    $achievement_places = array(1 => '第一名', 2 => '第二名', 3 => '第三名'); ?>
-                <div class="content">
-                    <div class="ui mini horizontal divider">成就</div>
-                    <div class="ui mini labels" style="max-height:200px;overflow-y:auto;">
-                        <?php foreach ($view_achievements as $achievement) {
-                            $medal = $achievement_medals[intval($achievement['place'])];
-                            if ($achievement['kind'] == 1) {
-                                $cid = intval($achievement['ref_id']);
-                                echo "<a class='ui label' target='_blank' href='/pages/contest/contestrank.php?cid=$cid' title='" .
-                                    htmlentities($achievement['title'], ENT_QUOTES, 'UTF-8') .
-                                    "'>" . $medal . $cid . ' ' . $achievement_places[intval($achievement['place'])] . '</a>';
-                            } else {
-                                $year_month = strval(intval($achievement['ref_id']));
-                                echo "<span class='ui label'>" . substr($year_month, 0, 4) . '年' .
-                                    intval(substr($year_month, 4, 2)) . '月之星 ' . $medal . '</span>';
-                            }
-                        } ?>
-                    </div>
-                </div>
-                <?php } ?>
                 <div class="content">
                     <div class="header"><?php echo $nick; ?></div>
                 </div>

@@ -1,0 +1,45 @@
+W1 / L10 · B2 视觉回归基线（复测 --check）
+日期：2026-11-21    浏览器：系统 Chromium（headless）
+矩阵：2 个 story × 浅/深 × 桌面(1366×768)/移动(320×568) × 完整/减少动效，其余 story 各 1 张默认基线
+截图总数：37；时间已固定（Date.now 冻结），倒计时文本可复现
+说明：full / reduced 的静态截图可能同 sha（入场动画在截图时已结束），降级是否生效以「动效探针」的 transform / transition-duration 与组件测试 isMotionAllowed 为准。
+
+[SAME] design-system-catalog--catalog-story__light__desktop__full.png  127008 B  sha=324973a8355fdd8b  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__light__desktop__reduced.png  127008 B  sha=324973a8355fdd8b  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__light__mobile__full.png  110062 B  sha=783c69338219b902  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__light__mobile__reduced.png  110062 B  sha=783c69338219b902  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__dark__desktop__full.png  112411 B  sha=c44133c59e22bb5f  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__dark__desktop__reduced.png  112411 B  sha=c44133c59e22bb5f  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__dark__mobile__full.png  97045 B  sha=48f0ed1c8f5f5e9b  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] design-system-catalog--catalog-story__dark__mobile__reduced.png  97045 B  sha=48f0ed1c8f5f5e9b  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--button-story__light__desktop__full.png  12832 B  sha=c4f184545e5ae9a9  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--icon-button-story__light__desktop__full.png  7080 B  sha=c8456afccb6de376  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--field-story__light__desktop__full.png  12432 B  sha=850436cea5b3eac3  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--select-story__light__desktop__full.png  8297 B  sha=761ebe953cfd83e3  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--tabs-story__light__desktop__full.png  14154 B  sha=d95654da8bea0e26  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--tooltip-story__light__desktop__full.png  7188 B  sha=9a488655fbfaf49d  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--pagination-story__light__desktop__full.png  6895 B  sha=5c3eeeb736dbbcf2  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] ui-primitives--data-table-story__light__desktop__full.png  15029 B  sha=cbeebdbbe0eff826  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-overlays--dialog-story__light__desktop__full.png  6959 B  sha=359803de96a2ab89  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-overlays--drawer-story__light__desktop__full.png  7445 B  sha=3545c36f5c515e9b  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-overlays--toast-story__light__desktop__full.png  10982 B  sha=a9acf7bd4386cc8f  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-overlays--live-region-story__light__desktop__full.png  7346 B  sha=529d576308c36693  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-states--skeleton-story__light__desktop__full.png  5203 B  sha=c96a6520071937f0  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-states--empty-story__light__desktop__full.png  18983 B  sha=77e34990d2db277a  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] feedback-states--error-state-story__light__desktop__full.png  14450 B  sha=75f152e8a017c3eb  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] verdict-judge-semantics--all-verdicts-story__light__desktop__full.png  48685 B  sha=18826c706d15d0f6  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] verdict-judge-semantics--problem-status-story__light__desktop__full.png  8120 B  sha=76a18337429e5880  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] verdict-judge-semantics--metrics-story__light__desktop__full.png  11820 B  sha=592575c593548824  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] verdict-judge-semantics--countdown-story__light__desktop__full.png  8350 B  sha=493882800a6df480  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] verdict-judge-semantics--penalty-story__light__desktop__full.png  8111 B  sha=22a5afc29a4ec976  横向溢出=无  动效探针=无 data-oj-reveal 元素
+[SAME] motion-motionprovider--reduced-motion-story__light__desktop__full.png  47915 B  sha=2b99bcbfa3fe2269  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__light__desktop__reduced.png  47915 B  sha=2b99bcbfa3fe2269  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__light__mobile__full.png  42347 B  sha=749f977323a1ce3d  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__light__mobile__reduced.png  42347 B  sha=749f977323a1ce3d  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__dark__desktop__full.png  41711 B  sha=240187c87705fd05  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__dark__desktop__reduced.png  41711 B  sha=240187c87705fd05  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__dark__mobile__full.png  35687 B  sha=02516fb223111c45  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] motion-motionprovider--reduced-motion-story__dark__mobile__reduced.png  35687 B  sha=02516fb223111c45  横向溢出=无  动效探针=transform=none opacity=1 duration=0.12s
+[SAME] layout-siteshell--shell-story__light__desktop__full.png  24361 B  sha=be0823ad8e23c724  横向溢出=无  动效探针=无 data-oj-reveal 元素
+
+汇总：比对 37 张，差异 0 张，横向溢出 0 项；门禁：PASS

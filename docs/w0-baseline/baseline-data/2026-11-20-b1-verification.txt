@@ -1,0 +1,29 @@
+B1 验收  BASE=http://127.0.0.1:8080
+汇总：26 PASS / 0 FAIL
+
+PASS  T1 home 零差异  | status=200 base=493e2984f0bd now=493e2984f0bd bytes=13154
+PASS  T1 home 无注入  | 不含 /static/app/
+PASS  T1 problemset 零差异  | status=200 base=a78e6c24c499 now=a78e6c24c499 bytes=14358
+PASS  T1 problemset 无注入  | 不含 /static/app/
+PASS  T1 problem 零差异  | status=200 base=9b295bbedef1 now=9b295bbedef1 bytes=10075
+PASS  T1 problem 无注入  | 不含 /static/app/
+PASS  T1 全关未注入灰度缓存头  | Cache-Control=no-store, no-cache, must-revalidate
+PASS  T2 manifest 入口数  | 3 个入口
+PASS  T2 assets/home-BvY4pOua.js  | status=200 bytes=1
+PASS  T2 assets/home-Cm-hLKZ1.css  | status=200 bytes=2456
+PASS  T2 assets/problem-BpnEqcQ5.js  | status=200 bytes=28
+PASS  T2 assets/problemset-BpnEqcQ5.js  | status=200 bytes=28
+PASS  T3 /admin/  | status=200 bytes=198
+PASS  T3 /admin/problem/problem_list.php  | status=200 bytes=479
+PASS  T4 首页注入 JS+CSS  | status=200
+PASS  T4 首页 private, no-store  | Cache-Control=private, no-store, max-age=0
+PASS  T4 挂载点存在  | 
+PASS  T4 题库页不注入（按页面隔离）  | 
+PASS  T4 共享键首页：注入或完整旧模板  | 读到旧共享缓存（时序降级，登记 L7）
+PASS  T5 损坏 manifest 零注入且页面完整  | status=200 bytes=13117
+PASS  T6 第1次首页无注入  | 
+PASS  T6 第2次首页无注入  | 
+PASS  T6 第3次首页无注入  | 
+PASS  T6 home 回到基线  | 
+PASS  T6 problemset 回到基线  | 
+PASS  T6 problem 回到基线  | 

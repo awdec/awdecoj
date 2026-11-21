@@ -1,0 +1,208 @@
+name: frontend-ci
+
+# W0 / B1 建立、W1（B2/B3/B4）扩展、L10/G2 补齐、G2 第二轮判定口径补正、
+# G2 第三轮分支 2 书面签认：
+# 前端门禁 + W1 PHP 契约单测 + Storybook 构建 + 组件级 axe + 监控告警规则演练
+# + G2 判定证据一致性检查（含签认记录字段校验、防绝对 LCP 洗白、防伪造生产数据）。
+# 本工作流只做校验与构建，不提交产物、不部署、不执行安装/卸载脚本。
+# 黑盒 HTTP 验收（verify-w1.py / rollback-s4-drill.py）、Web Vitals 真测、
+# L11 治理探针（probe:l11）与视觉像素比对需 dev 实例或固定版本 Chromium，
+# 不在本工作流跑（见 14-g2-metrics.md / 16-l11-remediation.md）。
+
+on:
+  push:
+    paths:
+      - 'src/web/frontend/**'
+      - 'src/web/static/app/**'
+      - 'src/web/include/frontend_v2.php'
+      - 'src/web/include/frontend_v2.inc.php.example'
+      - 'src/web/include/home_dto.php'
+      - 'src/web/include/submission_dto.php'
+      - 'src/web/api/v1/**'
+      - 'src/web/index.php'
+      - 'src/web/theme/index.php'
+      - 'src/web/theme/index_v2.php'
+      - 'src/web/theme/header.php'
+      - 'src/web/theme/footer.php'
+      - 'docs/w0-baseline/scripts/verify-b1-php.php'
+      - 'docs/w0-baseline/scripts/verify-b1-php.sh'
+      - 'docs/w0-baseline/scripts/verify-b3.php'
+      - 'docs/w0-baseline/scripts/verify-b4.php'
+      - 'docs/w0-baseline/scripts/monitor-dashboard.py'
+      - 'docs/w0-baseline/scripts/g2-relative-check.py'
+      - 'docs/w0-baseline/visual-baseline/**'
+      - 'docs/w0-baseline/baseline-data/**'
+      - 'docs/w0-baseline/baseline-data/2026-11-21-g2-branch2-signoff.json'
+      - 'docs/w0-baseline/dashboard/alerts.json'
+      - 'docs/w0-baseline/13-monitoring-dashboard.md'
+      - 'docs/w0-baseline/14-g2-metrics.md'
+      - 'docs/w0-baseline/15-b2-dependency-review.md'
+      - 'docs/w0-baseline/16-l11-remediation.md'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    paths:
+      - 'src/web/frontend/**'
+      - 'src/web/static/app/**'
+      - 'src/web/include/frontend_v2.php'
+      - 'src/web/include/frontend_v2.inc.php.example'
+      - 'src/web/include/home_dto.php'
+      - 'src/web/include/submission_dto.php'
+      - 'src/web/api/v1/**'
+      - 'src/web/index.php'
+      - 'src/web/theme/index.php'
+      - 'src/web/theme/index_v2.php'
+      - 'src/web/theme/header.php'
+      - 'src/web/theme/footer.php'
+      - 'docs/w0-baseline/scripts/verify-b1-php.php'
+      - 'docs/w0-baseline/scripts/verify-b1-php.sh'
+      - 'docs/w0-baseline/scripts/verify-b3.php'
+      - 'docs/w0-baseline/scripts/verify-b4.php'
+      - 'docs/w0-baseline/scripts/monitor-dashboard.py'
+      - 'docs/w0-baseline/scripts/g2-relative-check.py'
+      - 'docs/w0-baseline/visual-baseline/**'
+      - 'docs/w0-baseline/baseline-data/**'
+      - 'docs/w0-baseline/baseline-data/2026-11-21-g2-branch2-signoff.json'
+      - 'docs/w0-baseline/dashboard/alerts.json'
+      - 'docs/w0-baseline/13-monitoring-dashboard.md'
+      - 'docs/w0-baseline/14-g2-metrics.md'
+      - 'docs/w0-baseline/15-b2-dependency-review.md'
+      - 'docs/w0-baseline/16-l11-remediation.md'
+      - '.github/workflows/frontend-ci.yml'
+  workflow_dispatch:
+    inputs:
+      visual_check:
+        description: 'Run pixel-diff visual check (requires the pinned reference Chromium build)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/web/frontend/package-lock.json
+
+      - name: Install (reproducible)
+        working-directory: src/web/frontend
+        run: npm ci
+
+      - name: Type / lint / style / format / unit
+        working-directory: src/web/frontend
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run stylelint
+          npm run format:check
+          npm test
+
+      - name: Build
+        working-directory: src/web/frontend
+        run: npm run build
+
+      - name: Bundle gate (manifest, hash, budget)
+        working-directory: src/web/frontend
+        run: npm run check:bundle
+
+      - name: Storybook build (L10)
+        working-directory: src/web/frontend
+        run: npm run build:storybook
+
+      - name: Install Chromium for component axe (L10)
+        working-directory: src/web/frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Component axe gate (L10, WCAG 2.0/2.1/2.2 A+AA)
+        working-directory: src/web/frontend
+        run: npm run a11y:components
+
+      # 像素基线由 dev 参考机的固定 Chromium 采集；CI runner 字体与浏览器版本
+      # 不同会产生伪差异，故默认不跑，仅在人工派发且显式勾选时执行。
+      - name: Visual regression check (L10, opt-in)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.visual_check }}
+        working-directory: src/web/frontend
+        run: npm run visual:check
+
+      - name: Visual baseline asset integrity (L10)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          d = pathlib.Path('docs/w0-baseline/visual-baseline')
+          m = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
+          missing = [e['file'] for e in m.values() if not (d / e['file']).is_file()]
+          assert len(m) >= 37, f'baseline entries too few: {len(m)}'
+          assert not missing, f'missing baseline PNGs: {missing}'
+          print(f'visual baseline: {len(m)} entries, all PNGs present')
+          PY
+
+      - name: PHP syntax (B1 + W1 + G2 telemetry)
+        run: |
+          for f in \
+            src/web/include/frontend_v2.php \
+            src/web/include/frontend_v2.inc.php.example \
+            src/web/include/home_dto.php \
+            src/web/include/submission_dto.php \
+            src/web/api/v1/session.php \
+            src/web/api/v1/home.php \
+            src/web/api/v1/submission.php \
+            src/web/api/v1/submission-status-batch.php \
+            src/web/api/v1/telemetry.php \
+            src/web/index.php \
+            src/web/theme/index.php \
+            src/web/theme/index_v2.php \
+            src/web/theme/header.php \
+            src/web/theme/footer.php \
+            docs/w0-baseline/scripts/verify-b1-php.php \
+            docs/w0-baseline/scripts/verify-b3.php \
+            docs/w0-baseline/scripts/verify-b4.php; do
+              php -l "$f"
+            done
+          bash -n docs/w0-baseline/scripts/verify-b1-php.sh
+
+      - name: PHP unit (B1 loader)
+        run: bash docs/w0-baseline/scripts/verify-b1-php.sh
+
+      - name: W1 contract tests (B3 / B4, 不连库)
+        run: |
+          php docs/w0-baseline/scripts/verify-b3.php
+          php docs/w0-baseline/scripts/verify-b4.php
+
+      - name: G2 alert rules selftest (no telemetry data needed)
+        run: python3 docs/w0-baseline/scripts/monitor-dashboard.py --selftest
+
+      # 证据一致性护栏（分支 2 签认后加强）：只读已归档的实测数据重新判定。
+      # 既断言「已放行」链路完整，也断言绝对 LCP 仍 FAIL、F/G 仍 N/A、
+      # 生产全量灰度未放行 —— 防止有人悄悄改写阈值、替换证据文件、
+      # 把 dev 预演值伪造成生产 p75，或借签认之名把绝对 LCP 洗成达标。
+      # 签认记录本身也做字段校验（同一签认人 / 非代理自批 / 生产未放量）。
+      - name: G2 judgement evidence consistency (anti-falsification guard)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('docs/w0-baseline/baseline-data/2026-11-21-g2-branch2-signoff.json')
+          s = json.loads(p.read_text(encoding='utf-8'))
+          assert s['decision'] == 'branch-2'
+          assert s['signatory_same_as_g1'] is True
+          assert s['agent_self_approval'] is False
+          assert s['effect']['production_full_rollout'] == 'NOT_RELEASED'
+          assert s['effect']['w2_batches'] == 'UNLOCKED'
+          print('branch-2 signoff record: valid, no agent self-approval')
+          PY
+          python3 docs/w0-baseline/scripts/g2-relative-check.py > /tmp/g2-judgement.txt
+          grep -q '\[A\] 相对无劣化：PASS' /tmp/g2-judgement.txt
+          grep -q '\[B\] 分支 1 绝对预算：FAIL' /tmp/g2-judgement.txt
+          grep -q '\[B2\] 分支 2 经批准的整改项：PASS' /tmp/g2-judgement.txt
+          grep -q '\[C\] 产物预算：PASS' /tmp/g2-judgement.txt
+          grep -q '\[D\] 核心路径零未处理异常 / 零 404 / 零挂载错误：PASS' /tmp/g2-judgement.txt
+          grep -q '\[E\] 监控与告警可用：PASS' /tmp/g2-judgement.txt
+          grep -Fq 'N/A —— 需真实用户流量' /tmp/g2-judgement.txt
+          grep -Fq 'N/A —— 需 V5 造数' /tmp/g2-judgement.txt
+          grep -q 'G2 门禁：放行（分支 2' /tmp/g2-judgement.txt
+          grep -q '生产全量灰度：未放行' /tmp/g2-judgement.txt
+          grep -q 'A-LCP 告警：保持启用、不静默、不调参' /tmp/g2-judgement.txt
+          echo 'G2 evidence consistent; absolute LCP still FAIL, production rollout still NOT released'

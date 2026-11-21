@@ -6,7 +6,7 @@
             $show_title="$MSG_PROBLEM ".$PID[$pid].": ".$row['title']." - $OJ_NAME";
           }
 
-          $problem_pdf_fs = "/home/judge/problem_pdf/".$id.".pdf";
+          $problem_pdf_fs = rtrim(dirname($OJ_DATA), "/") . "/problem_pdf/" . $id . ".pdf";
           if (isset($_GET['statement_pdf']) && intval($_GET['statement_pdf']) === 1) {
             if (file_exists($problem_pdf_fs)) {
               header("Content-Type: application/pdf");
@@ -181,6 +181,8 @@ document.addEventListener('keydown', function(e) {
             loading="lazy"
             title="problem-pdf-<?php echo intval($id); ?>">
           </iframe>
+        <?php } else if (trim($row['description']) !== '') { ?>
+          <div class="md"><?php echo htmlentities($row['description'], ENT_QUOTES, "UTF-8"); ?></div>
         <?php } else { ?>
           <div class="ui warning message">
             <div class="header">请上传题面 PDF</div>
@@ -189,6 +191,28 @@ document.addEventListener('keydown', function(e) {
       </div>
     </div>
   </div>
+
+  <?php if(trim((string)$row['input']) !== ''){ ?>
+    <div class="sixteen wide column">
+      <div>
+        <h4 class="ui top attached block header"><?php echo $MSG_Input?></h4>
+        <div class="ui bottom attached segment font-content">
+          <div class="md"><?php echo htmlentities($row['input'], ENT_QUOTES, "UTF-8"); ?></div>
+        </div>
+      </div>
+    </div>
+  <?php }?>
+
+  <?php if(trim((string)$row['output']) !== ''){ ?>
+    <div class="sixteen wide column">
+      <div>
+        <h4 class="ui top attached block header"><?php echo $MSG_Output?></h4>
+        <div class="ui bottom attached segment font-content">
+          <div class="md"><?php echo htmlentities($row['output'], ENT_QUOTES, "UTF-8"); ?></div>
+        </div>
+      </div>
+    </div>
+  <?php }?>
 
   <?php
     $sinput=str_replace("<","&lt;",$row['sample_input']);

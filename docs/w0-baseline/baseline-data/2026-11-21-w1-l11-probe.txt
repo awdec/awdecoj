@@ -1,0 +1,58 @@
+G2 / L11 · 遗留公共壳 LCP 治理可行性探针（不落盘公共壳）
+日期：2026-11-21    环境：dev 127.0.0.1:8080 / myoj_dev / 当前空库
+节流：Slow 4G（下行 1.6 Mbps / 上行 750 Kbps / RTT 150ms）+ CPU 4× 降速（CDP）
+每组有效运行 5 次，p75 = nearest-rank；control 组同样经 route 原样 fulfill
+
+口径：绝对值受 route 机制影响，仅用于组间比较；绝对预算判定以 measure-web-vitals.mjs 为准。
+      asyncSemantic 组伴随 FOUC，属上界估计，不可直接上线（须内联 critical CSS 或 B11 退场）。
+
+[legacy/control #1] MATCH LCP=8456ms INP=152ms CLS=0.0362 lcpEl=DIV.carousel-slide active size=169287 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/control #2] MATCH LCP=8352ms INP=152ms CLS=0.0362 lcpEl=DIV.carousel-slide active size=169287 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/control #3] MATCH LCP=8348ms INP=152ms CLS=0.0362 lcpEl=DIV.carousel-slide active size=169287 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/control #4] MATCH LCP=8288ms INP=152ms CLS=0.0362 lcpEl=DIV.carousel-slide active size=169287 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/control #5] MATCH LCP=8344ms INP=144ms CLS=0.0362 lcpEl=DIV.carousel-slide active size=169287 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/combined #1] MATCH LCP=6760ms INP=160ms CLS=0.5793 lcpEl=DIV.carousel-slide active size=170121 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/combined #2] MATCH LCP=6772ms INP=184ms CLS=0.5793 lcpEl=DIV.carousel-slide active size=170121 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/combined #3] MATCH LCP=6712ms INP=168ms CLS=0.5793 lcpEl=DIV.carousel-slide active size=170121 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/combined #4] MATCH LCP=6768ms INP=216ms CLS=0.5816 lcpEl=DIV.carousel-slide active size=170121 consoleErr=0 pageErr=0 4xx/5xx=0
+[legacy/combined #5] MATCH LCP=6776ms INP=176ms CLS=0.5793 lcpEl=DIV.carousel-slide active size=170121 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/control #1] MATCH LCP=7472ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/control #2] MATCH LCP=7460ms INP=24ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/control #3] MATCH LCP=7456ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/control #4] MATCH LCP=7456ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/control #5] MATCH LCP=7452ms INP=24ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/preload-lcp #1] MATCH LCP=7456ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/preload-lcp #2] MATCH LCP=7452ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/preload-lcp #3] MATCH LCP=7456ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/preload-lcp #4] MATCH LCP=7448ms INP=32ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/preload-lcp #5] MATCH LCP=7464ms INP=16ms CLS=0.036 lcpEl=IMG. size=253164 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/async-semantic #1] MATCH LCP=6732ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/async-semantic #2] MATCH LCP=6724ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/async-semantic #3] MATCH LCP=6744ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/async-semantic #4] MATCH LCP=6732ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/async-semantic #5] MATCH LCP=6720ms INP=24ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/combined #1] MATCH LCP=6504ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/combined #2] MATCH LCP=6496ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/combined #3] MATCH LCP=6508ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/combined #4] MATCH LCP=6500ms INP=24ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+[gray/combined #5] MATCH LCP=6496ms INP=16ms CLS=0.0792 lcpEl=IMG. size=147264 consoleErr=0 pageErr=0 4xx/5xx=0
+
+=== p75 汇总（LCP 预算 ≤ 2500ms）===
+[OVER] legacy/control: runs=5/5 LCP p75=8352ms INP p75=152ms CLS p75=0.0362 variantMatch=true err=0 lcpEl=DIV.carousel-slide active
+[OVER] legacy/combined: runs=5/5 LCP p75=6772ms INP p75=184ms CLS p75=0.5793 variantMatch=true err=0 lcpEl=DIV.carousel-slide active
+[OVER] gray/control: runs=5/5 LCP p75=7460ms INP p75=24ms CLS p75=0.036 variantMatch=true err=0 lcpEl=IMG.
+[OVER] gray/preload-lcp: runs=5/5 LCP p75=7456ms INP p75=16ms CLS p75=0.036 variantMatch=true err=0 lcpEl=IMG.
+[OVER] gray/async-semantic: runs=5/5 LCP p75=6732ms INP p75=16ms CLS p75=0.0792 variantMatch=true err=0 lcpEl=IMG.
+[OVER] gray/combined: runs=5/5 LCP p75=6504ms INP p75=16ms CLS p75=0.0792 variantMatch=true err=0 lcpEl=IMG.
+
+=== 相对 control 的改善幅度（组内对照，消除 route 机制偏差）===
+  legacy/combined: 8352ms → 6772ms  改善 1580ms (18.9%)  仍未达 2.5s 预算
+  gray/preload-lcp: 7460ms → 7456ms  改善 4ms (0.1%)  仍未达 2.5s 预算
+  gray/async-semantic: 7460ms → 6732ms  改善 728ms (9.8%)  仍未达 2.5s 预算
+  gray/combined: 7460ms → 6504ms  改善 956ms (12.8%)  仍未达 2.5s 预算
+
+=== 局限（必须随结论引用）===
+1. route 机制使绝对路径不可直接当生产结论；组间差值与改善幅度才是本探针的有效输出。
+2. asyncSemantic 组有 FOUC，是上界估计；可上线方案须补 critical CSS 内联并跑 D7 视觉回归。
+3. dev 空库、单机 Chromium；V5 造数与生产只读观测复核仍为 G2 放行前置。
+4. 开关配置已恢复为显式全关：true
