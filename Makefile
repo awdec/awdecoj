@@ -8,7 +8,7 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev judge worker verify-judge dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
+.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
 
 help:
 	@printf '%s\n' \
@@ -17,6 +17,8 @@ help:
 		'make judge      仅启动本地 go-judge' \
 		'make worker     仅启动 Judge Worker' \
 		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具' \
+		'make test-e2e   运行 Playwright 端到端测试' \
+		'make verify-concurrency 10 个并发 AC 提交验收' \
 		'make dev-db     仅启动 PostgreSQL' \
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
@@ -48,6 +50,12 @@ worker:
 
 verify-judge:
 	python3 scripts/verify-judge.py
+
+test-e2e:
+	$(PNPM) --dir apps/web test:e2e
+
+verify-concurrency:
+	python3 scripts/verify-concurrency.py
 
 dev-db:
 	$(COMPOSE) up -d postgres

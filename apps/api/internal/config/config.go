@@ -12,11 +12,13 @@ const developmentDatabaseURL = "postgres://oj:oj_dev_password@127.0.0.1:5432/mod
 
 // Config is the API runtime configuration.
 type Config struct {
-	Addr         string
-	Env          string
-	LogLevel     slog.Level
-	DatabaseURL  string
-	CookieSecure bool
+	Addr               string
+	Env                string
+	LogLevel           slog.Level
+	DatabaseURL        string
+	CookieSecure       bool
+	SubmitIPLimit      int
+	SubmitSessionLimit int
 }
 
 // Load reads configuration from environment variables and applies safe defaults.
@@ -40,11 +42,22 @@ func Load() (Config, error) {
 		cookieSecure = parsed
 	}
 
+	submitIPLimit, err := intEnv("SUBMIT_RATE_IP_PER_MIN", 30, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
+	submitSessionLimit, err := intEnv("SUBMIT_RATE_SESSION_PER_MIN", 10, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
-		Addr:         envOrDefault("API_ADDR", ":8080"),
-		Env:          env,
-		DatabaseURL:  databaseURL,
-		CookieSecure: cookieSecure,
+		Addr:               envOrDefault("API_ADDR", ":8080"),
+		Env:                env,
+		DatabaseURL:        databaseURL,
+		CookieSecure:       cookieSecure,
+		SubmitIPLimit:      submitIPLimit,
+		SubmitSessionLimit: submitSessionLimit,
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(envOrDefault("LOG_LEVEL", "info"))); err != nil {
@@ -59,4 +72,16 @@ func envOrDefault(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func intEnv(key string, fallback, minValue, maxValue int) (int, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < minValue || value > maxValue {
+		return 0, fmt.Errorf("%s must be between %d and %d", key, minValue, maxValue)
+	}
+	return value, nil
 }

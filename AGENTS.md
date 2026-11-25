@@ -8,7 +8,7 @@
 
 ## 当前阶段
 
-Demo V0.1，按 D0 → D4 顺序推进。D0、D1、D2、D3 已完成；D4 下一步。除非用户明确要求，不要提前实现后续阶段的页面或接口，也不要用 Mock 数据假装完成真实链路。
+Demo V0.1 核心闭环已完成（D0–D4）。后续工作集中在生产隔离、发布验收与 V1 功能；除非用户明确要求，不要提前实现账户、比赛、后台等 V1 范围。
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
 
@@ -87,6 +87,7 @@ make dev          # 本地联调
 - Go 改动：`go vet ./... && go test ./... && go build ./...`
 - 数据库改动：`make migrate` 在空库可成功执行；`sqlc generate` 无未提交差异。
 - 判题改动：启动完整 dev 环境后运行 `make verify-judge`，断言 AC/WA/CE/TLE/MLE/RE 全部为真实结果。
+- Web 端到端：`make test-e2e`；提交/队列改动额外运行 `make verify-concurrency`。
 - 涉及提交/判题：补集成测试与真实 verdict 验证，不得只看退出码。
 
 ## 依赖与资产

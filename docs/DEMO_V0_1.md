@@ -12,7 +12,7 @@
 | D1 | 设计系统、题库、题目详情、CodeMirror、草稿 | **已完成** | 可浏览、编辑与提交（当时为 Mock） |
 | D2 | 迁移、种子数据、真实 API、匿名会话、前端接入 | **已完成** | 前端不再依赖 Mock；提交返回数据库 ID |
 | D3 | 独立 Worker、go-judge、C++20 判题、任务恢复 | **已完成（2026-11-25）** | 稳定判定 AC/WA/TLE/MLE/RE/CE 并保留结果 |
-| D4 | 限流、正式 Playwright、发布前验证 | 下一步 | 受控环境完整闭环；重启不丢数据、不永久卡死 |
+| D4 | 限流、正式 Playwright、并发/恢复验证 | **已完成（2026-11-25）** | 受控环境闭环；重启不丢数据、不永久卡死 |
 
 ## 2. 当前能力
 
@@ -105,6 +105,21 @@
 make verify-judge
 ```
 
+### 4.5 限流与验收（D4）
+
+- 提交接口同时执行 IP 和匿名会话双维度固定窗口限流：
+  - 默认 IP 30 次/分钟、会话 10 次/分钟；可通过 `SUBMIT_RATE_IP_PER_MIN` / `SUBMIT_RATE_SESSION_PER_MIN` 调整，设为 0 关闭。
+  - 超限返回 `429`、`Retry-After` 与 `rate_limited` 错误码。
+  - 仅对创建提交执行限流；读取题库/结果不受影响。
+- 正式 Playwright 套件位于 `tests/e2e/d4-journey.spec.ts`，覆盖：
+  - 题库搜索/难度/标签筛选、编辑器草稿刷新恢复；
+  - 真实 AC 判题与提交详情、其他会话 404；
+  - CE 编译日志、移动端题面/代码 Tab；
+  - 题库页不加载 CodeMirror/KaTeX。
+- 并发验收 `scripts/verify-concurrency.py`：10 个并发提交，全部 AC、ID 唯一、不丢单。
+- 恢复验收：Worker 停止时提交保持 PENDING，Worker 启动后完成 AC；API 重启后同一 Cookie 仍能读取提交，无 Cookie 返回 404。
+- 本地 Chromium 运行方式：`PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium make test-e2e`；或安装 Playwright Chromium。
+
 ## 5. 本地启动
 
 ```bash
@@ -128,6 +143,8 @@ make dev
 make judge          # 仅启动本地 go-judge
 make worker         # 仅启动 Judge Worker
 make verify-judge   # 提交 6 个诊断夹具并断言 verdict
+make test-e2e       # Playwright 端到端（需完整 dev 环境）
+make verify-concurrency # 10 个并发提交验收
 make migrate        # 应用迁移与种子
 make migrate-status # 查看迁移状态
 ```
@@ -159,6 +176,11 @@ make migrate-status # 查看迁移状态
 | `make check` | PASS（Web 27 个单测 + Go 单元测试 + 构建） |
 | 种子数据 | PASS：56/56 参考解复核 |
 | 一条命令启动 | PASS：`make dev` 启动数据库、迁移、go-judge、Worker、API、Web |
+| 提交限流 | PASS：IP/会话超限返回 429 + Retry-After（单测 + 独立 API 实测） |
+| Playwright 套件 | PASS：3 个用例（AC 全流程、CE、移动端） |
+| 10 个并发提交 | PASS：10 个唯一 ID，全部 AC，无丢单 |
+| Worker 停机恢复 | PASS：停机时 PENDING；启动 Worker 后 AC |
+| API 重启恢复 | PASS：重启后同一 Cookie 读取 200；无 Cookie 404 |
 
 ### 6.2 包体积
 
@@ -179,12 +201,12 @@ make migrate-status # 查看迁移状态
 
 ## 8. 当前明确缺口
 
-- 限流与配额尚未实现（D4）。
-- 正式 Playwright 测试套件与 CI E2E 未入库（D4）。
+- 生产级隔离与部署尚未完成：独立 Judge 主机/VM、Nginx HTTPS、Compose 生产拓扑、监控/告警/备份与安全评审。
 - 判题状态仍用短轮询，未接入 SSE（V0.1 规格明确用轮询）。
 - 无自定义 SPJ、交互题、多语言（V0.1 不做）。
-- 本地 go-judge 复用宿主只读 `/usr` 与 cgroup；生产隔离、独立 Judge 主机、监控/告警/备份未完成。
+- 本地 go-judge 复用宿主只读 `/usr` 与 cgroup；该配置不能直接作为公网方案。
 - 匿名会话清除 Cookie 后无法恢复旧提交。
+- 限流为单 API 实例内存实现；多实例部署时需要迁移到共享存储。
 
 ## 9. 安全边界
 
@@ -195,11 +217,10 @@ make migrate-status # 查看迁移状态
 - 所有 verdict 来自真实沙箱执行；不存在 Mock verdict。
 - Demo 默认仅限本地/受控环境，正式公开前必须完成独立隔离与安全审计。
 
-## 10. 下一步（D4）
+## 10. 发布前剩余工作
 
-1. 实现请求限流与提交配额（IP + session 双维度），补 429 响应与前端提示。
-2. 将本地 Playwright 脚本正式入库，覆盖题库、编辑、提交、轮询、结果、会话隔离与移动端。
-3. 用 Docker Compose 验证 API/Worker/PostgreSQL/go-judge 的启动顺序与重启恢复。
-4. 增加结构化判题日志、指标与队列积压观测；验证 10 个并发提交不丢单。
-5. 完成生产模拟部署：go-judge 仅内网、Nginx HTTPS、备份与回滚演练。
-6. 复核依赖、安全与性能预算，形成 V0.1 发布前验收报告。
+1. 生产模拟部署：Nginx HTTPS、API/Worker/PostgreSQL 与独立 go-judge 的网络拓扑、备份与回滚演练。
+2. go-judge 独立 Judge 主机/VM 的最小权限、cgroup/seccomp、网络隔离与安全评审。
+3. 多实例 API 时把内存限流迁移到共享存储；补充 429/限流指标。
+4. 将 Playwright 套件接入 CI（需要可用的 go-judge 环境），并补压测/长稳测试。
+5. 复核依赖、性能预算与跨浏览器兼容性，形成 V0.1 发布验收报告。

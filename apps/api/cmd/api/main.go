@@ -47,10 +47,12 @@ func run() error {
 	logger.Info("database connected")
 
 	handler := httpserver.New(httpserver.Options{
-		Logger:   logger,
-		Version:  version.Version,
-		Store:    dataStore,
-		Sessions: session.New(cfg.CookieSecure),
+		Logger:             logger,
+		Version:            version.Version,
+		Store:              dataStore,
+		Sessions:           session.New(cfg.CookieSecure),
+		SubmitIPLimit:      cfg.SubmitIPLimit,
+		SubmitSessionLimit: cfg.SubmitSessionLimit,
 	})
 
 	server := &http.Server{

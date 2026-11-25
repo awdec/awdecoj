@@ -1,8 +1,8 @@
 # Modern OJ
 
-现代化在线判题系统。目标实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示。当前 D3 已完成独立 Judge Worker + go-judge 真实判题；提交会在沙箱内编译、运行隐藏测试点并写回真实 verdict。
+现代化在线判题系统。目标实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示。当前 Demo V0.1 核心闭环已完成（D0–D4）：真实 PostgreSQL 题库、匿名会话、独立 Judge Worker + go-judge 判题、限流与 Playwright 验收均已落地。
 
-- 当前阶段：**D3 真实沙箱判题已完成**（2026-11-25），下一步 D4 端到端与发布前验证。
+- 当前阶段：**Demo V0.1 核心闭环完成**（2026-11-25），后续为生产隔离与发布前验收。
 - 实施规格：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)
 - 总体路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
 - 阶段状态与本地验收：[`docs/DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
@@ -72,7 +72,7 @@ React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4
 │   ├── compose.yaml         # 本地 PostgreSQL
 │   └── judge/               # go-judge 本地配置与安全约束
 ├── tests/
-│   ├── e2e/                 # Playwright（D4）
+│   ├── e2e/                 # Playwright 端到端套件
 │   └── judge-fixtures/      # AC/WA/CE/TLE/MLE/RE 诊断夹具
 ├── docs/DEMO_V0_1.md        # 阶段状态、验收记录与运行手册
 ├── scripts/dev.sh           # 一条命令启动数据库、迁移、go-judge、Worker、API 与 Web
@@ -129,7 +129,7 @@ curl -fsS http://127.0.0.1:5173/api/v1/problems?page=1&pageSize=6
 {
   "status": "ok",
   "service": "modern-oj-api",
-  "version": "0.1.0-d3",
+  "version": "0.1.0-d4",
   "time": "2026-11-25T04:00:00Z"
 }
 ```
@@ -165,6 +165,8 @@ cp .env.example .env
 | `make dev` | PostgreSQL + 迁移 + go-judge + Worker + API + Web |
 | `make judge` / `make worker` | 单独启动 go-judge / Worker |
 | `make verify-judge` | 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具并断言 verdict |
+| `make test-e2e` | 运行 Playwright 端到端套件（需完整 dev 环境） |
+| `make verify-concurrency` | 10 个并发 AC 提交，验证不丢单 |
 | `make dev-db` / `make dev-api` / `make dev-web` | 单独启动某一项 |
 | `make migrate` | 应用 goose 迁移与 8 道种子题 |
 | `make migrate-status` | 查看迁移状态 |
@@ -190,9 +192,10 @@ cp .env.example .env
 | D1 | 设计系统、题库、题目页、CodeMirror、草稿 | 已完成 |
 | D2 | 迁移、种子数据、真实题库/提交 API、匿名会话、前端接入 | 已完成 |
 | D3 | 独立 Worker、go-judge、C++20 判题、任务恢复 | 已完成 |
-| D4 | 限流、正式 Playwright、发布前验证 | 下一步 |
+| D4 | 限流、正式 Playwright、并发/恢复验证 | 已完成 |
+| — | **Demo V0.1 核心闭环完成** | 生产隔离与安全评审仍待发布前完成 |
 
-### 当前可用（D3）
+### 当前可用（D4）
 
 - `/problems`：8 道真实数据库题目，服务端搜索、难度/标签筛选与分页。
 - `/problems/:slug`：Markdown + KaTeX 题面、公开样例、限制；隐藏测试点不下发浏览器。
@@ -201,9 +204,12 @@ cp .env.example .env
 - 匿名 HttpOnly 会话 Cookie；数据库只保存 SHA-256 摘要，提交只能由创建它的会话读取。
 - **真实判题**：独立 Worker 原子认领任务、续租、调用 go-judge 编译 C++20、逐个运行测试点并写回 AC/WA/TLE/MLE/RE/CE/SE。
 - `/submissions/:id`：短轮询真实状态、verdict、通过数、耗时、内存峰值；CE 展示截断后的编译日志。
+- **提交限流**：按 IP（默认 30 次/分钟）与会话（默认 10 次/分钟）双维度限制，超限返回 `429 + Retry-After`。- 正式 Playwright 套件覆盖题库筛选、草稿、AC/CE、会话隔离与移动端；`make test-e2e` 运行。
+- 并发验收：`make verify-concurrency` 提交 10 个并发 AC，全部完成且不丢单。
+- 重启恢复：API 重启后会话与数据保留；Worker 停止期间的提交在 Worker 启动后完成。
 - 诊断夹具 `make verify-judge` 可验证全部 verdict；过期租约自动重试，重试耗尽标记 SE。
 
-> D3 已完成真实判题闭环。当前 go-judge 为本地开发运行方式，正式公开前仍需独立 Judge 主机、网络隔离与安全评审。
+> Demo V0.1 的核心闭环已完成。当前 go-judge 为本地开发运行方式，生产隔离、HTTPS/Compose 拓扑与安全评审仍需在公开部署前完成。
 
 ## 质量门禁
 
@@ -216,6 +222,8 @@ make check
 - Web：ESLint、Prettier check、`tsc --noEmit`、Vitest、Vite 生产构建
 - Go：`go vet ./...`、`go test ./...`、构建 API 与 Worker
 - 判题集成：`make verify-judge`（需完整 dev 环境）断言 AC/WA/CE/TLE/MLE/RE
+- 端到端：`make test-e2e`（Playwright）覆盖真实 AC/CE、草稿、会话隔离与移动端
+- 并发：`make verify-concurrency` 验证 10 个并发提交全部完成
 - CI：`.github/workflows/ci.yml` 在 push/PR 时执行 Web/Go/Compose 检查
 
 ## 常见问题
@@ -224,7 +232,10 @@ make check
 - **`pnpm` 报 Node 版本不满足**：确认 `node --version` 为 24+；使用 nvm 时执行 `nvm use`（仓库提供 `.nvmrc`）。
 - **端口被占用**：Web 5173、API 8080、PostgreSQL 5432。可修改 `.env` 中的 `POSTGRES_PORT`；Vite/API 端口需同步修改 `vite.config.ts` 与 `API_ADDR`。
 - **页面显示“API 离线”**：确认 `make dev` 的 API 进程已启动，并直接访问 <http://127.0.0.1:8080/api/v1/healthz> 排查。
-- **停止后仍有残留进程**：`scripts/dev.sh` 会递归清理 API/Web 子进程；若手动启动过服务，请按端口查找并结束。
+- **Playwright 没有浏览器**：运行 `pnpm --dir apps/web exec playwright install chromium`；本机也可使用系统 Chromium：
+  `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium make test-e2e`。
+- **提交返回 429**：触发了 IP/会话限流（默认 30/10 次每分钟）；等待 `Retry-After` 指定的秒数，或调整 `.env` 中的 `SUBMIT_RATE_*`。
+- **停止后仍有残留进程**：`scripts/dev.sh` 会递归清理 API/Web/Worker/go-judge 子进程；若手动启动过服务，请按端口查找并结束。
 
 ## 文档
 

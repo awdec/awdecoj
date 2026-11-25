@@ -408,3 +408,93 @@ func TestReady(t *testing.T) {
 		t.Fatalf("status = %d, want 503", recorder.Code)
 	}
 }
+
+func TestSubmissionIPRateLimit(t *testing.T) {
+	fake := &fakeStore{
+		problemSummary: store.ProblemSummary{ID: 1},
+		createdSubmission: store.Submission{
+			ID:     uuid.MustParse("9f3d53a4-0ea1-4f98-a053-99bc1e1c688f"),
+			Status: "PENDING",
+		},
+	}
+	handler := New(Options{
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:       "test-version",
+		Store:         fake,
+		Sessions:      session.New(false),
+		SubmitIPLimit: 2,
+	})
+	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
+
+	for i := 0; i < 2; i++ {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.RemoteAddr = "203.0.113.9:1234"
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusAccepted {
+			t.Fatalf("request %d status = %d, want 202", i+1, recorder.Code)
+		}
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.RemoteAddr = "203.0.113.9:1234"
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429; body=%s", recorder.Code, recorder.Body.String())
+	}
+	if recorder.Header().Get("Retry-After") == "" {
+		t.Error("Retry-After header is required")
+	}
+}
+
+func TestSubmissionSessionRateLimit(t *testing.T) {
+	fake := &fakeStore{
+		problemSummary: store.ProblemSummary{ID: 1},
+		createdSubmission: store.Submission{
+			ID:     uuid.MustParse("9f3d53a4-0ea1-4f98-a053-99bc1e1c688f"),
+			Status: "PENDING",
+		},
+	}
+	handler := New(Options{
+		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:            "test-version",
+		Store:              fake,
+		Sessions:           session.New(false),
+		SubmitSessionLimit: 1,
+	})
+	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
+
+	first := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	first.Header.Set("Content-Type", "application/json")
+	first.RemoteAddr = "203.0.113.10:1234"
+	firstRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(firstRecorder, first)
+	if firstRecorder.Code != http.StatusAccepted {
+		t.Fatalf("first status = %d, want 202", firstRecorder.Code)
+	}
+	cookie := firstRecorder.Result().Cookies()[0]
+
+	second := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	second.Header.Set("Content-Type", "application/json")
+	second.RemoteAddr = "203.0.113.10:1234"
+	second.AddCookie(cookie)
+	secondRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(secondRecorder, second)
+	if secondRecorder.Code != http.StatusAccepted {
+		t.Fatalf("second status = %d, want 202", secondRecorder.Code)
+	}
+
+	third := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	third.Header.Set("Content-Type", "application/json")
+	third.RemoteAddr = "203.0.113.10:1234"
+	third.AddCookie(cookie)
+	thirdRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(thirdRecorder, third)
+	if thirdRecorder.Code != http.StatusTooManyRequests {
+		t.Fatalf("third status = %d, want 429", thirdRecorder.Code)
+	}
+}

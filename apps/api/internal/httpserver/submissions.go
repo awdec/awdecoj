@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,6 +59,16 @@ type submissionResponse struct {
 }
 
 func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) {
+	if retry, limited := s.allowSubmission(r); limited {
+		seconds := int(retry/time.Second) + 1
+		if seconds < 1 {
+			seconds = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many submissions, please retry later")
+		return
+	}
+
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil ||
 		mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
@@ -176,4 +188,34 @@ func (s *Server) handleGetSubmission(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:   submission.CreatedAt,
 		FinishedAt:  submission.FinishedAt,
 	})
+}
+
+func (s *Server) allowSubmission(r *http.Request) (time.Duration, bool) {
+	if s.ipLimiter.Enabled() {
+		if allowed, retry := s.ipLimiter.Allow(clientIP(r)); !allowed {
+			return retry, true
+		}
+	}
+	if s.sessionLimiter.Enabled() {
+		if hash, ok := session.HashFromRequest(r); ok {
+			if allowed, retry := s.sessionLimiter.Allow(hash); !allowed {
+				return retry, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func clientIP(r *http.Request) string {
+	address := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(address); err == nil {
+		return host
+	}
+	if index := strings.Index(address, ","); index >= 0 {
+		return strings.TrimSpace(address[:index])
+	}
+	if address == "" {
+		return "unknown"
+	}
+	return address
 }

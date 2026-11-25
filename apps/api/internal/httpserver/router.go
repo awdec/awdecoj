@@ -9,23 +9,28 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/awdec/modern-oj/apps/api/internal/ratelimit"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
 
 // Options configures the HTTP handler.
 type Options struct {
-	Logger   *slog.Logger
-	Version  string
-	Store    store.Store
-	Sessions *session.Manager
+	Logger             *slog.Logger
+	Version            string
+	Store              store.Store
+	Sessions           *session.Manager
+	SubmitIPLimit      int
+	SubmitSessionLimit int
 }
 
 type Server struct {
-	logger   *slog.Logger
-	version  string
-	store    store.Store
-	sessions *session.Manager
+	logger         *slog.Logger
+	version        string
+	store          store.Store
+	sessions       *session.Manager
+	ipLimiter      *ratelimit.Limiter
+	sessionLimiter *ratelimit.Limiter
 }
 
 // New builds the API router. All public endpoints live under /api/v1.
@@ -38,10 +43,12 @@ func New(opts Options) http.Handler {
 	}
 
 	server := &Server{
-		logger:   opts.Logger,
-		version:  opts.Version,
-		store:    opts.Store,
-		sessions: opts.Sessions,
+		logger:         opts.Logger,
+		version:        opts.Version,
+		store:          opts.Store,
+		sessions:       opts.Sessions,
+		ipLimiter:      ratelimit.New(opts.SubmitIPLimit, time.Minute),
+		sessionLimiter: ratelimit.New(opts.SubmitSessionLimit, time.Minute),
 	}
 
 	r := chi.NewRouter()
