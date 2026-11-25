@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createSubmission, getSubmission } from "./api";
+
+function mockResponse(body: unknown, status = 200): Response {
+  return {
+    ok: true,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("submission API client", () => {
+  it("posts the source code with JSON content type", async () => {
+    const payload = { submissionId: "abc", status: "PENDING" };
+    const fetchMock = vi.fn().mockResolvedValue(mockResponse(payload, 202));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createSubmission({ problemId: 1, sourceCode: "int main(){}" })).resolves.toEqual(
+      payload,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe("/api/v1/submissions");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(init.body as string)).toEqual({
+      problemId: 1,
+      language: "cpp20",
+      sourceCode: "int main(){}",
+    });
+    expect(init.credentials).toBe("same-origin");
+  });
+
+  it("encodes the submission id", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockResponse({ id: "x" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getSubmission("a b/c");
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/submissions/a%20b%2Fc");
+  });
+});

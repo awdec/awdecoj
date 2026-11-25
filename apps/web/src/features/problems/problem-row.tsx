@@ -4,9 +4,9 @@ import { ArrowUpRight, Clock3, MemoryStick } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { DifficultyBadge } from "./difficulty-badge";
-import type { Problem } from "./types";
+import type { ProblemSummary } from "./types";
 
-export function ProblemRow({ problem }: { problem: Problem }) {
+export function ProblemRow({ problem }: { problem: ProblemSummary }) {
   return (
     <Link
       to="/problems/$slug"

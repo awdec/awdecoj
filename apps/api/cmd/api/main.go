@@ -14,6 +14,8 @@ import (
 
 	"github.com/awdec/modern-oj/apps/api/internal/config"
 	"github.com/awdec/modern-oj/apps/api/internal/httpserver"
+	"github.com/awdec/modern-oj/apps/api/internal/session"
+	"github.com/awdec/modern-oj/apps/api/internal/store"
 	"github.com/awdec/modern-oj/internal/version"
 )
 
@@ -34,9 +36,21 @@ func run() error {
 		With("service", version.API, "env", cfg.Env, "version", version.Version)
 	slog.SetDefault(logger)
 
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelStartup()
+
+	dataStore, err := store.NewPostgres(startupCtx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer dataStore.Close()
+	logger.Info("database connected")
+
 	handler := httpserver.New(httpserver.Options{
-		Logger:  logger,
-		Version: version.Version,
+		Logger:   logger,
+		Version:  version.Version,
+		Store:    dataStore,
+		Sessions: session.New(cfg.CookieSecure),
 	})
 
 	server := &http.Server{

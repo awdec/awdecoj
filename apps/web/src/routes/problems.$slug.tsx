@@ -1,51 +1,111 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Clock3, FileText, MemoryStick } from "lucide-react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Clock3,
+  FileText,
+  MemoryStick,
+  RefreshCw,
+  SearchX,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EditorPanel } from "@/features/editor/editor-panel";
-import { clampFontSize, loadFontSize, saveFontSize } from "@/features/editor/preferences";
 import { clearDraft, loadDraft, saveDraft } from "@/features/editor/draft";
+import { clampFontSize, loadFontSize, saveFontSize } from "@/features/editor/preferences";
+import { getProblem } from "@/features/problems/api";
 import { DifficultyBadge } from "@/features/problems/difficulty-badge";
-import { getProblemBySlug } from "@/features/problems/mock-problems";
 import { ProblemStatement } from "@/features/problems/problem-statement";
 import { SampleBlock } from "@/features/problems/sample-block";
-import type { Problem } from "@/features/problems/types";
-import { createMockSubmission, saveMockSubmission } from "@/features/submissions/mock-judge";
-import type { Submission } from "@/features/submissions/types";
+import { defaultStarterCode } from "@/features/problems/starter";
+import type { ProblemDetail } from "@/features/problems/types";
+import { createSubmission } from "@/features/submissions/api";
+import { ApiRequestError } from "@/lib/api";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/problems/$slug")({
-  loader: ({ params }) => {
-    const problem = getProblemBySlug(params.slug);
-    if (!problem) {
-      throw notFound();
-    }
-    return { problem };
-  },
   component: ProblemPage,
 });
 
 function ProblemPage() {
-  const { problem } = Route.useLoaderData();
-  return <ProblemWorkspace key={problem.id} problem={problem} />;
+  const { slug } = Route.useParams();
+  const query = useQuery({
+    queryKey: ["problem", slug],
+    queryFn: ({ signal }) => getProblem(slug, signal),
+    retry: 1,
+    staleTime: 60_000,
+  });
+
+  if (query.isPending) {
+    return <ProblemSkeleton />;
+  }
+
+  if (query.isError || !query.data) {
+    const notFound = query.error instanceof ApiRequestError && query.error.status === 404;
+    return (
+      <div className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center gap-4 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <SearchX className="size-5" aria-hidden="true" />
+        </span>
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">
+            {notFound ? "题目不存在" : "暂时无法加载题目"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {notFound
+              ? "该 slug 没有对应的已发布题目。"
+              : query.error instanceof Error
+                ? query.error.message
+                : "请稍后重试。"}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/problems">
+              <ArrowLeft aria-hidden="true" />
+              返回题库
+            </Link>
+          </Button>
+          {!notFound ? (
+            <Button size="sm" onClick={() => void query.refetch()}>
+              <RefreshCw aria-hidden="true" />
+              重试
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  return <ProblemWorkspace key={query.data.id} problem={query.data} />;
 }
 
-function ProblemWorkspace({ problem }: { problem: Problem }) {
+function ProblemWorkspace({ problem }: { problem: ProblemDetail }) {
   const [initialDraft] = useState(() => loadDraft(problem.id));
-  const [source, setSource] = useState(initialDraft?.source ?? problem.starterCode);
+  const [source, setSource] = useState(initialDraft?.source ?? defaultStarterCode);
   const [savedAt, setSavedAt] = useState<number | null>(initialDraft?.updatedAt ?? null);
   const [saving, setSaving] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const [fontSize, setFontSize] = useState(() => loadFontSize());
-  const [submission, setSubmission] = useState<Submission | null>(null);
+  const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<"statement" | "code">("statement");
   const sourceRef = useRef(source);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
+
+  const createSubmissionMutation = useMutation({
+    mutationFn: () => createSubmission({ problemId: problem.id, sourceCode: source }),
+    onSuccess: (response) => {
+      setSubmissionId(response.submissionId);
+      setMobileView("code");
+    },
+  });
 
   useEffect(() => {
     sourceRef.current = source;
@@ -83,6 +143,9 @@ function ProblemWorkspace({ problem }: { problem: Problem }) {
   function handleSourceChange(next: string) {
     setSource(next);
     setSaving(true);
+    if (createSubmissionMutation.isError) {
+      createSubmissionMutation.reset();
+    }
   }
 
   function handleFontSizeChange(value: number) {
@@ -93,22 +156,24 @@ function ProblemWorkspace({ problem }: { problem: Problem }) {
 
   function handleReset() {
     clearDraft(problem.id);
-    const draft = saveDraft(problem.id, problem.starterCode);
-    setSource(problem.starterCode);
+    const draft = saveDraft(problem.id, defaultStarterCode);
+    setSource(defaultStarterCode);
     setSavedAt(draft?.updatedAt ?? null);
     setStorageError(draft === null);
     setSaving(false);
   }
 
   function handleSubmit() {
-    const record = createMockSubmission(problem, source);
-    saveMockSubmission(record);
-    setSubmission(record);
-    setMobileView("code");
+    if (createSubmissionMutation.isPending) {
+      return;
+    }
+    createSubmissionMutation.mutate();
   }
 
   const showStatement = isDesktop || mobileView === "statement";
   const showCode = isDesktop || mobileView === "code";
+  const submitError =
+    createSubmissionMutation.error instanceof Error ? createSubmissionMutation.error.message : null;
 
   return (
     <div className="animate-rise space-y-6">
@@ -119,8 +184,8 @@ function ProblemWorkspace({ problem }: { problem: Problem }) {
             返回题库
           </Link>
         </Button>
-        <Badge variant="outline" className="border-warning/30 text-warning">
-          D1 · Mock 题目数据
+        <Badge variant="outline" className="border-primary/25 text-primary">
+          D2 · 真实题库 API
         </Badge>
       </div>
 
@@ -221,16 +286,36 @@ function ProblemWorkspace({ problem }: { problem: Problem }) {
               storageError={storageError}
               onReset={handleReset}
               onSubmit={handleSubmit}
-              submission={submission}
+              submitting={createSubmissionMutation.isPending}
+              submitError={submitError}
+              submissionId={submissionId}
             />
           </section>
         ) : null}
       </div>
 
       <p className="rounded-lg border border-dashed border-border/70 bg-card/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-        题面与样例来自本地 Mock 数据；隐藏测试点只存在于服务端，绝不会下发到浏览器。D2 接入真实 API
-        后此页面只保留公开样例。
+        题面、样例与限制来自 PostgreSQL 公开
+        API；隐藏测试点只存在于服务端。提交会校验源码并写入数据库，D3 接入 Worker 后才会产生
+        verdict。
       </p>
+    </div>
+  );
+}
+
+function ProblemSkeleton() {
+  return (
+    <div className="space-y-6" aria-label="题目加载中">
+      <Skeleton className="h-8 w-24" />
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-9 w-2/3 max-w-md" />
+        <Skeleton className="h-4 w-56" />
+      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Skeleton className="h-[520px]" />
+        <Skeleton className="h-[600px]" />
+      </div>
     </div>
   );
 }

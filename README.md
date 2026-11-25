@@ -1,8 +1,8 @@
 # Modern OJ
 
-现代化在线判题系统。目标实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示。当前 D1 已完成题库、题面与编辑器交互；真实 API、数据库与判题链路将在 D2–D4 接入，不是静态原型，也不会在浏览器里模拟真实判题。
+现代化在线判题系统。目标实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示。当前 D2 已完成真实 PostgreSQL 题库、匿名会话与提交持久化；判题 Worker 与 go-judge 将在 D3 接入，不会用假 verdict 冒充真实结果。
 
-- 当前阶段：**D1 题库与编辑器已完成**（2026-11-25），下一步 D2 真实 API 与数据库。
+- 当前阶段：**D2 真实 API 与数据库已完成**（2026-11-25），下一步 D3 真实判题。
 - 实施规格：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)
 - 总体路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
 - 阶段状态与本地验收：[`docs/DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
@@ -52,7 +52,7 @@ flowchart LR
 
 ## 技术栈
 
-React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6 · react-markdown + KaTeX · Go 1.27 + chi · PostgreSQL 18 + pgx/sqlc/goose（D2）· 独立 Go Judge Worker + go-judge（D3）· Docker Compose · Vitest / Playwright / go test。
+React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6 · react-markdown + KaTeX · Go 1.27 + chi · PostgreSQL 18 + pgx + sqlc + goose · 独立 Go Judge Worker + go-judge（D3）· Docker Compose · Vitest / Playwright / go test。
 
 ## 目录
 
@@ -65,9 +65,9 @@ React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4
 │   └── judge-worker/        # Go Judge Worker（D0 骨架，D3 实装）
 ├── internal/                # 跨服务共享的版本等内部包
 ├── db/
-│   ├── migrations/          # goose 迁移（D2）
-│   ├── queries/             # sqlc 查询（D2）
-│   └── seed/                # 种子题与测试点（D2）
+│   ├── migrations/          # goose 迁移 + 8 道种子题与 56 个测试点
+│   ├── queries/             # sqlc 查询
+│   └── seed/                # 种子数据说明（实际由 00002_seed.sql 写入）
 ├── infra/
 │   ├── compose.yaml         # 本地 PostgreSQL
 │   └── judge/               # go-judge 安全约束与接入（D3）
@@ -75,9 +75,10 @@ React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4
 │   ├── e2e/                 # Playwright（D4）
 │   └── judge-fixtures/      # AC/WA/TLE/... 诊断夹具（D3）
 ├── docs/DEMO_V0_1.md        # 阶段状态、验收记录与运行手册
-├── scripts/dev.sh           # 一条命令启动开发环境
+├── scripts/dev.sh           # 一条命令启动数据库、迁移、API 与 Web
+├── sqlc.yaml
 ├── Makefile
-└── go.mod                   # 单 Go module（API + Worker）
+└── go.mod                   # 单 Go module（API + Worker + migrations）
 ```
 
 ## 快速开始
@@ -103,16 +104,17 @@ corepack prepare pnpm@12.23.0 --activate
 
 ```bash
 make setup          # 安装前端依赖、下载 Go 模块
-make dev            # 启动 PostgreSQL + API + Web
+make dev            # 启动 PostgreSQL、执行迁移、API 与 Web
 ```
 
 打开 <http://127.0.0.1:5173>。页面右上角应显示 **API 正常**。
 
 ```bash
-# 直接访问 API
+# 服务存活与数据库就绪
 curl -fsS http://127.0.0.1:8080/api/v1/healthz
+curl -fsS http://127.0.0.1:8080/api/v1/readyz
 # 经 Vite 代理访问（前端实际使用的路径）
-curl -fsS http://127.0.0.1:5173/api/v1/healthz
+curl -fsS http://127.0.0.1:5173/api/v1/problems?page=1&pageSize=6
 ```
 
 预期响应：
@@ -121,12 +123,23 @@ curl -fsS http://127.0.0.1:5173/api/v1/healthz
 {
   "status": "ok",
   "service": "modern-oj-api",
-  "version": "0.1.0-d0",
+  "version": "0.1.0-d2",
   "time": "2026-11-25T04:00:00Z"
 }
 ```
 
-`make dev` 会保留 PostgreSQL 容器；按 `Ctrl-C` 停止 API 与 Web，`make dev-down` 停止数据库。
+`make dev` 会自动执行 `make migrate`（goose），并保留 PostgreSQL 容器；按 `Ctrl-C` 停止 API 与 Web，`make dev-down` 停止数据库。
+
+### API
+
+| 方法 | 路由 | 说明 |
+|---|---|---|
+| `GET` | `/api/v1/problems?page=1&pageSize=6&q=&difficulty=&tag=` | 分页题库、筛选、标签与难度统计 |
+| `GET` | `/api/v1/problems/:slug` | 题面、标签、限制与公开样例 |
+| `POST` | `/api/v1/submissions` | 校验并持久化代码，返回 `202 + submissionId` |
+| `GET` | `/api/v1/submissions/:id` | 仅创建会话可读；短轮询状态 |
+| `GET` | `/api/v1/healthz` | 进程存活 |
+| `GET` | `/api/v1/readyz` | 数据库连通性 |
 
 ### 配置
 
@@ -143,8 +156,10 @@ cp .env.example .env
 | 命令 | 作用 |
 |---|---|
 | `make setup` | 安装 Web 依赖、下载 Go 模块 |
-| `make dev` | PostgreSQL + API + Web 一条命令启动 |
+| `make dev` | PostgreSQL + 迁移 + API + Web 一条命令启动 |
 | `make dev-db` / `make dev-api` / `make dev-web` | 单独启动某一项 |
+| `make migrate` | 应用 goose 迁移与 8 道种子题 |
+| `make migrate-status` | 查看迁移状态 |
 | `make check` | 前端 lint/format/typecheck/test/build + Go vet/test |
 | `make build` | 构建 Web 与 `bin/api`、`bin/judge-worker` |
 | `make format` | Prettier + `go fmt` |
@@ -164,20 +179,22 @@ cp .env.example .env
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | D0 | Monorepo、Web/API/Worker 骨架、Compose、CI、健康检查 | 已完成 |
-| D1 | 设计系统、题库、题目页、CodeMirror、草稿、Mock 提交流程 | 已完成 |
-| D2 | 迁移、种子数据、真实 API、匿名会话 | 下一步 |
-| D3 | go-judge、C++20 判题、任务恢复 | 未开始 |
+| D1 | 设计系统、题库、题目页、CodeMirror、草稿 | 已完成 |
+| D2 | 迁移、种子数据、真实题库/提交 API、匿名会话、前端接入 | 已完成 |
+| D3 | go-judge、C++20 判题、任务恢复 | 下一步 |
 | D4 | 轮询、结果页、限流、E2E、发布验证 | 未开始 |
 
-### 当前可用（D1）
+### 当前可用（D2）
 
-- `/problems`：8 道 Mock 题目，支持关键词搜索、难度筛选、标签筛选与分页。
-- `/problems/:slug`：Markdown + KaTeX 题面、公开样例、限制条件；桌面双栏，窄屏「题面 / 代码」Tab。
-- CodeMirror 6：C++20 高亮、12–20px 字号、跟随明暗主题、按路由懒加载。
-- 草稿按 `problemId + cpp20` 保存到 `localStorage`，刷新后恢复，可重置。
-- 提交生成明确标注的**本地 Mock 结果**（PENDING → JUDGING → AC），并可在 `/submissions/:id` 查看。它不会编译或运行代码；D3 替换为真实判题，D4 前必须移除 Mock 路径。
+- `/problems`：8 道真实数据库题目，服务端搜索、难度/标签筛选与分页；公开样例来自 API。
+- `/problems/:slug`：Markdown + KaTeX 题面、公开样例、限制条件；隐藏测试点不会下发浏览器。
+- CodeMirror 6：C++20 高亮、字号、明暗主题、按路由懒加载；草稿保存在本机。
+- `POST /api/v1/submissions`：服务端校验源码大小/语言/题目可见性，写入 PostgreSQL，返回 `202 + UUID`。
+- 匿名 HttpOnly 会话 Cookie；数据库只保存 SHA-256 摘要，提交只能由创建它的会话读取。
+- `/submissions/:id`：读取真实提交并短轮询；D2 无 Worker，任务保持 `PENDING`，不显示假 verdict。
+- `GET /api/v1/readyz` 检查数据库连通性。
 
-> D1 的题目、题面与提交结果均为 Mock 数据，不存在真实判题。真实题库 API 与数据库在 D2，go-judge 在 D3。
+> D2 只完成「提交持久化」。真实编译、测试点运行与 verdict 在 D3 由 Judge Worker + go-judge 产生。
 
 ## 质量门禁
 

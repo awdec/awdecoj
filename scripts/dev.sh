@@ -51,6 +51,9 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
+echo "==> 应用数据库迁移"
+go run ./apps/api/cmd/migrate
+
 pids=()
 kill_tree() {
   local pid="$1"

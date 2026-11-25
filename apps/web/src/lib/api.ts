@@ -46,12 +46,18 @@ async function readError(response: Response): Promise<ErrorEnvelope> {
   }
 }
 
-export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const response = await fetch("/api/v1/healthz", {
-    method: "GET",
-    headers: { Accept: "application/json" },
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(path, {
+    ...init,
+    method: init.method ?? "GET",
+    headers,
     credentials: "same-origin",
-    signal,
   });
 
   if (!response.ok) {
@@ -63,10 +69,17 @@ export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
     );
   }
 
-  const payload: unknown = await response.json();
-  if (!isHealthResponse(payload)) {
-    throw new ApiRequestError("API 返回了无法识别的响应", response.status);
+  if (response.status === 204) {
+    return undefined as T;
   }
 
+  return (await response.json()) as T;
+}
+
+export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  const payload: unknown = await apiRequest("/api/v1/healthz", { signal });
+  if (!isHealthResponse(payload)) {
+    throw new ApiRequestError("API 返回了无法识别的响应", 200);
+  }
   return payload;
 }

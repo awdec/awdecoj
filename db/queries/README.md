@@ -1,3 +1,12 @@
 # sqlc 查询
 
-D2 起存放 sqlc 查询文件（`.sql`）与生成配置。所有查询必须参数化，禁止拼接用户输入。
+查询源文件在本目录，生成代码位于 `apps/api/internal/store/db/`。
+
+```bash
+sqlc generate
+```
+
+- `problems.sql`：题库分页/筛选、详情、公开样例、测试点计数。
+- `submissions.sql`：创建提交、按会话读取提交。
+
+所有查询参数化；不要手改生成代码。修改查询后提交新的生成结果。

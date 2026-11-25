@@ -5,15 +5,19 @@ import {
   CheckCircle2,
   CircleDashed,
   Clock3,
-  FlaskConical,
   LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ApiRequestError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useSubmissionQuery } from "./queries";
 import type { Submission, SubmissionStatus } from "./types";
-import { useSubmissionProgress } from "./use-submission-progress";
 import { VerdictBadge } from "./verdict-badge";
 
 const statusMeta: Record<
@@ -25,14 +29,71 @@ const statusMeta: Record<
   FINISHED: { label: "已完成", variant: "outline", icon: CheckCircle2 },
 };
 
+export function SubmissionCard({
+  submissionId,
+  showDetailLink = false,
+}: {
+  submissionId: string;
+  showDetailLink?: boolean;
+}) {
+  const query = useSubmissionQuery(submissionId);
+
+  if (query.isPending) {
+    return (
+      <Card>
+        <CardHeader className="gap-3">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-64" />
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (query.isError || !query.data) {
+    const notFound = query.error instanceof ApiRequestError && query.error.status === 404;
+    return (
+      <Card className="border-warning/30">
+        <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+          <span className="flex size-11 items-center justify-center rounded-full bg-warning/12 text-warning">
+            <TriangleAlert className="size-5" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <p className="text-sm font-medium">
+              {notFound ? "找不到这条提交" : "暂时无法读取提交状态"}
+            </p>
+            <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+              {notFound
+                ? "提交只对创建它的匿名会话可见。如果清除了浏览器 Cookie，将无法再读取。"
+                : query.error instanceof Error
+                  ? query.error.message
+                  : "请稍后重试。"}
+            </p>
+          </div>
+          {!notFound ? (
+            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+              <RefreshCw aria-hidden="true" />
+              重试
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return <SubmissionResult submission={query.data} showDetailLink={showDetailLink} />;
+}
+
 export function SubmissionResult({
-  submission: initial,
+  submission,
   showDetailLink = false,
 }: {
   submission: Submission;
   showDetailLink?: boolean;
 }) {
-  const submission = useSubmissionProgress(initial);
   const reduceMotion = useReducedMotion();
   const status = statusMeta[submission.status];
   const StatusIcon = status.icon;
@@ -50,7 +111,7 @@ export function SubmissionResult({
         )}
       >
         <CardHeader className="gap-3 border-b border-border/60 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" aria-live="polite">
             <Badge variant={status.variant} className="gap-1.5">
               <StatusIcon
                 className={cn("size-3", submission.status === "JUDGING" && "animate-spin")}
@@ -59,21 +120,26 @@ export function SubmissionResult({
               {status.label}
             </Badge>
             {submission.verdict ? <VerdictBadge verdict={submission.verdict} /> : null}
-            <Badge variant="outline" className="gap-1.5 border-warning/30 text-warning">
-              <FlaskConical className="size-3" aria-hidden="true" />
-              Mock 结果
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {submission.problem.code}
             </Badge>
             <span className="ml-auto font-mono text-[10px] text-muted-foreground">
               {submission.id}
             </span>
           </div>
           <CardTitle className="text-sm font-medium">
-            {submission.status === "FINISHED" ? "本次判题已完成" : "正在等待本机 Mock 判题流程完成"}
+            {submission.status === "FINISHED"
+              ? "本次判题已完成"
+              : submission.status === "JUDGING"
+                ? "判题进行中"
+                : "已进入判题队列"}
           </CardTitle>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            当前为 D1 交互演示：状态与结果由浏览器本地模拟，
-            <strong className="font-medium text-foreground">不会编译或运行你的代码</strong>。 D3
-            接入 go-judge 后将替换为真实判题结果。
+            {submission.status === "PENDING"
+              ? "提交已持久化到 PostgreSQL。D2 尚未接入 Judge Worker，任务会保持 PENDING，直到 D3 开始消费队列。"
+              : submission.status === "JUDGING"
+                ? "Worker 正在编译代码并逐个运行测试点。"
+                : "结果已写入数据库，刷新页面或稍后重新打开仍可查看。"}
           </p>
         </CardHeader>
 

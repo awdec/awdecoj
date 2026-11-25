@@ -1,5 +1,5 @@
-import { Suspense, lazy, useRef, useState } from "react";
-import { Code2, Minus, Plus, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Code2, LoaderCircle, Minus, Plus, RotateCcw, Send, TriangleAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,11 +15,9 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/features/editor/preferences";
-import type { Submission } from "@/features/submissions/types";
-import { SubmissionResult } from "@/features/submissions/submission-result";
-import type { Problem } from "@/features/problems/types";
+import type { ProblemDetail } from "@/features/problems/types";
+import { SubmissionCard } from "@/features/submissions/submission-result";
 
 // CodeMirror is route-lazy and only fetched when the editor actually mounts.
 const CodeEditor = lazy(() => import("./code-editor"));
@@ -27,7 +25,7 @@ const CodeEditor = lazy(() => import("./code-editor"));
 const MAX_SOURCE_BYTES = 64 * 1024;
 
 export interface EditorPanelProps {
-  problem: Problem;
+  problem: ProblemDetail;
   source: string;
   onSourceChange: (source: string) => void;
   fontSize: number;
@@ -37,7 +35,9 @@ export interface EditorPanelProps {
   storageError: boolean;
   onReset: () => void;
   onSubmit: () => void;
-  submission: Submission | null;
+  submitting: boolean;
+  submitError: string | null;
+  submissionId: string | null;
 }
 
 export function EditorPanel({
@@ -51,7 +51,9 @@ export function EditorPanel({
   storageError,
   onReset,
   onSubmit,
-  submission,
+  submitting,
+  submitError,
+  submissionId,
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -59,15 +61,11 @@ export function EditorPanel({
   const tooLarge = sourceBytes > MAX_SOURCE_BYTES;
   const empty = source.trim().length === 0;
 
-  function handleSubmit() {
-    if (empty || tooLarge) {
-      return;
-    }
-    onSubmit();
-    window.setTimeout(() => {
+  useEffect(() => {
+    if (submissionId) {
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 60);
-  }
+    }
+  }, [submissionId]);
 
   return (
     <div className="space-y-5">
@@ -207,12 +205,16 @@ export function EditorPanel({
           <div className="ml-auto flex items-center gap-2">
             <Button
               size="sm"
-              onClick={handleSubmit}
-              disabled={empty || tooLarge}
+              onClick={onSubmit}
+              disabled={empty || tooLarge || submitting}
               title={tooLarge ? "代码超过 64 KiB 限制" : undefined}
             >
-              <Send aria-hidden="true" />
-              提交代码
+              {submitting ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Send aria-hidden="true" />
+              )}
+              {submitting ? "提交中…" : "提交代码"}
             </Button>
           </div>
         </div>
@@ -222,19 +224,24 @@ export function EditorPanel({
             源代码超过 64 KiB 限制，请精简后再提交。
           </p>
         ) : null}
+        {submitError ? (
+          <p className="border-t border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            {submitError}
+          </p>
+        ) : null}
       </div>
 
       <div ref={resultRef}>
-        {submission ? (
-          <SubmissionResult key={submission.id} submission={submission} showDetailLink />
+        {submissionId ? (
+          <SubmissionCard submissionId={submissionId} showDetailLink />
         ) : (
           <div className="rounded-xl border border-dashed border-border/70 bg-card/30 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <TriangleAlert className="size-3.5 text-warning" aria-hidden="true" />
-              真实判题尚未接入
+              判题 Worker 尚未接入
             </span>
-            <span className={cn("ml-2")}>
-              提交后会显示本地 Mock 状态流转；真实编译与测试点判定在 D3 完成。
+            <span className="ml-2">
+              提交会写入 PostgreSQL 并返回真实 submission ID；任务将在 D3 由 Worker 消费。
             </span>
           </div>
         )}

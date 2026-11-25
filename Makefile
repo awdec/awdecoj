@@ -8,16 +8,18 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev dev-db dev-api dev-web dev-down db-logs check lint typecheck test build format
+.PHONY: help check-tools setup dev dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
 
 help:
 	@printf '%s\n' \
 		'make setup      安装前端依赖并下载 Go 模块' \
-		'make dev        启动 PostgreSQL、API 与 Web（一条命令）' \
+		'make dev        启动 PostgreSQL、执行迁移、API 与 Web（一条命令）' \
 		'make dev-db     仅启动 PostgreSQL' \
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
 		'make dev-down   停止本地依赖容器' \
+		'make migrate    应用 goose 迁移与种子数据' \
+		'make migrate-status 查看迁移状态' \
 		'make check      lint + typecheck + test + build' \
 		'make build      构建 Web 与 Go 二进制到 bin/' \
 		'make format     格式化前端与 Go 代码'
@@ -49,6 +51,12 @@ dev-down:
 
 db-logs:
 	$(COMPOSE) logs -f postgres
+
+migrate:
+	$(GO) run ./apps/api/cmd/migrate
+
+migrate-status:
+	$(GO) run ./apps/api/cmd/migrate -status
 
 lint:
 	$(PNPM) --dir apps/web lint

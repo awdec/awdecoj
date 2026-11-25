@@ -17,9 +17,6 @@ export function SampleBlock({ sample, index }: { sample: SampleCase; index: numb
         <SamplePane label="输入" value={sample.input} />
         <SamplePane label="输出" value={sample.output} />
       </div>
-      {sample.explanation ? (
-        <p className="text-xs leading-relaxed text-muted-foreground">{sample.explanation}</p>
-      ) : null}
     </div>
   );
 }

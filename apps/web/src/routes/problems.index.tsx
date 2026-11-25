@@ -1,24 +1,33 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
-import { RotateCcw, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import {
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SearchX,
+  SlidersHorizontal,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
-import { PAGE_SIZE, filterProblems, paginate } from "@/features/problems/filter";
+import { Skeleton } from "@/components/ui/skeleton";
+import { listProblems } from "@/features/problems/api";
 import { ProblemRow } from "@/features/problems/problem-row";
-import { listProblemTags, problems } from "@/features/problems/mock-problems";
-import { difficultyLabels, type Difficulty } from "@/features/problems/types";
+import { PROBLEM_PAGE_SIZE, difficultyLabels, type Difficulty } from "@/features/problems/types";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/problems/")({
   component: ProblemsPage,
 });
 
-const allTags = listProblemTags();
 const difficultyOptions: { value: Difficulty | "all"; label: string }[] = [
   { value: "all", label: "全部" },
   { value: "easy", label: difficultyLabels.easy },
@@ -26,25 +35,28 @@ const difficultyOptions: { value: Difficulty | "all"; label: string }[] = [
   { value: "hard", label: difficultyLabels.hard },
 ];
 
-const difficultyCounts = {
-  all: problems.length,
-  easy: problems.filter((problem) => problem.difficulty === "easy").length,
-  medium: problems.filter((problem) => problem.difficulty === "medium").length,
-  hard: problems.filter((problem) => problem.difficulty === "hard").length,
-};
-
 function ProblemsPage() {
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "all">("all");
   const [tag, setTag] = useState<string | "all">("all");
   const [page, setPage] = useState(1);
   const reduceMotion = useReducedMotion();
+  const debouncedQuery = useDebouncedValue(query, 300);
 
-  const filtered = useMemo(
-    () => filterProblems(problems, { query, difficulty, tag }),
-    [query, difficulty, tag],
-  );
-  const pageResult = useMemo(() => paginate(filtered, page, PAGE_SIZE), [filtered, page]);
+  const problemsQuery = useQuery({
+    queryKey: ["problems", debouncedQuery, difficulty, tag, page, PROBLEM_PAGE_SIZE],
+    queryFn: ({ signal }) =>
+      listProblems(
+        { query: debouncedQuery, difficulty, tag, page, pageSize: PROBLEM_PAGE_SIZE },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    retry: 1,
+    staleTime: 15_000,
+  });
+
+  const counts = problemsQuery.data?.difficultyCounts ?? { easy: 0, medium: 0, hard: 0 };
+  const allCount = counts.easy + counts.medium + counts.hard;
   const activeFilters =
     (query.trim() ? 1 : 0) + (difficulty !== "all" ? 1 : 0) + (tag !== "all" ? 1 : 0);
 
@@ -76,7 +88,7 @@ function ProblemsPage() {
         <div className="space-y-4">
           <Badge variant="outline" className="gap-2 border-primary/25 bg-primary/5 text-primary">
             <span className="size-1.5 rounded-full bg-primary" />
-            D1 · 题库与编辑器
+            D2 · PostgreSQL 题库
           </Badge>
           <div className="space-y-3">
             <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
@@ -84,17 +96,17 @@ function ProblemsPage() {
               <span className="text-muted-foreground">开始真实编码。</span>
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              当前使用 8 道本地 Mock 题目验证题库、题面渲染、CodeMirror 编辑器与草稿保存。D2
-              将切换到真实数据库与公开 API，D3 接入 go-judge 后提交才会真正编译运行。
+              题目、样例与限制来自 PostgreSQL 公开 API。提交会经过服务端校验并持久化，真实判题
+              Worker 将在 D3 接入；当前不会生成假 verdict。
             </p>
           </div>
         </div>
 
         <dl className="grid grid-cols-4 gap-3 sm:gap-5">
-          <Stat label="题目" value={difficultyCounts.all} />
-          <Stat label="简单" value={difficultyCounts.easy} tone="success" />
-          <Stat label="中等" value={difficultyCounts.medium} tone="warning" />
-          <Stat label="困难" value={difficultyCounts.hard} tone="destructive" />
+          <Stat label="题目" value={allCount} />
+          <Stat label="简单" value={counts.easy} tone="success" />
+          <Stat label="中等" value={counts.medium} tone="warning" />
+          <Stat label="困难" value={counts.hard} tone="destructive" />
         </dl>
       </section>
 
@@ -132,6 +144,7 @@ function ProblemsPage() {
             >
               {difficultyOptions.map((option) => {
                 const active = difficulty === option.value;
+                const count = option.value === "all" ? allCount : counts[option.value];
                 return (
                   <button
                     key={option.value}
@@ -152,7 +165,7 @@ function ProblemsPage() {
                         active ? "text-primary-foreground/70" : "text-muted-foreground/60",
                       )}
                     >
-                      {difficultyCounts[option.value]}
+                      {count}
                     </span>
                   </button>
                 );
@@ -168,29 +181,64 @@ function ProblemsPage() {
             <TagChip active={tag === "all"} onClick={() => changeTag("all")}>
               全部
             </TagChip>
-            {allTags.map((item) => (
+            {(problemsQuery.data?.tags ?? []).map((item) => (
               <TagChip key={item} active={tag === item} onClick={() => changeTag(item)}>
                 {item}
               </TagChip>
             ))}
+            {problemsQuery.isPending
+              ? Array.from({ length: 6 }).map((_, index) => (
+                  <Skeleton key={index} className="h-6 w-12 rounded-full" />
+                ))
+              : null}
           </div>
         </CardContent>
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          共 <span className="font-mono text-foreground">{pageResult.totalItems}</span> 道题
+          共 <span className="font-mono text-foreground">{problemsQuery.data?.total ?? 0}</span>{" "}
+          道题
           {activeFilters > 0 ? ` · ${activeFilters} 个筛选条件` : ""}
         </p>
         <p className="text-xs text-muted-foreground">
-          第 <span className="font-mono text-foreground">{pageResult.page}</span> /{" "}
-          <span className="font-mono">{pageResult.totalPages}</span> 页
+          第 <span className="font-mono text-foreground">{problemsQuery.data?.page ?? 1}</span> /{" "}
+          <span className="font-mono">{problemsQuery.data?.totalPages ?? 1}</span> 页
+          {problemsQuery.isFetching ? (
+            <span className="ml-2 text-primary/80" aria-live="polite">
+              更新中…
+            </span>
+          ) : null}
         </p>
       </div>
 
-      {pageResult.items.length > 0 ? (
-        <motion.ul layout className="space-y-2.5">
-          {pageResult.items.map((problem, index) => (
+      {problemsQuery.isPending ? (
+        <ProblemListSkeleton />
+      ) : problemsQuery.isError ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-14 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+            <TriangleAlert className="size-5" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <p className="text-sm font-medium">题库加载失败</p>
+            <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+              {problemsQuery.error instanceof Error
+                ? problemsQuery.error.message
+                : "无法连接 API。"}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void problemsQuery.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            重试
+          </Button>
+        </div>
+      ) : problemsQuery.data.items.length > 0 ? (
+        <motion.ul
+          layout
+          className={cn("space-y-2.5", problemsQuery.isFetching && "opacity-60")}
+          aria-busy={problemsQuery.isFetching}
+        >
+          {problemsQuery.data.items.map((problem, index) => (
             <motion.li
               layout
               key={problem.slug}
@@ -223,20 +271,40 @@ function ProblemsPage() {
       )}
 
       <Pagination
-        page={pageResult.page}
-        totalPages={pageResult.totalPages}
+        page={problemsQuery.data?.page ?? 1}
+        totalPages={problemsQuery.data?.totalPages ?? 1}
         onPageChange={setPage}
       />
 
       <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-card/40 p-4 text-xs leading-relaxed text-muted-foreground sm:flex-row sm:items-center">
-        <Badge variant="warning" className="w-fit shrink-0">
-          Mock 数据
+        <Badge variant="outline" className="w-fit shrink-0 border-primary/30 text-primary">
+          D2 · 真实数据
         </Badge>
         <p>
-          题目内容仅用于 D1 交互验收，隐藏测试点与真实统计不会出现在这里。D2 将按 `/api/v1/problems`
-          契约接入数据库。
+          题库与公开样例来自 `/api/v1/problems`；隐藏测试点不会下发浏览器。提交会返回数据库中的
+          submission ID，判题结果需等 D3 Worker 产出。
         </p>
       </div>
+    </div>
+  );
+}
+
+function ProblemListSkeleton() {
+  return (
+    <div className="space-y-2.5" aria-label="题库加载中">
+      {Array.from({ length: PROBLEM_PAGE_SIZE }).map((_, index) => (
+        <div
+          key={index}
+          className="flex items-center gap-4 rounded-xl border border-border/70 bg-card/40 p-4"
+        >
+          <Skeleton className="size-11 shrink-0" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+          <Skeleton className="hidden h-4 w-20 sm:block" />
+        </div>
+      ))}
     </div>
   );
 }

@@ -4,11 +4,16 @@ export type SubmissionStatus = "PENDING" | "JUDGING" | "FINISHED";
 
 export type Language = "cpp20";
 
+export interface SubmissionProblem {
+  id: number;
+  code: string;
+  slug: string;
+  title: string;
+}
+
 export interface Submission {
   id: string;
-  problemId: number;
-  problemSlug: string;
-  problemTitle: string;
+  problem: SubmissionProblem;
   language: Language;
   sourceCode: string;
   status: SubmissionStatus;
@@ -20,5 +25,9 @@ export interface Submission {
   compileLog: string | null;
   createdAt: string;
   finishedAt: string | null;
-  mock: true;
+}
+
+export interface CreateSubmissionResponse {
+  submissionId: string;
+  status: SubmissionStatus;
 }

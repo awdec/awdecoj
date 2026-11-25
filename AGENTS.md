@@ -8,9 +8,9 @@
 
 ## 当前阶段
 
-Demo V0.1，按 D0 → D4 顺序推进。D0、D1 已完成；D2 下一步。除非用户明确要求，不要提前实现后续阶段的页面或接口，也不要用 Mock 数据假装完成真实链路。
+Demo V0.1，按 D0 → D4 顺序推进。D0、D1、D2 已完成；D3 下一步。除非用户明确要求，不要提前实现后续阶段的页面或接口，也不要用 Mock 数据假装完成真实链路。
 
-D1 的题目数据与 Mock 判题仅用于交互验收：Mock 提交必须始终明确标注，**D4 前必须移除**，不得让它看起来像真实判题结果。
+D2 已接入真实 PostgreSQL、公开 API 与持久化提交。当前任务会保持 `PENDING` 直到 D3 Worker 消费；**不得用假 verdict 填充结果页**。把隐藏测试点写入前端或公开响应属于严重违规。
 
 ## 冻结的技术与架构决策
 
@@ -42,9 +42,10 @@ D1 的题目数据与 Mock 判题仅用于交互验收：Mock 提交必须始终
 3. 隐藏测试点的输入/输出不得出现在公开 API 响应、日志、前端产物或错误信息中。
 4. 代码长度、输入体积、编译/运行时间、内存、进程数、输出大小、请求速率都必须有限制。
 5. 编译器日志与用户输出必须去敏、截断、转义后展示。
-6. 严禁硬编码 verdict 或跳过真实判题；D1 允许 UI Mock，D4 前必须移除。
+6. 严禁硬编码 verdict 或跳过真实判题；D2 起不得再引入 Mock verdict。
 7. 不提交真实凭据、生产密钥、宿主机路径或私有测试数据。
-8. Demo 默认只允许本地/受控环境使用，正式公开前必须完成隔离与安全评审。
+8. 匿名会话 Cookie 的原始 token 不得写入数据库或日志；数据库只存 SHA-256 摘要。
+9. Demo 默认只允许本地/受控环境使用，正式公开前必须完成隔离与安全评审。
 
 ## 开发流程
 
@@ -66,12 +67,15 @@ D1 的题目数据与 Mock 判题仅用于交互验收：Mock 提交必须始终
 - 前端组件使用 `@/` 别名；`src/components/ui/` 放基础组件，业务组件按 feature 归类。
 - 文件路由由 `@tanstack/router-plugin` 生成 `src/routeTree.gen.ts`；**不要手改生成文件**，改动路由后重新构建并提交生成结果。
 - 数据库变更必须新增 goose migration，不改写已应用迁移；查询用 sqlc 参数化。
+- `apps/api/internal/store/db/` 是 sqlc 生成代码，**不要手改**；修改 `db/queries/*.sql` 后运行 `sqlc generate`。
+- 隐藏测试点只能通过迁移/种子进入数据库，不得出现在前端 Mock、公开 API 或仓库 fixtures 中。
 - 注释解释“为什么”，不复述代码；文档与 UI 使用中文，代码标识符使用英文。
 
 ## 构建与验证
 
 ```bash
 make setup        # 首次
+make migrate      # 应用 goose 迁移（make dev 会自动执行）
 make check        # lint + format check + typecheck + test + build
 make dev          # 本地联调
 ```
@@ -80,6 +84,7 @@ make dev          # 本地联调
 
 - Web 改动：`pnpm --dir apps/web lint && pnpm --dir apps/web typecheck && pnpm --dir apps/web test && pnpm --dir apps/web build`
 - Go 改动：`go vet ./... && go test ./... && go build ./...`
+- 数据库改动：`make migrate` 在空库可成功执行；`sqlc generate` 无未提交差异。
 - 涉及提交/判题：补集成测试与真实 verdict 验证，不得只看退出码。
 
 ## 依赖与资产
