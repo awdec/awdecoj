@@ -23,7 +23,13 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/routes/**/*.tsx", "src/components/ui/**/*.tsx"],
+    files: [
+      "src/routes/**/*.tsx",
+      "src/components/ui/**/*.tsx",
+      "src/components/theme-provider.tsx",
+      "src/features/submissions/verdict-badge.tsx",
+      "src/main.tsx",
+    ],
     rules: {
       "react-refresh/only-export-components": "off",
     },

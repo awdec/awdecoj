@@ -38,4 +38,8 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    // CodeMirror is an intentionally large lazy chunk; it must never enter the problems list bundle.
+    chunkSizeWarningLimit: 600,
+  },
 });

@@ -25,6 +25,7 @@
   --input: oklch(0.9 0.012 252);
   --ring: oklch(0.55 0.15 232);
   --radius: 0.75rem;
+  --editor-bg: oklch(0.975 0.005 250);
 }
 
 .dark {
@@ -49,6 +50,7 @@
   --border: oklch(0.31 0.022 256 / 0.7);
   --input: oklch(0.33 0.024 256 / 0.8);
   --ring: oklch(0.74 0.13 220);
+  --editor-bg: oklch(0.145 0.02 258);
 }
 
 @theme inline {
@@ -73,6 +75,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-editor: var(--editor-bg);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -112,6 +115,149 @@
   ::selection {
     background-color: color-mix(in oklch, var(--primary) 32%, transparent);
   }
+
+  * {
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+.problem-prose {
+  font-size: 0.9375rem;
+  line-height: 1.8;
+}
+
+.problem-prose > :first-child {
+  margin-top: 0;
+}
+
+.problem-prose h2 {
+  margin: 1.75rem 0 0.65rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.problem-prose h2:first-child {
+  margin-top: 0;
+}
+
+.problem-prose h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.problem-prose p,
+.problem-prose li {
+  color: color-mix(in oklch, var(--foreground) 88%, transparent);
+}
+
+.problem-prose p + p {
+  margin-top: 0.75rem;
+}
+
+.problem-prose ul,
+.problem-prose ol {
+  margin: 0.65rem 0;
+  padding-left: 1.3rem;
+}
+
+.problem-prose ul {
+  list-style: disc;
+}
+
+.problem-prose ol {
+  list-style: decimal;
+}
+
+.problem-prose li + li {
+  margin-top: 0.3rem;
+}
+
+.problem-prose li::marker {
+  color: var(--muted-foreground);
+}
+
+.problem-prose code {
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background-color: var(--muted);
+  padding: 0.08rem 0.32rem;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.problem-prose pre {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background-color: var(--editor-bg);
+  padding: 0.9rem;
+  line-height: 1.65;
+}
+
+.problem-prose pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.82rem;
+}
+
+.problem-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.problem-prose th,
+.problem-prose td {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+
+.problem-prose th {
+  background-color: var(--muted);
+  font-weight: 600;
+}
+
+.problem-prose blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 0.85rem;
+  color: var(--muted-foreground);
+}
+
+.problem-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.problem-prose strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.problem-prose hr {
+  margin: 1.5rem 0;
+  border-color: var(--border);
+}
+
+.problem-prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.35rem 0;
+}
+
+.cm-editor {
+  height: 100%;
+}
+
+.cm-editor .cm-scroller {
+  overflow: auto;
 }
 
 @utility bg-grid {

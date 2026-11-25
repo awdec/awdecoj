@@ -1,8 +1,8 @@
 # Modern OJ
 
-现代化在线判题系统。当前实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示，全部为可运行的真实链路，不是静态原型，也不是浏览器内代码模拟器。
+现代化在线判题系统。目标实现 **Demo V0.1**：题库 → 题目详情 → C++20 编辑 → 提交 → 真实沙箱判题 → 结果展示。当前 D1 已完成题库、题面与编辑器交互；真实 API、数据库与判题链路将在 D2–D4 接入，不是静态原型，也不会在浏览器里模拟真实判题。
 
-- 当前阶段：**D0 工程脚手架已完成**（2026-11-25），下一步 D1 题库与编辑器。
+- 当前阶段：**D1 题库与编辑器已完成**（2026-11-25），下一步 D2 真实 API 与数据库。
 - 实施规格：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)
 - 总体路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
 - 阶段状态与本地验收：[`docs/DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
@@ -52,7 +52,7 @@ flowchart LR
 
 ## 技术栈
 
-React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6（D1）· Go 1.27 + chi · PostgreSQL 18 + pgx/sqlc/goose（D2）· 独立 Go Judge Worker + go-judge（D3）· Docker Compose · Vitest / Playwright / go test。
+React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6 · react-markdown + KaTeX · Go 1.27 + chi · PostgreSQL 18 + pgx/sqlc/goose（D2）· 独立 Go Judge Worker + go-judge（D3）· Docker Compose · Vitest / Playwright / go test。
 
 ## 目录
 
@@ -164,12 +164,20 @@ cp .env.example .env
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | D0 | Monorepo、Web/API/Worker 骨架、Compose、CI、健康检查 | 已完成 |
-| D1 | 设计系统、题库、题目页、CodeMirror、草稿 | 下一步 |
-| D2 | 迁移、种子数据、真实 API、匿名会话 | 未开始 |
+| D1 | 设计系统、题库、题目页、CodeMirror、草稿、Mock 提交流程 | 已完成 |
+| D2 | 迁移、种子数据、真实 API、匿名会话 | 下一步 |
 | D3 | go-judge、C++20 判题、任务恢复 | 未开始 |
 | D4 | 轮询、结果页、限流、E2E、发布验证 | 未开始 |
 
-D0 只验证工程与连通性，**不存在任何硬编码 verdict 或伪造题目数据**。题目页与结果页当前是明确标注的布局骨架。
+### 当前可用（D1）
+
+- `/problems`：8 道 Mock 题目，支持关键词搜索、难度筛选、标签筛选与分页。
+- `/problems/:slug`：Markdown + KaTeX 题面、公开样例、限制条件；桌面双栏，窄屏「题面 / 代码」Tab。
+- CodeMirror 6：C++20 高亮、12–20px 字号、跟随明暗主题、按路由懒加载。
+- 草稿按 `problemId + cpp20` 保存到 `localStorage`，刷新后恢复，可重置。
+- 提交生成明确标注的**本地 Mock 结果**（PENDING → JUDGING → AC），并可在 `/submissions/:id` 查看。它不会编译或运行代码；D3 替换为真实判题，D4 前必须移除 Mock 路径。
+
+> D1 的题目、题面与提交结果均为 Mock 数据，不存在真实判题。真实题库 API 与数据库在 D2，go-judge 在 D3。
 
 ## 质量门禁
 

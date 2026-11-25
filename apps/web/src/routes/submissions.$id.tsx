@@ -1,15 +1,23 @@
+import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Inbox } from "lucide-react";
+import { ArrowLeft, Check, Copy, FileCode2, Inbox } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { loadMockSubmission } from "@/features/submissions/mock-judge";
+import { SubmissionResult } from "@/features/submissions/submission-result";
 
 export const Route = createFileRoute("/submissions/$id")({
+  loader: ({ params }) => ({
+    submission: loadMockSubmission(params.id),
+  }),
   component: SubmissionPage,
 });
 
 function SubmissionPage() {
+  const { submission } = Route.useLoaderData();
   const { id } = Route.useParams();
 
   return (
@@ -21,53 +29,133 @@ function SubmissionPage() {
             返回题库
           </Link>
         </Button>
-        <Badge variant="outline">结果页骨架 · D2/D3 接入真实数据</Badge>
+        {submission ? (
+          <Badge variant="outline" className="border-warning/30 text-warning">
+            D1 · 本地 Mock 提交
+          </Badge>
+        ) : null}
       </div>
 
       <div className="space-y-2">
-        <p className="font-mono text-xs tracking-[0.18em] text-muted-foreground uppercase">
+        <p className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground break-all uppercase">
           submission / {id}
         </p>
-        <h1 className="text-3xl font-semibold tracking-tight">判题结果</h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          仅当前匿名会话可以读取该提交。状态从 PENDING 进入 JUDGING，最终给出
-          verdict、通过测试点数、时间与内存峰值。
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">提交详情</h1>
+        {submission ? (
+          <p className="text-sm text-muted-foreground">
+            {submission.problemTitle} · {submission.language.toUpperCase()} ·{" "}
+            {formatDateTime(submission.createdAt)}
+          </p>
+        ) : null}
       </div>
 
-      <Card>
-        <CardHeader className="border-b border-border/60">
-          <CardTitle>暂无真实提交数据</CardTitle>
-          <CardDescription>
-            D2 完成提交持久化、D3 接入真实判题后，这里会展示完整的判题生命周期。
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+      {submission ? (
+        <>
+          <SubmissionResult submission={submission} />
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border/60 py-4">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="size-4 text-primary" aria-hidden="true" />
+                <CardTitle className="text-sm">提交源码</CardTitle>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="font-mono text-[10px]">
+                  {submission.language}
+                </Badge>
+                <CopyButton value={submission.sourceCode} />
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <pre className="max-h-[520px] overflow-auto rounded-lg border border-border/70 bg-editor p-4 font-mono text-xs leading-relaxed">
+                {submission.sourceCode}
+              </pre>
+            </CardContent>
+          </Card>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/problems/$slug" params={{ slug: submission.problemSlug }}>
+                <ArrowLeft aria-hidden="true" />
+                返回题目
+              </Link>
+            </Button>
+            <p className="text-[10px] text-muted-foreground">
+              仅保存在当前浏览器 localStorage，不会上传服务器。
+            </p>
+          </div>
+        </>
+      ) : (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
               <Inbox className="size-5" aria-hidden="true" />
             </span>
             <div className="space-y-1">
-              <p className="text-sm font-medium">尚未产生真实判题结果</p>
+              <p className="text-sm font-medium">找不到这条提交</p>
               <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-                V0.1 不允许用硬编码假 verdict 占位。此处只会在真实 Worker 完成判题后显示数据。
+                D1 的 Mock
+                提交仅保存在创建它的浏览器中。请先在题目页提交代码，或检查当前浏览器是否禁用了
+                localStorage。
               </p>
             </div>
             <Button variant="outline" size="sm" asChild className="mt-2">
-              <Link to="/problems">去题库看看</Link>
+              <Link to="/problems">去题库</Link>
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-3 sm:grid-cols-4">
-        {["Verdict", "通过测试点", "耗时", "内存"].map((label) => (
-          <div key={label} className="rounded-xl border border-border/70 bg-card/60 p-4">
-            <p className="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</p>
-            <p className="mt-1 font-mono text-sm text-muted-foreground">—</p>
-          </div>
-        ))}
-      </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
+}
+
+function CopyButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard access may be unavailable.
+    }
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-muted-foreground"
+          onClick={copy}
+          aria-label="复制源码"
+        >
+          {copied ? (
+            <Check className="size-3.5 text-success" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{copied ? "已复制" : "复制源码"}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(date);
 }

@@ -1,15 +1,10 @@
-import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
+import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
-import { applyTheme, getInitialTheme, nextTheme, type Theme } from "@/lib/theme";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+  const { theme, toggleTheme } = useTheme();
 
   const label = theme === "dark" ? "切换到亮色主题" : "切换到暗色主题";
 
@@ -18,7 +13,7 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       className="text-muted-foreground"
-      onClick={() => setTheme((current) => nextTheme(current))}
+      onClick={toggleTheme}
       aria-label={label}
       title={label}
     >
