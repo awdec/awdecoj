@@ -1,35 +1,21 @@
-# HUSTOJ-lite 忽略规则
-# 仓库只保存源码、文档、部署脚本与项目自带静态资源。
-# 运行时生成的文件、凭据与本地工具数据一律不入库。
+# 依赖与构建产物
+node_modules/
+dist/
+coverage/
+bin/
+*.tsbuildinfo
 
-# --- 运行时配置与凭据（仓库只保留 .example 模板）---
-src/web/include/db_info.inc.php
-src/web/include/db_info*.php
-!src/web/include/db_info.inc.php.example
+# 本地环境与凭据
+.env
+.env.*
+!.env.example
 
-# --- 题目测试数据（部署后使用 /home/judge/data/，仓库只留占位）---
-data/*
-!data/.gitkeep
+# 运行时数据
+.run/
+infra/data/
+pgdata/
 
-# --- 用户上传内容（保留防目录列表的空 index.html）---
-src/web/upload/*
-!src/web/upload/index.html
-
-# --- 运行时缓存（开发实例直接跑仓库时会生成）---
-src/web/cache/
-
-# --- 本地助手 / 编辑器工作数据（不删除，仅忽略）---
-.workbuddy/
-.idea/
-.vscode/
-
-# --- 桌面回收站（工作区根部的本地垃圾目录，非项目资产）---
-.Trash-0/
-
-# --- 备份、日志与临时文件 ---
-*.tar.gz
-*.tgz
-*.bak
+# 日志与临时文件
 *.log
 *.tmp
 *~
@@ -38,21 +24,10 @@ src/web/cache/
 .DS_Store
 Thumbs.db
 
-# --- 判题核心编译产物（源码与 makefile 仍入库）---
-src/core/**/*.o
-src/core/judged/judged
-src/core/judge_client/judge_client
-src/core/sim/sim_3_01/sim
+# 编辑器与本地助手
+.vscode/
+.idea/
+.workbuddy/
 
-# --- 前端工程（W0 / B1）：依赖与运行时开关配置不入库，构建产物入库 ---
-src/web/frontend/node_modules/
-src/web/frontend/vite.config.ts.timestamp-*.mjs
-src/web/frontend/storybook-static/
-src/web/include/frontend_v2.inc.php
-!src/web/include/frontend_v2.inc.php.example
-
-# --- W1 / L10 · B2 组件库与 G2 遥测：运行时数据不入库 ---
-# Storybook 静态站点由 CI 重建；视觉基线与看板作为交付物入库，不受此规则影响。
-src/web/var/telemetry/
-src/web/frontend/playwright-report/
-src/web/frontend/test-results/
+# 桌面回收站（本地垃圾目录，非项目资产）
+.Trash-0/

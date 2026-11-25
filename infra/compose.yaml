@@ -1,0 +1,26 @@
+name: modern-oj
+
+# 本地开发依赖。生产部署配置在后续阶段单独维护。
+# go-judge 不在此 Compose 中启用：D3 会以受限方式接入，且绝不暴露到公网。
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-oj}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oj_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-modern_oj}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

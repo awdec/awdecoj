@@ -1,0 +1,106 @@
+# AGENTS.md
+
+本文件是 AI Agent 与人类贡献者在 Modern OJ 仓库中的协作约定。开始任何任务前，先阅读：
+
+1. `modern_oj_demo_v0_1_spec.md`（当前实施范围，冲突时以此为准）
+2. `modern_oj_roadmap_v1.md`（长期架构与冻结决策）
+3. `docs/DEMO_V0_1.md`（当前阶段状态与验收记录）
+
+## 当前阶段
+
+Demo V0.1，按 D0 → D4 顺序推进。D0 已完成；除非用户明确要求，不要提前实现后续阶段的页面或接口，也不要用 Mock 数据假装完成真实链路。
+
+## 冻结的技术与架构决策
+
+- Web：React 19 + TypeScript strict + Vite + TanStack Router（文件路由）+ TanStack Query
+- UI：Tailwind CSS 4 + shadcn/ui 风格组件 + Lucide；Motion 是唯一默认 JS 动画系统
+- 编辑器：CodeMirror 6，按路由懒加载
+- API：Go + chi，模块化单体，单 Go module
+- 数据：PostgreSQL + pgx + sqlc + goose
+- 判题：独立 Go Judge Worker + criyle/go-judge
+- 本地依赖：Docker Compose；开发环境 Windows 11 + WSL2，生产 Linux
+
+未经用户书面决策，不得替换为 Next.js、Node 后端、Prisma、Redis Streams 之外的队列、Kubernetes 或微服务拆分。架构变更必须写 ADR 并获得确认。
+
+## 目录所有权与边界
+
+| 路径 | 职责 | 禁止 |
+|---|---|---|
+| `apps/web/` | 展示、交互、草稿、远程数据缓存 | 接触隐藏测试数据；在页面组件内写 SQL/判题逻辑 |
+| `apps/api/` | 鉴权、题库、提交、限流、公开 API | 编译或运行用户代码；直接调用 shell |
+| `services/judge-worker/` | 认领任务、调用沙箱、写回 verdict | 向公网暴露；绕开沙箱；伪造结果 |
+| `db/` | 迁移、查询、种子数据 | 把隐藏测试点写进前端或公开 fixtures |
+| `infra/` | 本地依赖与部署配置 | 将 go-judge 端口暴露公网；照搬 `--privileged` 生产方案 |
+| `tests/` | 单元、集成、E2E、判题夹具 | 用假 verdict 替代真实执行 |
+
+## 必须遵守的安全红线
+
+1. API 进程**绝不**执行用户代码，包括 `exec.Command("sh", "-c", source)` 等任何形式。
+2. 所有不可信代码只在受限 go-judge 环境中编译运行；Judge 仅经内网访问。
+3. 隐藏测试点的输入/输出不得出现在公开 API 响应、日志、前端产物或错误信息中。
+4. 代码长度、输入体积、编译/运行时间、内存、进程数、输出大小、请求速率都必须有限制。
+5. 编译器日志与用户输出必须去敏、截断、转义后展示。
+6. 严禁硬编码 verdict 或跳过真实判题；D1 允许 UI Mock，D4 前必须移除。
+7. 不提交真实凭据、生产密钥、宿主机路径或私有测试数据。
+8. Demo 默认只允许本地/受控环境使用，正式公开前必须完成隔离与安全评审。
+
+## 开发流程
+
+每项功能按以下顺序：
+
+1. 写清验收标准（对应规格章节）
+2. 确定数据模型 / API 契约变更
+3. 先写测试（Go test / Vitest / Playwright）
+4. 实现最小改动
+5. 运行 `make check` 或对应子集
+6. 同步文档与迁移；涉及用户流程补 E2E
+
+小步提交，不混合无关重构。不要为了“顺手”升级整个技术栈。
+
+## 代码规范
+
+- TypeScript `strict`，禁止 `any` 逃避类型；API 响应必须有明确类型或运行时校验。
+- Go 错误显式处理，使用 `fmt.Errorf("...: %w", err)` 包装；日志结构化。
+- 前端组件使用 `@/` 别名；`src/components/ui/` 放基础组件，业务组件按 feature 归类。
+- 文件路由由 `@tanstack/router-plugin` 生成 `src/routeTree.gen.ts`；**不要手改生成文件**，改动路由后重新构建并提交生成结果。
+- 数据库变更必须新增 goose migration，不改写已应用迁移；查询用 sqlc 参数化。
+- 注释解释“为什么”，不复述代码；文档与 UI 使用中文，代码标识符使用英文。
+
+## 构建与验证
+
+```bash
+make setup        # 首次
+make check        # lint + format check + typecheck + test + build
+make dev          # 本地联调
+```
+
+提交前至少：
+
+- Web 改动：`pnpm --dir apps/web lint && pnpm --dir apps/web typecheck && pnpm --dir apps/web test && pnpm --dir apps/web build`
+- Go 改动：`go vet ./... && go test ./... && go build ./...`
+- 涉及提交/判题：补集成测试与真实 verdict 验证，不得只看退出码。
+
+## 依赖与资产
+
+- 新依赖必须说明用途、许可证、维护状态与包体积影响。
+- 不在题库列表页加载 CodeMirror、图表或特效大依赖。
+- 引入 React Bits / Aceternity UI / Magic UI 时只复制需要的组件，不整库安装。
+- 尊重 `prefers-reduced-motion`，动画不得阻塞输入。
+
+## Git 与产物
+
+- 提交 `pnpm-lock.yaml`、`go.sum`、`src/routeTree.gen.ts`。
+- 不提交 `node_modules/`、`dist/`、`bin/`、`.env`、日志与本地运行时数据。
+- 不执行 `git add -A` 盲提交；先检查 `git status`，排除本地环境文件与无关删除。
+- 未经用户明确授权，不推送远程、不改写历史。
+
+## 完成定义
+
+一项任务只有在以下条件全部满足时才算完成：
+
+- 对应验收标准可复现地通过
+- `make check` 通过
+- 新增行为有测试覆盖
+- 错误路径与安全边界已考虑
+- 文档、迁移、契约同步更新
+- 没有留下假数据、TODO 式占位 verdict 或未说明的已知缺陷
