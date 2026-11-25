@@ -1,9 +1,0 @@
-W1 / G2 · 监控告警规则演练（selftest）
-日期：2026-11-21
-
-[CASE 1] 正常样本：critical 触发 = 无（预期无）
-[CASE 2] 注入 LCP=3600ms / js_error / mount_error：critical 触发 = ['A-LCP', 'A-JSERR', 'A-MOUNT']（预期含 A-LCP、A-JSERR、A-MOUNT）
-[CASE 3] 无流量：warning 触发 = ['A-NO-DATA']（预期含 A-NO-DATA）
-
-CASE1=PASS  CASE2=PASS  CASE3=PASS
-告警规则引擎演练：PASS
