@@ -136,9 +136,9 @@ export function SubmissionResult({
           </CardTitle>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {submission.status === "PENDING"
-              ? "提交已持久化到 PostgreSQL。D2 尚未接入 Judge Worker，任务会保持 PENDING，直到 D3 开始消费队列。"
+              ? "提交已持久化到 PostgreSQL，正在等待 Judge Worker 认领。"
               : submission.status === "JUDGING"
-                ? "Worker 正在编译代码并逐个运行测试点。"
+                ? "Worker 正在 go-judge 沙箱中编译代码并逐个运行测试点。"
                 : "结果已写入数据库，刷新页面或稍后重新打开仍可查看。"}
           </p>
         </CardHeader>

@@ -238,10 +238,10 @@ export function EditorPanel({
           <div className="rounded-xl border border-dashed border-border/70 bg-card/30 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <TriangleAlert className="size-3.5 text-warning" aria-hidden="true" />
-              判题 Worker 尚未接入
+              真实判题已接入
             </span>
             <span className="ml-2">
-              提交会写入 PostgreSQL 并返回真实 submission ID；任务将在 D3 由 Worker 消费。
+              提交后由独立 Judge Worker 在 go-judge 中编译并运行隐藏测试点，结果会自动更新。
             </span>
           </div>
         )}

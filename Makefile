@@ -8,12 +8,15 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
+.PHONY: help check-tools setup dev judge worker verify-judge dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
 
 help:
 	@printf '%s\n' \
 		'make setup      安装前端依赖并下载 Go 模块' \
-		'make dev        启动 PostgreSQL、执行迁移、API 与 Web（一条命令）' \
+		'make dev        启动数据库、迁移、go-judge、Worker、API 与 Web' \
+		'make judge      仅启动本地 go-judge' \
+		'make worker     仅启动 Judge Worker' \
+		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具' \
 		'make dev-db     仅启动 PostgreSQL' \
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
@@ -36,6 +39,15 @@ setup: check-tools
 
 dev:
 	./scripts/dev.sh
+
+judge:
+	./scripts/run-go-judge.sh
+
+worker:
+	$(GO) run ./services/judge-worker/cmd/worker
+
+verify-judge:
+	python3 scripts/verify-judge.py
 
 dev-db:
 	$(COMPOSE) up -d postgres

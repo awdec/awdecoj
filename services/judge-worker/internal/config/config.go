@@ -4,15 +4,21 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
+
+const developmentDatabaseURL = "postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable"
 
 // Config is the Judge Worker runtime configuration.
 type Config struct {
 	WorkerID     string
 	DatabaseURL  string
 	JudgeURL     string
+	JudgeToken   string
 	PollInterval time.Duration
+	LeaseSeconds int32
+	MaxAttempts  int32
 }
 
 // Load reads configuration from environment variables.
@@ -29,11 +35,28 @@ func Load() (Config, error) {
 		pollInterval = parsed
 	}
 
+	leaseSeconds, err := intEnv("WORKER_LEASE_SECONDS", 60, 10, 3600)
+	if err != nil {
+		return Config{}, err
+	}
+	maxAttempts, err := intEnv("WORKER_MAX_ATTEMPTS", 3, 1, 10)
+	if err != nil {
+		return Config{}, err
+	}
+
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		databaseURL = developmentDatabaseURL
+	}
+
 	return Config{
 		WorkerID:     envOrDefault("WORKER_ID", "worker-1"),
-		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		DatabaseURL:  databaseURL,
 		JudgeURL:     envOrDefault("JUDGE_URL", "http://127.0.0.1:5050"),
+		JudgeToken:   os.Getenv("JUDGE_TOKEN"),
 		PollInterval: pollInterval,
+		LeaseSeconds: int32(leaseSeconds),
+		MaxAttempts:  int32(maxAttempts),
 	}, nil
 }
 
@@ -42,4 +65,16 @@ func envOrDefault(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func intEnv(key string, fallback, minValue, maxValue int) (int, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < minValue || value > maxValue {
+		return 0, fmt.Errorf("%s must be between %d and %d", key, minValue, maxValue)
+	}
+	return value, nil
 }

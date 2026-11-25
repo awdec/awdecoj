@@ -94,7 +94,7 @@ function SubmissionPage() {
           </Link>
         </Button>
         <Badge variant="outline" className="border-primary/30 text-primary">
-          D2 · PostgreSQL 持久化
+          D3 · go-judge 真实判题
         </Badge>
       </div>
 
@@ -139,7 +139,7 @@ function SubmissionPage() {
           </Link>
         </Button>
         <p className="text-[10px] text-muted-foreground">
-          仅当前匿名会话可读取；源码保存在服务端，不在本地 Mock。
+          仅当前匿名会话可读取；源码保存在服务端，隐藏测试点不会下发。
         </p>
       </div>
     </div>

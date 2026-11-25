@@ -1,11 +1,26 @@
-# go-judge 接入（D3）
+# 本地 go-judge（开发测试）
 
-本目录在 D3 之前不包含可运行的沙箱配置。提前记录约束，避免后续误用：
+## 安装
 
-- go-judge 仅允许 Judge Worker 通过内部网络访问，管理/API 端口不得暴露到公网。
-- 不照搬官方快速开始中的 `--privileged` 配置作为公开环境方案。
-- 独立 Judge 主机/VM、最小权限、cgroup/seccomp/namespace、文件系统与网络隔离必须单独评审。
-- 用户代码永不进入 API、数据库主机或开发者日常主机执行。
-- 生产启用前必须完成威胁建模、隔离压测与安全复核。
+```bash
+mkdir -p "$HOME/.local/opt/go-judge"
+cd "$HOME/.local/opt/go-judge"
+curl -fsSLO https://github.com/criyle/go-judge/releases/download/v1.14.1/go-judge_1.14.1_linux_amd64.tar.gz
+tar -xzf go-judge_1.14.1_linux_amd64.tar.gz
+```
 
-D3 将在此目录加入受控的开发用 Compose 片段与安全说明；V0.1 默认仅限本地/受控环境。
+仓库内的 `scripts/run-go-judge.sh` 默认读取 `$HOME/.local/opt/go-judge/go-judge`，也可用
+`GO_JUDGE_BIN` 指定路径。运行 `make judge` 启动。
+
+## 安全边界
+
+- 仅监听 `127.0.0.1:5050`；不向局域网或公网暴露。
+- 用户代码只进入 go-judge 沙箱；API 与 Worker 不直接执行源码。
+- 本配置复用宿主机 `/usr`、`/lib` 等只读挂载与 seccomp/cgroup；**仅适用于本地 Demo**。
+- 生产环境必须使用独立 Judge 主机/VM、最小权限、网络隔离，并完成威胁建模与安全评审。
+- 不要照搬官方快速开始中的 `--privileged` 作为公开生产方案。
+
+## 当前限制
+
+本地 D3 使用 `infra/judge/mount.yaml` 与 `containerPasswd.txt` 启动。若宿主机缺少某些只读挂载路径
+（如 Java/GHC），go-judge 仍可启动；C++20 只需要 `/usr`、`/lib`、`/lib64`、`/tmp` 与 `/w`。

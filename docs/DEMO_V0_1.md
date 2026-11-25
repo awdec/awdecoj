@@ -9,156 +9,197 @@
 | 阶段 | 内容 | 状态 | 完成条件 |
 |---|---|---|---|
 | D0 | 工程脚手架、Web/API/Worker 骨架、Compose、CI | **已完成** | 新环境按 README 可启动，Web 能获取 healthz |
-| D1 | 设计系统、题库、题目详情、CodeMirror、草稿 | **已完成** | 可浏览题目、编辑与提交（当时为 Mock） |
-| D2 | 迁移、种子数据、真实 API、匿名会话、前端接入 | **已完成（2026-11-25）** | 前端不再依赖 Mock；提交返回数据库 ID |
-| D3 | go-judge、C++20 编译、测试点判定、任务恢复 | 下一步 | 稳定判定 AC/WA/CE/TLE/RE 并保留结果 |
-| D4 | 轮询、结果页、限流、E2E、Compose 验证 | 未开始 | 受控环境完整闭环；重启不丢数据、不永久卡死 |
+| D1 | 设计系统、题库、题目详情、CodeMirror、草稿 | **已完成** | 可浏览、编辑与提交（当时为 Mock） |
+| D2 | 迁移、种子数据、真实 API、匿名会话、前端接入 | **已完成** | 前端不再依赖 Mock；提交返回数据库 ID |
+| D3 | 独立 Worker、go-judge、C++20 判题、任务恢复 | **已完成（2026-11-25）** | 稳定判定 AC/WA/TLE/MLE/RE/CE 并保留结果 |
+| D4 | 限流、正式 Playwright、发布前验证 | 下一步 | 受控环境完整闭环；重启不丢数据、不永久卡死 |
 
-## 2. D2 完成内容
+## 2. 当前能力
 
-### 2.1 数据库与迁移
+- 8 道 PostgreSQL 题目、56 个测试点；题库搜索/难度/标签筛选与分页。
+- Markdown + KaTeX 题面、公开样例；隐藏测试点只存在于服务端。
+- CodeMirror 6 C++20 编辑器、字号、明暗主题、按路由懒加载、本地草稿。
+- 匿名 HttpOnly 会话；数据库只存 SHA-256 摘要；提交只能由创建会话读取。
+- 独立 Judge Worker 原子认领 PENDING 提交、续租、调用 go-judge、写回真实 verdict。
+- 真实判定 AC/WA/TLE/MLE/RE/CE/SE，记录通过测试点数、耗时峰值与内存峰值；CE 展示截断编译日志。
+- 页面短轮询状态：排队中 → 判题中 → 已完成；刷新后结果仍在。
+- 过期租约自动重试；最多 3 次尝试后标记 SE；`claim_token` 防止旧 Worker 覆盖新结果。
 
-- goose 迁移由 `db/migrations` 内嵌执行，`make migrate` / `make dev` 自动应用。
-- `problems`、`test_cases`、`submissions` 三张业务表与规格 §5 对齐；`problems` 额外增加稳定题号 `code`（P1001…），用于产品展示与搜索。
+## 3. 数据与 API（D2）
+
+### 3.1 数据库
+
+- `problems`、`test_cases`、`submissions` 与规格 §5 对齐；`problems` 额外有稳定题号 `code`。
 - 索引：`submissions(status, lease_until, created_at)`、`submissions(session_token_hash, created_at DESC)`、`test_cases(problem_id, ordinal)`。
-- 种子迁移写入 **8 道题 / 56 个测试点**（12 个公开样例、44 个隐藏测试点），包含：
-  - P1002、P1004、P1005、P1006、P1007、P1008 的性能/大数据用例；
-  - 64 位溢出、负数、零、单元素、全重复、无解等边界。
-- 全部 56 个测试点已用独立参考解复核；`00003_fix_grid_case.sql` 修正了一处网格样例的期望步数。
-- 隐藏测试点的 input/output 只存在于 PostgreSQL；公开详情 API 只返回 `is_sample = TRUE`。
+- 种子：8 道题 / 56 个测试点（12 公开样例、44 隐藏），含 6 个大数据性能用例。
+- 全部 56 个测试点已用独立参考解复核通过；`00003_fix_grid_case.sql` 修正了一处网格样例期望步数。
 
-### 2.2 Go API
+### 3.2 API
 
 | 方法 | 路由 | 行为 |
 |---|---|---|
-| `GET` | `/api/v1/problems` | 分页；`q`、`difficulty`、`tag` 筛选；返回标签和难度统计 |
-| `GET` | `/api/v1/problems/:slug` | 题面、标签、限制、公开样例；不返回隐藏测试点 |
-| `POST` | `/api/v1/submissions` | 校验并写库；返回 `202`、`submissionId`、`PENDING` 与 `Location` |
-| `GET` | `/api/v1/submissions/:id` | 仅当前匿名会话可读；返回状态、源码、测试点计数与资源字段 |
-| `GET` | `/api/v1/readyz` | 数据库连通性检查 |
+| `GET` | `/api/v1/problems` | 分页；`q`、`difficulty`、`tag` 筛选；标签与难度统计 |
+| `GET` | `/api/v1/problems/:slug` | 题面、标签、限制、公开样例；不含隐藏测试点 |
+| `POST` | `/api/v1/submissions` | 校验并写库；返回 `202`、UUID、PENDING 与 Location |
+| `GET` | `/api/v1/submissions/:id` | 仅当前匿名会话可读；真实判题状态与结果 |
+| `GET` | `/api/v1/healthz` | 进程存活 |
+| `GET` | `/api/v1/readyz` | 数据库连通性 |
 
-- 数据层：pgx v5 连接池 + sqlc 生成查询；`sqlc.yaml` 与 `db/queries` 已入库。
-- 匿名会话：32 字节随机 token 的 `HttpOnly`、`SameSite=Lax` Cookie；数据库只存 SHA-256 摘要，不存原始 token。
-- 提交校验：`application/json`、请求体 ≤128 KiB、源码 ≤64 KiB、仅 `cpp20`、题目必须已发布。
-- 归属校验：无 Cookie 或使用其他会话查询同一 submission 均返回 `404`，不泄露存在性。
-- 错误统一为 `{"error":{"code":"...","message":"..."}}`；提交响应 `Cache-Control: no-store`。
-- `APP_ENV=production` 时必须显式设置 `DATABASE_URL`，并默认启用 Secure Cookie；可用 `COOKIE_SECURE` 覆盖。
+提交校验：`application/json`、请求体 ≤128 KiB、源码 ≤64 KiB、仅 `cpp20`、题目必须已发布。匿名 Cookie 为
+`HttpOnly + SameSite=Lax`，生产环境默认 `Secure`；数据库只存 SHA-256 摘要。
 
-### 2.3 前端接入
+## 4. Judge Worker 与 go-judge（D3）
 
-- 题库列表改为 TanStack Query 调用真实 API：服务端搜索、难度/标签筛选、分页与统计；加载态、错误态、空态齐全。
-- 题目详情按 slug 请求 API；题面、样例、限制来自数据库；CodeMirror 仍按路由懒加载。
-- 提交调用真实 `POST /api/v1/submissions`，成功后显示数据库 UUID；结果卡按 1.2s 短轮询读取。
-- **D2 没有 Judge Worker**，因此提交会保持 `PENDING`，界面明确说明「判题 Worker 尚未接入」，不显示假 verdict。
-- `/submissions/:id` 读取真实提交、源码与状态；无 Cookie 或其他会话显示「找不到这条提交」。
-- D1 的本地 Mock 题库、Mock 判题与本地 submission 存储已全部移除。
+### 4.1 队列与恢复
 
-### 2.4 保留的 D1 能力
+- Worker 通过 PostgreSQL CTE + `FOR UPDATE SKIP LOCKED` 原子认领任务，不经过 Redis。
+- 认领时写入 `status=JUDGING`、`claim_token`、`lease_until`、`attempt_count + 1`。
+- 默认租约 60s；判题期间每 20s 续租。续租失败或认领权被取代时停止写入。
+- 结果写回条件：`id + claim_token + status='JUDGING'`；旧 Worker 无法覆盖新结果。
+- 租约过期任务可重新认领；达到 3 次尝试后标记 `SE`。
+- Worker 崩溃后，任务在租约过期后由新 Worker 接管；不重复计分。
+- 单 Worker 单并发；接口预留多 Worker。
 
-- Markdown + KaTeX 题面，公开样例复制。
-- CodeMirror 6 C++20 高亮、12–20px 字号、明暗主题、按路由懒加载。
-- 草稿按 `problemId + cpp20` 保存到 `localStorage`，350ms 防抖、卸载补写、重置确认。
-- 桌面双栏；移动端「题面与样例 / 代码与提交」Tab；编辑器不在题库页加载。
-- Motion、`prefers-reduced-motion`、Tooltip/Dialog/Skeleton/Pagination。
+### 4.2 编译与执行
 
-## 3. 本地启动
+- 编译与运行全部在 go-judge 沙箱内完成；API 与 Worker 都不直接 `exec` 用户源码。
+- 编译命令固定：`/usr/bin/g++ -std=c++20 -O2 -pipe -o a a.cc`。
+- 编译限制：CPU 10s、墙钟 20s、内存 512 MiB、进程数 64、输出收集 64 KiB；日志截断至 16 KiB。
+- 执行限制：CPU = 题目时间限制、墙钟 = 2×CPU + 1s、内存 = 题目限制、进程数 64、stdout 收集 16 MiB。
+- 编译产物通过 go-judge 缓存 fileId 复用；任务结束删除缓存文件。
+- 每个测试点以 stdin 传入，收集 stdout；按**空白分词**比较，忽略多余空白。
+- verdict 映射：
+  - 全部通过 → AC
+  - 输出不一致 → WA
+  - Time Limit Exceeded → TLE
+  - Memory Limit Exceeded → MLE
+  - NonzeroExitStatus / Signalled / DangerousSyscall → RE
+  - OutputLimitExceeded → WA（V0.1 不单独提供 OLE verdict）
+  - 编译失败 → CE
+  - 重试耗尽或系统错误 → SE
+- 时间/内存取已执行测试点的峰值；CE 的耗时/内存为空。
+
+### 4.3 本地 go-judge
+
+- 版本：**v1.14.1**，本地原生运行；只监听 `127.0.0.1:5050`。
+- 仓库 `infra/judge/mount.yaml` 提供只读 `/usr`、`/lib` 等挂载与 tmpfs `/w`、`/tmp`；本地宿主使用 g++ 11.4。
+- `make judge` 启动；`make dev` 自动启动 go-judge 与 Worker。未安装时跳过 Worker 并提示。
+- **仅限本地/受控开发**：生产必须使用独立 Judge 主机/VM、最小权限、网络隔离与安全评审，不得照搬 `--privileged` 公开部署。
+
+### 4.4 诊断夹具
+
+`tests/judge-fixtures/` 提供 6 个真实提交：
+
+| 文件 | verdict |
+|---|---|
+| `ac.cpp` | AC |
+| `wa.cpp` | WA |
+| `ce.cpp` | CE |
+| `tle.cpp` | TLE |
+| `mle.cpp` | MLE |
+| `re.cpp` | RE |
+
+完整 dev 环境运行：
+
+```bash
+make verify-judge
+```
+
+## 5. 本地启动
 
 ```bash
 make setup
 make dev
 ```
 
-`make dev` 会启动 PostgreSQL、执行 goose 迁移、再启动 API 与 Web。
+`make dev` 依次启动 PostgreSQL、执行 goose 迁移、启动 go-judge、Judge Worker、API 与 Vite。
 
 | 页面/服务 | 地址 |
 |---|---|
 | 题库 | <http://127.0.0.1:5173/problems> |
 | 题目示例 | <http://127.0.0.1:5173/problems/a-plus-b> |
-| 提交详情 | 提交后点击结果卡「查看提交详情」 |
 | API | <http://127.0.0.1:8080> |
+| go-judge（仅本机） | `127.0.0.1:5050` |
 | PostgreSQL | `127.0.0.1:5432` |
 
-单独操作数据库：
+常用命令：
 
 ```bash
-make migrate
-make migrate-status
-make db-logs
+make judge          # 仅启动本地 go-judge
+make worker         # 仅启动 Judge Worker
+make verify-judge   # 提交 6 个诊断夹具并断言 verdict
+make migrate        # 应用迁移与种子
+make migrate-status # 查看迁移状态
 ```
 
-停止：`Ctrl-C` 结束 API/Web；`make dev-down` 停止数据库容器。
+## 6. 验收记录
 
-## 4. D2 验收记录
+### 6.1 D3 判题
 
 | 检查项 | 结果 |
 |---|---|
-| `make migrate` 首次执行 | PASS：00001_schema、00002_seed |
-| 8 道题 / 56 个测试点入库 | PASS：12 公开样例 + 44 隐藏 |
-| 种子数据正确性 | PASS：独立参考解复跑 **56/56**（含 6 个大数据用例） |
-| 公开详情只返回样例 | PASS：P1001 仅 1 个 sample；无隐藏字段 |
-| 列表分页与筛选 | PASS：8 题、pageSize=6、难度/标签/关键词组合 |
-| 提交成功 | PASS：HTTP 202、UUID、Location、PENDING |
-| 源码与 total_count 落库 | PASS：P1001 total_count=6 |
-| 会话 Cookie 属性 | PASS：HttpOnly、SameSite=Lax、Path=/、Max-Age |
-| 数据库只存摘要 | PASS：session_token_hash 长度 64，不等于原始 token |
-| 本会话读取提交 | PASS：200，含状态、源码、计数 |
-| 无 Cookie / 其他会话读取 | PASS：均为 404 |
-| 提交响应缓存 | PASS：`Cache-Control: no-store` |
-| 超过 64 KiB 源码 | PASS：400 `source_too_large` |
-| 未发布/不存在题目 | PASS：404 |
-| 非 JSON / 超大请求体 | PASS：415 / 413（handler 单测） |
-| `readyz` | PASS：数据库 up |
-| 前端真实题库 | PASS：8 题、搜索「前缀和」→ P1005、困难 2 题、BFS 1 题、第二页 2 题 |
-| 前端真实提交 | PASS：排队中 / PENDING，无假 AC；源码写入数据库 |
-| 提交详情与会话隔离 | PASS：本会话可读；新浏览器上下文 404 |
-| 草稿/字号/主题/移动端 | PASS：刷新保留、明暗切换、移动端 Tab 正常 |
-| 题库页不加载编辑器/KaTeX | PASS：资源列表无 CodeMirror / KaTeX |
+| go-judge v1.14.1 启动并编译 C++20 | PASS |
+| `make verify-judge`：AC/WA/CE/TLE/MLE/RE | **6/6 PASS** |
+| AC 结果 | PASS：P1001 6/6，3 ms / 0.8 MiB |
+| CE 结果 | PASS：编译错误写入 `compile_log`，页面展示错误行 |
+| TLE 结果 | PASS：无限循环判定 TLE，约 1102 ms |
+| MLE 结果 | PASS：300 MiB 写入触发 MLE，约 262160 KB |
+| RE 结果 | PASS：空指针写入判定 RE |
+| 大数据 AC | PASS：P1007（200k LIS）7/7 11 ms；P1005（200k 区间和）6/6 26 ms |
+| 过期租约恢复 | PASS：手工置为过期 JUDGING、attempt=1，Worker 重新认领后 attempt=2，AC |
+| 重试耗尽 | PASS：attempt=3 且租约过期标记 SE |
+| claim_token 保护 | 查询条件包含 `claim_token`，旧 Worker 无法覆盖 |
+| 隐藏测试点 | PASS：公开 API 仅返回 12 个样例，隐藏数据不出库 |
+| 会话隔离 | PASS：其他匿名会话读取提交返回 404 |
+| Web 端真实判题 | PASS：提交后自动 PENDING → JUDGING → AC，展示 6/6、耗时、内存 |
+| Web 端 CE | PASS：展示截断后的编译错误 |
+| 移动端 | PASS：题面/代码 Tab、编辑器与提交可用 |
+| 题库页依赖 | PASS：不加载 CodeMirror / KaTeX |
 | 浏览器 console error / pageerror | 0 |
-| `make check` | PASS（Web 27 个单测 + Go handler/session 测试 + 构建） |
+| `make check` | PASS（Web 27 个单测 + Go 单元测试 + 构建） |
+| 种子数据 | PASS：56/56 参考解复核 |
+| 一条命令启动 | PASS：`make dev` 启动数据库、迁移、go-judge、Worker、API、Web |
 
-D2 浏览器验收同样使用本机 `playwright-core` + 系统 Chromium 的临时脚本；正式 Playwright 套件在 D4 入库。
-
-### 包体积
+### 6.2 包体积
 
 | 产物 | 大小（gzip） | 加载时机 |
 |---|---|---|
 | 首屏共享 JS | 约 **198 KiB** | 题库页 |
 | 首屏 CSS | 约 **8 KiB** | 题库页 |
-| 题目页路由 chunk | 约 **150 KiB** | 进入题目页 |
+| 题目页 chunk | 约 **150 KiB** | 进入题目页 |
 | CodeMirror chunk | 约 **169 KiB** | 编辑器挂载时 |
 | KaTeX 字体 | 按公式实际使用 | 题面出现公式时 |
 
-题库页不请求编辑器与 KaTeX；首屏低于 250 KiB 预算。
+## 7. 依赖
 
-## 5. 依赖
+- Go：chi、pgx v5、sqlc、goose、google/uuid。
+- Web：React 19、TanStack Router/Query、Tailwind 4、Radix、CodeMirror 6、react-markdown/remark/rehype、KaTeX、Motion。
+- 判题：criyle/go-judge v1.14.1、宿主 g++ 11.4（C++20）。
+- 许可证均为 MIT / Apache-2.0 / ISC；完整传递依赖审查在 D4 前复核。
 
-- Go：chi、pgx v5、sqlc 生成查询、goose、google/uuid。
-- Web：React 19、TanStack Router/Query、Tailwind 4、Radix 原语、CodeMirror 6、react-markdown/remark/rehype、KaTeX、Motion。
-- 许可证均为 MIT / Apache-2.0 / ISC；版本由 `pnpm-lock.yaml` 与 `go.sum` 锁定。完整传递依赖审查在 D4 发布前复核。
+## 8. 当前明确缺口
 
-## 6. 当前明确缺口
-
-- Judge Worker 尚未消费 PENDING 任务，go-judge 未启用（D3）。
-- verdict、测试点结果、时间/内存统计、租约续期与重试尚未实现（D3）。
 - 限流与配额尚未实现（D4）。
 - 正式 Playwright 测试套件与 CI E2E 未入库（D4）。
-- 生产部署、Nginx、备份与监控不在 V0.1 范围。
-- 匿名会话没有账户恢复机制；清除 Cookie 后无法再读取旧提交。
+- 判题状态仍用短轮询，未接入 SSE（V0.1 规格明确用轮询）。
+- 无自定义 SPJ、交互题、多语言（V0.1 不做）。
+- 本地 go-judge 复用宿主只读 `/usr` 与 cgroup；生产隔离、独立 Judge 主机、监控/告警/备份未完成。
+- 匿名会话清除 Cookie 后无法恢复旧提交。
 
-## 7. 关键决策与安全边界
+## 9. 安全边界
 
-- **队列**：V0.1 使用 PostgreSQL `FOR UPDATE SKIP LOCKED` + 租约，D3 由 Worker 认领。
-- **推送**：V0.1 使用短轮询，不引入 SSE。
-- **会话**：匿名 opaque Cookie；DB 仅存哈希；提交查询按 `(id, session_token_hash)` 过滤。
-- **隔离**：API 永不执行用户代码；隐藏测试点绝不经公开 API 下发。
-- **真实性**：D2 不生成 verdict；没有 Worker 时任务保持 PENDING，不伪造 AC/WA。
-- **范围**：Demo 默认仅限本地/受控环境，正式公开前必须完成独立隔离与安全评审。
+- API 永不执行用户代码；Worker 只通过内网 HTTP 调用 go-judge。
+- 隐藏测试点只存在于数据库/Worker 内存，绝不下发浏览器。
+- go-judge 只监听回环地址；本地配置不等于生产安全配置。
+- 编译输出与用户输出在页面中转义展示，日志有长度上限。
+- 所有 verdict 来自真实沙箱执行；不存在 Mock verdict。
+- Demo 默认仅限本地/受控环境，正式公开前必须完成独立隔离与安全审计。
 
-## 8. 下一步（D3）
+## 10. 下一步（D4）
 
-1. Worker 连接 PostgreSQL，原子认领 PENDING 任务并维护租约。
-2. 启动 go-judge 受限实例，编译 C++20，执行全部测试点。
-3. 按空白分词比较 output，聚合 AC/WA/TLE/MLE/RE/CE/SE，写回结果。
-4. 实现重试上限、过期租约恢复、claim_token 防覆盖与结构化日志。
-5. 前端结果页不再只显示 PENDING；轮询获取真实 verdict 和资源摘要。
-6. 构造 AC/WA/TLE/MLE/RE/CE 的系统诊断提交集并记录验收证据。
+1. 实现请求限流与提交配额（IP + session 双维度），补 429 响应与前端提示。
+2. 将本地 Playwright 脚本正式入库，覆盖题库、编辑、提交、轮询、结果、会话隔离与移动端。
+3. 用 Docker Compose 验证 API/Worker/PostgreSQL/go-judge 的启动顺序与重启恢复。
+4. 增加结构化判题日志、指标与队列积压观测；验证 10 个并发提交不丢单。
+5. 完成生产模拟部署：go-judge 仅内网、Nginx HTTPS、备份与回滚演练。
+6. 复核依赖、安全与性能预算，形成 V0.1 发布前验收报告。

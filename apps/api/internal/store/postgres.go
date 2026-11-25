@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	sqldb "github.com/awdec/modern-oj/apps/api/internal/store/db"
+	sqldb "github.com/awdec/modern-oj/internal/store/db"
 )
 
 // Postgres implements Store on top of a pgx connection pool and sqlc queries.

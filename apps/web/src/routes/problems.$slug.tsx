@@ -185,7 +185,7 @@ function ProblemWorkspace({ problem }: { problem: ProblemDetail }) {
           </Link>
         </Button>
         <Badge variant="outline" className="border-primary/25 text-primary">
-          D2 · 真实题库 API
+          D3 · go-judge 判题
         </Badge>
       </div>
 
@@ -295,9 +295,8 @@ function ProblemWorkspace({ problem }: { problem: ProblemDetail }) {
       </div>
 
       <p className="rounded-lg border border-dashed border-border/70 bg-card/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-        题面、样例与限制来自 PostgreSQL 公开
-        API；隐藏测试点只存在于服务端。提交会校验源码并写入数据库，D3 接入 Worker 后才会产生
-        verdict。
+        题面、样例与限制来自 PostgreSQL 公开 API；隐藏测试点只存在于服务端。提交由独立 Worker 在
+        go-judge 沙箱中编译并运行全部测试点，结果写回数据库。
       </p>
     </div>
   );

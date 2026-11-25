@@ -88,7 +88,7 @@ function ProblemsPage() {
         <div className="space-y-4">
           <Badge variant="outline" className="gap-2 border-primary/25 bg-primary/5 text-primary">
             <span className="size-1.5 rounded-full bg-primary" />
-            D2 · PostgreSQL 题库
+            D3 · 真实沙箱判题
           </Badge>
           <div className="space-y-3">
             <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
@@ -96,8 +96,8 @@ function ProblemsPage() {
               <span className="text-muted-foreground">开始真实编码。</span>
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              题目、样例与限制来自 PostgreSQL 公开 API。提交会经过服务端校验并持久化，真实判题
-              Worker 将在 D3 接入；当前不会生成假 verdict。
+              题目、样例与限制来自 PostgreSQL 公开 API。提交由独立 Judge Worker 在 go-judge
+              沙箱中真实编译并逐个运行测试点，结果写回数据库。
             </p>
           </div>
         </div>
@@ -277,12 +277,12 @@ function ProblemsPage() {
       />
 
       <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-card/40 p-4 text-xs leading-relaxed text-muted-foreground sm:flex-row sm:items-center">
-        <Badge variant="outline" className="w-fit shrink-0 border-primary/30 text-primary">
-          D2 · 真实数据
+        <Badge variant="outline" className="w-fit shrink-0 border-success/30 text-success">
+          D3 · 真实判题
         </Badge>
         <p>
-          题库与公开样例来自 `/api/v1/problems`；隐藏测试点不会下发浏览器。提交会返回数据库中的
-          submission ID，判题结果需等 D3 Worker 产出。
+          题库与公开样例来自 `/api/v1/problems`；隐藏测试点不会下发浏览器。提交由独立 Worker 在
+          go-judge 沙箱中运行，verdict、耗时与内存均来自真实执行。
         </p>
       </div>
     </div>
