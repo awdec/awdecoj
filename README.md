@@ -183,6 +183,14 @@ make check
 - Go：`go vet ./...`、`go test ./...`、构建 API 与 Worker
 - CI：`.github/workflows/ci.yml` 在 push/PR 时执行同一组检查，并校验 Compose 配置
 
+## 常见问题
+
+- **`docker compose up` 拉取镜像失败**：Docker daemon 不继承终端里的 `HTTP_PROXY`/`HTTPS_PROXY`。请为 Docker 配置代理，或预先加载 `postgres:18-alpine`。
+- **`pnpm` 报 Node 版本不满足**：确认 `node --version` 为 24+；使用 nvm 时执行 `nvm use`（仓库提供 `.nvmrc`）。
+- **端口被占用**：Web 5173、API 8080、PostgreSQL 5432。可修改 `.env` 中的 `POSTGRES_PORT`；Vite/API 端口需同步修改 `vite.config.ts` 与 `API_ADDR`。
+- **页面显示“API 离线”**：确认 `make dev` 的 API 进程已启动，并直接访问 <http://127.0.0.1:8080/api/v1/healthz> 排查。
+- **停止后仍有残留进程**：`scripts/dev.sh` 会递归清理 API/Web 子进程；若手动启动过服务，请按端口查找并结束。
+
 ## 文档
 
 - [Demo V0.1 实施规格](./modern_oj_demo_v0_1_spec.md)：范围、数据模型、API、判题协议、验收标准

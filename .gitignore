@@ -3,6 +3,7 @@ node_modules/
 dist/
 coverage/
 bin/
+.tanstack/
 *.tsbuildinfo
 
 # 本地环境与凭据
