@@ -6,10 +6,16 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
 
 type statusCounterStore interface {
 	CountByStatus(ctx context.Context) (map[string]int64, error)
+}
+
+type queueOverviewMetricsStore interface {
+	GetQueueOverviewDB(ctx context.Context) (store.QueueOverviewDB, error)
 }
 
 // MetricsHandler returns an internal-only Prometheus text-format handler.
@@ -46,9 +52,24 @@ func (s *Server) MetricsHandler() http.HandlerFunc {
 			if err == nil {
 				b.WriteString("# HELP modern_oj_submissions_status_count Current submissions grouped by status.\n")
 				b.WriteString("# TYPE modern_oj_submissions_status_count gauge\n")
-				for _, st := range []string{"PENDING", "COMPILING", "RUNNING", "FINISHED"} {
+				for _, st := range []string{"PENDING", "COMPILING", "RUNNING", "JUDGING", "FINISHED"} {
 					fmt.Fprintf(&b, "modern_oj_submissions_status_count{status=%q} %d\n", st, counts[st])
 				}
+			}
+		}
+
+		if overviewStore, ok := s.store.(queueOverviewMetricsStore); ok && overviewStore != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			overview, err := overviewStore.GetQueueOverviewDB(ctx)
+			cancel()
+			if err == nil {
+				b.WriteString("# HELP modern_oj_outbox_unpublished_count Number of unpublished events in outbox_events.\n")
+				b.WriteString("# TYPE modern_oj_outbox_unpublished_count gauge\n")
+				fmt.Fprintf(&b, "modern_oj_outbox_unpublished_count %d\n", overview.OutboxUnpublished)
+
+				b.WriteString("# HELP modern_oj_submissions_expired_leases_count In-flight submissions whose worker lease has expired.\n")
+				b.WriteString("# TYPE modern_oj_submissions_expired_leases_count gauge\n")
+				fmt.Fprintf(&b, "modern_oj_submissions_expired_leases_count %d\n", overview.ExpiredLeases)
 			}
 		}
 

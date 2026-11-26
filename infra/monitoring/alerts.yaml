@@ -1,0 +1,103 @@
+groups:
+  - name: modern_oj_judge_and_queue
+    interval: 30s
+    rules:
+      - alert: ModernOJQueueBacklogWarning
+        expr: modern_oj_submissions_status_count{status="PENDING"} > 50
+        for: 2m
+        labels:
+          severity: warning
+          service: judge-queue
+        annotations:
+          summary: "Modern OJ 待判题队列积压超过 50"
+          description: "当前 PENDING 提交数为 {{ $value }}，持续超过 2 分钟，请检查 Judge Worker 吞吐与并发度。"
+          runbook: "docs/runbooks/backup-restore-and-rollback.md"
+
+      - alert: ModernOJQueueBacklogCritical
+        expr: modern_oj_submissions_status_count{status="PENDING"} > 200
+        for: 1m
+        labels:
+          severity: critical
+          service: judge-queue
+        annotations:
+          summary: "Modern OJ 待判题队列严重积压超过 200"
+          description: "当前 PENDING 提交数为 {{ $value }}，请立即检查 Worker 进程、Redis Streams 消费组及 go-judge 健康状态。"
+          runbook: "docs/runbooks/judge-threat-model-and-hardening.md"
+
+      - alert: ModernOJWorkerLeaseExpired
+        expr: modern_oj_submissions_expired_leases_count > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: judge-worker
+        annotations:
+          summary: "存在租约已过期但未回收的在途判题任务"
+          description: "检测到 {{ $value }} 条在途提交 lease_until 已过期，请检查 Worker 心跳续租或是否发生异常崩溃。"
+
+      - alert: ModernOJWorkerLeaseLostDetected
+        expr: increase(modern_oj_worker_lease_lost_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: judge-worker
+        annotations:
+          summary: "过去 5 分钟内发生 Worker 租约丢失事件"
+          description: "Worker {{ $labels.instance }} 在判题写回前丢失租约（{{ $value }} 次），可能存在负载过高或 GC/网络抖动。"
+
+      - alert: ModernOJOutboxUnpublishedWarning
+        expr: modern_oj_outbox_unpublished_count > 10
+        for: 1m
+        labels:
+          severity: warning
+          service: outbox-relay
+        annotations:
+          summary: "Outbox 存在未发布事件积压"
+          description: "outbox_events 仍有 {{ $value }} 条事件未成功投递至 Redis Streams，请检查 API OutboxRelay 与 Redis 连接。"
+
+      - alert: ModernOJOutboxUnpublishedCritical
+        expr: modern_oj_outbox_unpublished_count > 100
+        for: 1m
+        labels:
+          severity: critical
+          service: outbox-relay
+        annotations:
+          summary: "Outbox 未发布事件严重积压超过 100"
+          description: "outbox_events 未投递事件已达 {{ $value }} 条，实时判题通知退化为 DB 轮询，请立即排查 Redis 状态。"
+
+      - alert: ModernOJJudgeSystemErrorRateHigh
+        expr: |
+          (
+            sum(increase(modern_oj_worker_verdicts_total{verdict="SE"}[5m]))
+            /
+            clamp_min(sum(increase(modern_oj_worker_verdicts_total[5m])), 1)
+          ) > 0.05
+          and
+          sum(increase(modern_oj_worker_verdicts_total{verdict="SE"}[5m])) >= 3
+        for: 2m
+        labels:
+          severity: critical
+          service: judge-worker
+        annotations:
+          summary: "判题系统错误率（SE）超过 5%"
+          description: "过去 5 分钟 SE 占比为 {{ $value | humanizePercentage }}，请检查 go-judge 状态、磁盘/tmpfs 空间及对象存储可达性。"
+          runbook: "docs/runbooks/judge-threat-model-and-hardening.md"
+
+      - alert: ModernOJSandboxErrorsDetected
+        expr: increase(modern_oj_worker_sandbox_errors_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+          service: judge-worker
+        annotations:
+          summary: "过去 5 分钟沙箱瞬态调用错误过多"
+          description: "Worker {{ $labels.instance }} 记录到 {{ $value }} 次 go-judge 通信或沙箱异常，请核查沙箱网络与 cgroup 状态。"
+
+      - alert: ModernOJInternalScrapeDown
+        expr: up{job=~"modern-oj-api|modern-oj-worker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: monitoring
+        annotations:
+          summary: "Modern OJ 内部监控目标不可达"
+          description: "抓取目标 {{ $labels.job }} ({{ $labels.instance }}) 连续 1 分钟不可达，请检查服务进程与 127.0.0.1 metrics 监听。"

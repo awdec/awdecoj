@@ -92,6 +92,9 @@ verify-sandbox:
 	python3 scripts/verify-sandbox-redteam.py
 	REQUIRE_JUDGE_TESTS=1 $(GO) test -v -count=1 ./services/judge-worker/internal/runner -run TestSandboxRedTeamIsolation
 
+backup-drill:
+	bash scripts/backup-drill.sh
+
 migrate-status:
 	$(GO) run ./apps/api/cmd/migrate -status
 
