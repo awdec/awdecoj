@@ -84,6 +84,12 @@ func setupIsolatedPostgres(t *testing.T) isolatedEnv {
 		rootPool.Close()
 		t.Fatalf("connect scoped admin pool: %v", err)
 	}
+	if _, err := adminPool.Exec(ctx, `UPDATE test_sets SET status = 'READY', archive_sha256 = repeat('a', 64)`); err != nil {
+		adminPool.Close()
+		_, _ = rootPool.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schemaName+" CASCADE")
+		rootPool.Close()
+		t.Fatalf("mark test sets ready: %v", err)
+	}
 
 	var activeSchema string
 	if err := adminPool.QueryRow(ctx, "SELECT current_schema()").Scan(&activeSchema); err != nil || activeSchema != schemaName {
@@ -410,5 +416,46 @@ func TestExhaustedExpiredSubmissionMarkedSystemError(t *testing.T) {
 			"exhausted submission = (status=%q verdict=%q attempts=%d leaseNull=%v finishedSet=%v)",
 			status, verdict, attemptCount, leaseNull, finishedSet,
 		)
+	}
+}
+
+func TestClaimReturnsBoundTestSetAndManifest(t *testing.T) {
+	env := setupIsolatedPostgres(t)
+	ctx := context.Background()
+	submissionID := insertPendingSubmission(t, ctx, env.adminPool, 1)
+	worker, err := store.New(ctx, env.scopedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+
+	claimed, err := worker.Claim(ctx, 60, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claimed.ID != submissionID || claimed.TestSetID == uuid.Nil || claimed.TestSetStorageKey == "" ||
+		claimed.TestSetSHA256 != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatalf("claim test-set binding = %+v", claimed)
+	}
+	manifests, err := worker.TestSetManifests(ctx, claimed.TestSetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(manifests) != 6 {
+		t.Fatalf("manifest count = %d, want 6", len(manifests))
+	}
+	hasSample := false
+	for _, item := range manifests {
+		hasSample = hasSample || item.IsSample
+	}
+	if !hasSample {
+		t.Fatal("manifest must preserve public sample markers")
+	}
+	active, err := worker.ActiveTestSet(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active.ID != claimed.TestSetID || active.StorageKey != claimed.TestSetStorageKey {
+		t.Fatalf("active test set = %+v", active)
 	}
 }

@@ -17,7 +17,12 @@ VALUES (
     (SELECT active_version_id FROM problems WHERE id = sqlc.arg(problem_id)),
     (SELECT active_testset_id FROM problems WHERE id = sqlc.arg(problem_id)),
     'PENDING',
-    (SELECT count(*)::int FROM test_cases WHERE problem_id = sqlc.arg(problem_id))
+    COALESCE((
+        SELECT ts.case_count
+        FROM problems p
+        JOIN test_sets ts ON ts.id = p.active_testset_id
+        WHERE p.id = sqlc.arg(problem_id)
+    ), 0)
 )
 RETURNING id, status, total_count, created_at;
 

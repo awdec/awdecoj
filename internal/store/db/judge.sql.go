@@ -69,12 +69,22 @@ func (q *Queries) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (Claim
 
 const claimSubmission = `-- name: ClaimSubmission :one
 WITH candidate AS (
-    SELECT s.id, s.problem_id
+    SELECT
+        s.id,
+        s.problem_id,
+        p.time_limit_ms,
+        p.memory_limit_mb,
+        ts.id AS testset_id,
+        ts.archive_sha256,
+        ts.storage_key
     FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
+        AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < $2::int
     ORDER BY s.created_at
-    FOR UPDATE SKIP LOCKED
+    FOR UPDATE OF s SKIP LOCKED
     LIMIT 1
 )
 UPDATE submissions s
@@ -84,7 +94,6 @@ SET status = 'COMPILING',
     lease_until = now() + make_interval(secs => $1::int),
     attempt_count = s.attempt_count + 1
 FROM candidate c
-JOIN problems p ON p.id = c.problem_id
 WHERE s.id = c.id
 RETURNING
     s.id,
@@ -94,8 +103,11 @@ RETURNING
     s.total_count,
     s.attempt_count,
     s.claim_token,
-    p.time_limit_ms,
-    p.memory_limit_mb
+    c.time_limit_ms,
+    c.memory_limit_mb,
+    c.testset_id,
+    c.archive_sha256,
+    c.storage_key
 `
 
 type ClaimSubmissionParams struct {
@@ -113,6 +125,9 @@ type ClaimSubmissionRow struct {
 	ClaimToken    pgtype.UUID `json:"claim_token"`
 	TimeLimitMs   int32       `json:"time_limit_ms"`
 	MemoryLimitMb int32       `json:"memory_limit_mb"`
+	TestsetID     uuid.UUID   `json:"testset_id"`
+	ArchiveSha256 string      `json:"archive_sha256"`
+	StorageKey    string      `json:"storage_key"`
 }
 
 func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams) (ClaimSubmissionRow, error) {
@@ -128,6 +143,9 @@ func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams
 		&i.ClaimToken,
 		&i.TimeLimitMs,
 		&i.MemoryLimitMb,
+		&i.TestsetID,
+		&i.ArchiveSha256,
+		&i.StorageKey,
 	)
 	return i, err
 }
@@ -288,6 +306,26 @@ func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionPara
 	return result.RowsAffected(), nil
 }
 
+const getActiveTestSetForJudge = `-- name: GetActiveTestSetForJudge :one
+SELECT ts.id, ts.archive_sha256, ts.storage_key
+FROM problems p
+JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
+WHERE p.id = $1
+`
+
+type GetActiveTestSetForJudgeRow struct {
+	ID            uuid.UUID `json:"id"`
+	ArchiveSha256 string    `json:"archive_sha256"`
+	StorageKey    string    `json:"storage_key"`
+}
+
+func (q *Queries) GetActiveTestSetForJudge(ctx context.Context, problemID int64) (GetActiveTestSetForJudgeRow, error) {
+	row := q.db.QueryRow(ctx, getActiveTestSetForJudge, problemID)
+	var i GetActiveTestSetForJudgeRow
+	err := row.Scan(&i.ID, &i.ArchiveSha256, &i.StorageKey)
+	return i, err
+}
+
 const insertSubmissionTestResult = `-- name: InsertSubmissionTestResult :exec
 INSERT INTO submission_test_results (
     submission_id,
@@ -326,78 +364,6 @@ func (q *Queries) InsertSubmissionTestResult(ctx context.Context, arg InsertSubm
 		arg.MemoryKb,
 	)
 	return err
-}
-
-const listPublicSampleCasesForJudge = `-- name: ListPublicSampleCasesForJudge :many
-SELECT ordinal, input_text, expected_output_text
-FROM test_cases
-WHERE problem_id = $1 AND is_sample = TRUE
-ORDER BY ordinal
-`
-
-type ListPublicSampleCasesForJudgeRow struct {
-	Ordinal            int32  `json:"ordinal"`
-	InputText          string `json:"input_text"`
-	ExpectedOutputText string `json:"expected_output_text"`
-}
-
-func (q *Queries) ListPublicSampleCasesForJudge(ctx context.Context, problemID int64) ([]ListPublicSampleCasesForJudgeRow, error) {
-	rows, err := q.db.Query(ctx, listPublicSampleCasesForJudge, problemID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPublicSampleCasesForJudgeRow{}
-	for rows.Next() {
-		var i ListPublicSampleCasesForJudgeRow
-		if err := rows.Scan(&i.Ordinal, &i.InputText, &i.ExpectedOutputText); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTestCasesForJudge = `-- name: ListTestCasesForJudge :many
-SELECT ordinal, input_text, expected_output_text, is_sample
-FROM test_cases
-WHERE problem_id = $1
-ORDER BY ordinal
-`
-
-type ListTestCasesForJudgeRow struct {
-	Ordinal            int32  `json:"ordinal"`
-	InputText          string `json:"input_text"`
-	ExpectedOutputText string `json:"expected_output_text"`
-	IsSample           bool   `json:"is_sample"`
-}
-
-func (q *Queries) ListTestCasesForJudge(ctx context.Context, problemID int64) ([]ListTestCasesForJudgeRow, error) {
-	rows, err := q.db.Query(ctx, listTestCasesForJudge, problemID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTestCasesForJudgeRow{}
-	for rows.Next() {
-		var i ListTestCasesForJudgeRow
-		if err := rows.Scan(
-			&i.Ordinal,
-			&i.InputText,
-			&i.ExpectedOutputText,
-			&i.IsSample,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const markExhaustedSubmissions = `-- name: MarkExhaustedSubmissions :execrows

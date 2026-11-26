@@ -18,6 +18,7 @@ import (
 	"github.com/awdec/modern-oj/services/judge-worker/internal/config"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/judge"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/store"
+	"github.com/awdec/modern-oj/services/judge-worker/internal/testsetcache"
 )
 
 func validJudgeConfig() judge.ConfigInfo {
@@ -56,20 +57,34 @@ func TestValidateJudgeConfig(t *testing.T) {
 }
 
 type fakeWorkerStore struct {
-	mu           sync.Mutex
-	testCases    []store.TestCase
-	testCasesErr error
-	stageOK      bool
-	extendOK     bool
-	extendErr    error
-	finishOK     bool
-	finishErr    error
-	finishCalls  []store.FinishParams
-	extendCalls  int
+	mu          sync.Mutex
+	stageOK     bool
+	extendOK    bool
+	extendErr   error
+	finishOK    bool
+	finishErr   error
+	finishCalls []store.FinishParams
+	extendCalls int
 }
 
-func (f *fakeWorkerStore) TestCases(_ context.Context, _ int64) ([]store.TestCase, error) {
-	return f.testCases, f.testCasesErr
+func (f *fakeWorkerStore) TestSetManifests(_ context.Context, _ uuid.UUID) ([]store.TestSetManifest, error) {
+	return nil, nil
+}
+
+type fakeTestSetCache struct {
+	cases []testsetcache.Case
+	err   error
+}
+
+func (f *fakeTestSetCache) Load(context.Context, testsetcache.Params) (*testsetcache.CachedTestSet, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &testsetcache.CachedTestSet{Cases: f.cases}, nil
+}
+
+func newFakeTestSetCache() *fakeTestSetCache {
+	return &fakeTestSetCache{cases: []testsetcache.Case{{Ordinal: 1, Input: "1 2\n", Output: "3\n"}}}
 }
 
 func (f *fakeWorkerStore) UpdateStage(_ context.Context, _ uuid.UUID, _ pgtype.UUID, _ string, _ int32) (bool, error) {
@@ -110,14 +125,17 @@ func (f *fakeJudgeClient) DeleteFile(_ context.Context, _ string) error {
 func sampleClaimedSubmission() *store.ClaimedSubmission {
 	token := uuid.MustParse("11111111-2222-3333-4444-555555555555")
 	return &store.ClaimedSubmission{
-		ID:            uuid.MustParse("9f3d53a4-0ea1-4f98-a053-99bc1e1c688f"),
-		ProblemID:     1,
-		Language:      "cpp20",
-		SourceCode:    "int main(){return 0;}",
-		AttemptCount:  1,
-		ClaimToken:    pgtype.UUID{Bytes: token, Valid: true},
-		TimeLimitMs:   1000,
-		MemoryLimitMb: 256,
+		ID:                uuid.MustParse("9f3d53a4-0ea1-4f98-a053-99bc1e1c688f"),
+		ProblemID:         1,
+		Language:          "cpp20",
+		SourceCode:        "int main(){return 0;}",
+		AttemptCount:      1,
+		ClaimToken:        pgtype.UUID{Bytes: token, Valid: true},
+		TimeLimitMs:       1000,
+		MemoryLimitMb:     256,
+		TestSetID:         uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+		TestSetSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		TestSetStorageKey: "testsets/example/archive.zip",
 	}
 }
 
@@ -127,9 +145,8 @@ func discardLogger() *slog.Logger {
 
 func TestProcessCancelsRunAndSkipsFinishWhenLeaseLost(t *testing.T) {
 	dataStore := &fakeWorkerStore{
-		testCases: []store.TestCase{{Ordinal: 1, Input: "1 2\n", Output: "3\n"}},
-		extendOK:  false,
-		finishOK:  true,
+		extendOK: false,
+		finishOK: true,
 	}
 
 	canceled := make(chan struct{})
@@ -143,7 +160,7 @@ func TestProcessCancelsRunAndSkipsFinishWhenLeaseLost(t *testing.T) {
 
 	cfg := config.Config{LeaseSeconds: 1}
 	metrics := newWorkerMetrics()
-	process(context.Background(), discardLogger(), cfg, dataStore, client, nil, metrics, sampleClaimedSubmission(), "v1.14.1")
+	process(context.Background(), discardLogger(), cfg, dataStore, client, newFakeTestSetCache(), nil, metrics, sampleClaimedSubmission(), "v1.14.1")
 
 	select {
 	case <-canceled:
@@ -163,9 +180,8 @@ func TestProcessCancelsRunAndSkipsFinishWhenLeaseLost(t *testing.T) {
 
 func TestProcessLeavesSubmissionForRetryOnJudgeSystemError(t *testing.T) {
 	dataStore := &fakeWorkerStore{
-		testCases: []store.TestCase{{Ordinal: 1, Input: "1 2\n", Output: "3\n"}},
-		extendOK:  true,
-		finishOK:  true,
+		extendOK: true,
+		finishOK: true,
 	}
 	client := &fakeJudgeClient{
 		runFn: func(_ context.Context, _ judge.Request) ([]judge.Result, error) {
@@ -173,7 +189,7 @@ func TestProcessLeavesSubmissionForRetryOnJudgeSystemError(t *testing.T) {
 		},
 	}
 
-	process(context.Background(), discardLogger(), config.Config{LeaseSeconds: 60}, dataStore, client, nil, newWorkerMetrics(), sampleClaimedSubmission(), "v1.14.1")
+	process(context.Background(), discardLogger(), config.Config{LeaseSeconds: 60}, dataStore, client, newFakeTestSetCache(), nil, newWorkerMetrics(), sampleClaimedSubmission(), "v1.14.1")
 
 	dataStore.mu.Lock()
 	defer dataStore.mu.Unlock()
@@ -184,9 +200,8 @@ func TestProcessLeavesSubmissionForRetryOnJudgeSystemError(t *testing.T) {
 
 func TestProcessHandlesSupersededClaimOnFinish(t *testing.T) {
 	dataStore := &fakeWorkerStore{
-		testCases: []store.TestCase{{Ordinal: 1, Input: "1 2\n", Output: "3\n"}},
-		extendOK:  true,
-		finishOK:  false,
+		extendOK: true,
+		finishOK: false,
 	}
 
 	call := 0
@@ -213,7 +228,7 @@ func TestProcessHandlesSupersededClaimOnFinish(t *testing.T) {
 	claimed := sampleClaimedSubmission()
 	metrics := newWorkerMetrics()
 	metrics.recordVerdict("AC", 15*time.Millisecond)
-	process(context.Background(), discardLogger(), config.Config{LeaseSeconds: 60}, dataStore, client, nil, metrics, claimed, "v1.14.1")
+	process(context.Background(), discardLogger(), config.Config{LeaseSeconds: 60}, dataStore, client, newFakeTestSetCache(), nil, metrics, claimed, "v1.14.1")
 
 	rec := httptest.NewRecorder()
 	metrics.handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))

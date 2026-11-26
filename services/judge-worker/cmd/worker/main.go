@@ -17,16 +17,22 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/awdec/modern-oj/internal/objstore"
 	"github.com/awdec/modern-oj/internal/redisclient"
 	"github.com/awdec/modern-oj/internal/version"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/config"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/judge"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/runner"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/store"
+	"github.com/awdec/modern-oj/services/judge-worker/internal/testsetcache"
 )
 
+type testSetLoader interface {
+	Load(ctx context.Context, params testsetcache.Params) (*testsetcache.CachedTestSet, error)
+}
+
 type submissionStore interface {
-	TestCases(ctx context.Context, problemID int64) ([]store.TestCase, error)
+	TestSetManifests(ctx context.Context, testSetID uuid.UUID) ([]store.TestSetManifest, error)
 	UpdateStage(ctx context.Context, id uuid.UUID, claimToken pgtype.UUID, status string, currentCase int32) (bool, error)
 	ExtendLease(ctx context.Context, id uuid.UUID, claimToken pgtype.UUID, leaseSeconds int32) (bool, error)
 	Finish(ctx context.Context, params store.FinishParams) (bool, error)
@@ -60,6 +66,19 @@ func run() error {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer dataStore.Close()
+
+	objectConfig, err := objstore.ConfigFromEnv()
+	if err != nil {
+		return fmt.Errorf("load object storage config: %w", err)
+	}
+	objects, err := objstore.New(objectConfig)
+	if err != nil {
+		return fmt.Errorf("open object storage: %w", err)
+	}
+	cache, err := testsetcache.New(cfg.TestSetCacheDir, objects, cfg.TestSetCacheMaxBytes)
+	if err != nil {
+		return fmt.Errorf("open test-set cache: %w", err)
+	}
 
 	var redisPub *redisclient.Client
 	if cfg.RedisURL != "" {
@@ -121,7 +140,7 @@ func run() error {
 			logger.Error("claim sample run", "error", sampleErr)
 		} else if sampleClaim != nil {
 			metrics.sampleRunsTotal.Add(1)
-			processSampleRun(ctx, logger, dataStore, judgeClient, sampleClaim)
+			processSampleRun(ctx, logger, dataStore, judgeClient, cache, sampleClaim)
 			continue
 		}
 
@@ -140,7 +159,7 @@ func run() error {
 		}
 
 		metrics.claimedTotal.Add(1)
-		process(ctx, logger, cfg, dataStore, judgeClient, redisPub, metrics, claimed, judgeVersion.BuildVersion)
+		process(ctx, logger, cfg, dataStore, judgeClient, cache, redisPub, metrics, claimed, judgeVersion.BuildVersion)
 	}
 
 	logger.Info("judge worker stopped")
@@ -153,6 +172,7 @@ func process(
 	cfg config.Config,
 	dataStore submissionStore,
 	judgeClient runner.Client,
+	cache testSetLoader,
 	redisPub *redisclient.Client,
 	metrics *workerMetrics,
 	claimed *store.ClaimedSubmission,
@@ -184,13 +204,6 @@ func process(
 		CurrentCase:  0,
 	})
 
-	testCases, err := dataStore.TestCases(parentCtx, claimed.ProblemID)
-	if err != nil {
-		logger.Error("load test cases; lease will expire for retry", "error", err)
-		return
-	}
-	logger.Info("judging submission", "test_count", len(testCases))
-
 	judgeCtx, cancelJudge := context.WithCancel(parentCtx)
 	var (
 		heartbeat sync.WaitGroup
@@ -210,10 +223,20 @@ func process(
 		extendLease(judgeCtx, cfg, logger, dataStore, claimed, markLeaseLost)
 	}()
 
+	cached, err := loadCachedTestSet(judgeCtx, cache, dataStore, claimed.TestSetID, claimed.TestSetSHA256, claimed.TestSetStorageKey)
+	if err != nil {
+		cancelJudge()
+		heartbeat.Wait()
+		logger.Error("load cached test set; lease will expire for retry", "error", err)
+		return
+	}
+	defer cached.Release()
+	logger.Info("judging submission", "test_count", len(cached.Cases), "testset_id", claimed.TestSetID)
+
 	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
 		Language:      claimed.Language,
 		SourceCode:    claimed.SourceCode,
-		TestCases:     toRunnerTests(testCases),
+		TestCases:     toRunnerTests(cached.Cases),
 		TimeLimitMs:   claimed.TimeLimitMs,
 		MemoryLimitMb: claimed.MemoryLimitMb,
 		OnStage: func(stage string, currentCase int32) {
@@ -314,6 +337,7 @@ func processSampleRun(
 	logger *slog.Logger,
 	dataStore *store.Store,
 	judgeClient runner.Client,
+	cache testSetLoader,
 	claimed *store.ClaimedSampleRun,
 ) {
 	logger = logger.With(
@@ -330,18 +354,24 @@ func processSampleRun(
 			ExpectedOutput: nil,
 		}}
 	} else {
-		sampleRows, err := dataStore.PublicSampleCases(parentCtx, claimed.ProblemID)
+		active, err := dataStore.ActiveTestSet(parentCtx, claimed.ProblemID)
 		if err != nil {
-			logger.Error("load public sample cases", "error", err)
+			logger.Error("get active test set for samples", "error", err)
 			return
 		}
-		cases = make([]runner.SampleInputCase, 0, len(sampleRows))
-		for _, row := range sampleRows {
+		cached, err := loadCachedTestSet(parentCtx, cache, dataStore, active.ID, active.ArchiveSHA256, active.StorageKey)
+		if err != nil {
+			logger.Error("load public samples from cache", "error", err)
+			return
+		}
+		defer cached.Release()
+		for _, row := range cached.Cases {
+			if !row.IsSample {
+				continue
+			}
 			expected := row.Output
 			cases = append(cases, runner.SampleInputCase{
-				Ordinal:        row.Ordinal,
-				Input:          row.Input,
-				ExpectedOutput: &expected,
+				Ordinal: row.Ordinal, Input: row.Input, ExpectedOutput: &expected,
 			})
 		}
 	}
@@ -409,7 +439,29 @@ func extendLease(
 	}
 }
 
-func toRunnerTests(testCases []store.TestCase) []runner.TestCase {
+func loadCachedTestSet(
+	ctx context.Context,
+	cache testSetLoader,
+	dataStore submissionStore,
+	testSetID uuid.UUID,
+	archiveSHA256 string,
+	storageKey string,
+) (*testsetcache.CachedTestSet, error) {
+	rows, err := dataStore.TestSetManifests(ctx, testSetID)
+	if err != nil {
+		return nil, err
+	}
+	params := testsetcache.Params{TestSetID: testSetID, ArchiveSHA256: archiveSHA256, StorageKey: storageKey}
+	for _, row := range rows {
+		params.Manifests = append(params.Manifests, testsetcache.Manifest{
+			Ordinal: row.Ordinal, IsSample: row.IsSample,
+			InputSHA256: row.InputSHA256, OutputSHA256: row.OutputSHA256,
+		})
+	}
+	return cache.Load(ctx, params)
+}
+
+func toRunnerTests(testCases []testsetcache.Case) []runner.TestCase {
 	tests := make([]runner.TestCase, 0, len(testCases))
 	for _, testCase := range testCases {
 		tests = append(tests, runner.TestCase{

@@ -24,7 +24,9 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/awdec/modern-oj/db/migrations"
+	"github.com/awdec/modern-oj/internal/objstore"
 	"github.com/awdec/modern-oj/internal/redisclient"
+	"github.com/awdec/modern-oj/internal/testset"
 )
 
 func freeLoopbackAddr(t *testing.T) string {
@@ -105,6 +107,23 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 	_ = sqlDB.Close()
 	t.Log("PASS: migration rollback drill (v7 -> v3 -> v7) succeeded")
 
+	archivePool, err := pgxpool.New(ctx, scopedDB)
+	if err != nil {
+		t.Fatalf("connect archive database: %v", err)
+	}
+	objectRoot := t.TempDir()
+	objects, err := objstore.New(objstore.Config{Driver: "file", FileRoot: objectRoot})
+	if err != nil {
+		archivePool.Close()
+		t.Fatalf("open object storage: %v", err)
+	}
+	archiveResult, err := testset.ArchiveLegacy(ctx, archivePool, objects)
+	archivePool.Close()
+	if err != nil || archiveResult.TestSets != 8 || archiveResult.Cases != 56 {
+		t.Fatalf("archive legacy test sets = (%+v, %v)", archiveResult, err)
+	}
+	t.Log("PASS: archived 8 test sets and 56 cases into private object storage")
+
 	// 2. Start embedded Redis server, build & launch API + Judge Worker.
 	miniRedis, err := redisclient.StartMiniServer()
 	if err != nil {
@@ -173,6 +192,10 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 		"REDIS_URL="+miniRedis.URL(),
 		"JUDGE_URL="+judgeURL,
 		"WORKER_POLL_INTERVAL=100ms",
+		"OBJSTORE_DRIVER=file",
+		"OBJSTORE_FILE_ROOT="+objectRoot,
+		"WORKER_TESTSET_CACHE_DIR="+filepath.Join(tmpBin, "testset-cache"),
+		"WORKER_TESTSET_CACHE_MAX_BYTES=1073741824",
 	)
 	if err := workerCmd.Start(); err != nil {
 		t.Fatalf("start worker: %v", err)

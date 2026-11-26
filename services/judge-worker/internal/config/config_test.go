@@ -18,4 +18,14 @@ func TestLoadDefaultsToThreeAttempts(t *testing.T) {
 	if cfg.MaxAttempts != 3 {
 		t.Fatalf("MaxAttempts = %d, want 3", cfg.MaxAttempts)
 	}
+	if cfg.TestSetCacheDir != ".data/testset-cache" || cfg.TestSetCacheMaxBytes != 1<<30 {
+		t.Fatalf("cache defaults = %q, %d", cfg.TestSetCacheDir, cfg.TestSetCacheMaxBytes)
+	}
+}
+
+func TestLoadRejectsInvalidCacheCapacity(t *testing.T) {
+	t.Setenv("WORKER_TESTSET_CACHE_MAX_BYTES", "0")
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() must reject a zero test-set cache capacity")
+	}
 }

@@ -10,12 +10,22 @@ WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
 
 -- name: ClaimSubmission :one
 WITH candidate AS (
-    SELECT s.id, s.problem_id
+    SELECT
+        s.id,
+        s.problem_id,
+        p.time_limit_ms,
+        p.memory_limit_mb,
+        ts.id AS testset_id,
+        ts.archive_sha256,
+        ts.storage_key
     FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
+        AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < sqlc.arg(max_attempts)::int
     ORDER BY s.created_at
-    FOR UPDATE SKIP LOCKED
+    FOR UPDATE OF s SKIP LOCKED
     LIMIT 1
 )
 UPDATE submissions s
@@ -25,7 +35,6 @@ SET status = 'COMPILING',
     lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
     attempt_count = s.attempt_count + 1
 FROM candidate c
-JOIN problems p ON p.id = c.problem_id
 WHERE s.id = c.id
 RETURNING
     s.id,
@@ -35,14 +44,11 @@ RETURNING
     s.total_count,
     s.attempt_count,
     s.claim_token,
-    p.time_limit_ms,
-    p.memory_limit_mb;
-
--- name: ListTestCasesForJudge :many
-SELECT ordinal, input_text, expected_output_text, is_sample
-FROM test_cases
-WHERE problem_id = sqlc.arg(problem_id)
-ORDER BY ordinal;
+    c.time_limit_ms,
+    c.memory_limit_mb,
+    c.testset_id,
+    c.archive_sha256,
+    c.storage_key;
 
 -- name: UpdateSubmissionStage :execrows
 UPDATE submissions
@@ -134,11 +140,11 @@ RETURNING
     p.time_limit_ms,
     p.memory_limit_mb;
 
--- name: ListPublicSampleCasesForJudge :many
-SELECT ordinal, input_text, expected_output_text
-FROM test_cases
-WHERE problem_id = sqlc.arg(problem_id) AND is_sample = TRUE
-ORDER BY ordinal;
+-- name: GetActiveTestSetForJudge :one
+SELECT ts.id, ts.archive_sha256, ts.storage_key
+FROM problems p
+JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
+WHERE p.id = sqlc.arg(problem_id);
 
 -- name: FinishSampleRun :execrows
 UPDATE sample_runs

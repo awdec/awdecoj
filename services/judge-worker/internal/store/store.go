@@ -17,22 +17,31 @@ import (
 )
 
 type ClaimedSubmission struct {
-	ID            uuid.UUID
-	ProblemID     int64
-	Language      string
-	SourceCode    string
-	TotalCount    int32
-	AttemptCount  int32
-	ClaimToken    pgtype.UUID
-	TimeLimitMs   int32
-	MemoryLimitMb int32
+	ID                uuid.UUID
+	ProblemID         int64
+	Language          string
+	SourceCode        string
+	TotalCount        int32
+	AttemptCount      int32
+	ClaimToken        pgtype.UUID
+	TimeLimitMs       int32
+	MemoryLimitMb     int32
+	TestSetID         uuid.UUID
+	TestSetSHA256     string
+	TestSetStorageKey string
 }
 
-type TestCase struct {
-	Ordinal  int32
-	IsSample bool
-	Input    string
-	Output   string
+type TestSet struct {
+	ID            uuid.UUID
+	ArchiveSHA256 string
+	StorageKey    string
+}
+
+type TestSetManifest struct {
+	Ordinal      int32
+	IsSample     bool
+	InputSHA256  string
+	OutputSHA256 string
 }
 
 type TestResult struct {
@@ -153,34 +162,42 @@ func (s *Store) Claim(
 	}
 
 	return &ClaimedSubmission{
-		ID:            row.ID,
-		ProblemID:     row.ProblemID,
-		Language:      row.Language,
-		SourceCode:    row.SourceCode,
-		TotalCount:    row.TotalCount,
-		AttemptCount:  row.AttemptCount,
-		ClaimToken:    row.ClaimToken,
-		TimeLimitMs:   row.TimeLimitMs,
-		MemoryLimitMb: row.MemoryLimitMb,
+		ID:                row.ID,
+		ProblemID:         row.ProblemID,
+		Language:          row.Language,
+		SourceCode:        row.SourceCode,
+		TotalCount:        row.TotalCount,
+		AttemptCount:      row.AttemptCount,
+		ClaimToken:        row.ClaimToken,
+		TimeLimitMs:       row.TimeLimitMs,
+		MemoryLimitMb:     row.MemoryLimitMb,
+		TestSetID:         row.TestsetID,
+		TestSetSHA256:     row.ArchiveSha256,
+		TestSetStorageKey: row.StorageKey,
 	}, nil
 }
 
-func (s *Store) TestCases(ctx context.Context, problemID int64) ([]TestCase, error) {
-	rows, err := s.q.ListTestCasesForJudge(ctx, problemID)
+func (s *Store) TestSetManifests(ctx context.Context, testSetID uuid.UUID) ([]TestSetManifest, error) {
+	rows, err := s.q.ListTestSetManifestsForArchive(ctx, testSetID)
 	if err != nil {
-		return nil, fmt.Errorf("list test cases: %w", err)
+		return nil, fmt.Errorf("list test-set manifests: %w", err)
 	}
-
-	cases := make([]TestCase, 0, len(rows))
+	manifests := make([]TestSetManifest, 0, len(rows))
 	for _, row := range rows {
-		cases = append(cases, TestCase{
-			Ordinal:  row.Ordinal,
-			IsSample: row.IsSample,
-			Input:    row.InputText,
-			Output:   row.ExpectedOutputText,
+		manifests = append(manifests, TestSetManifest{
+			Ordinal: row.Ordinal, IsSample: row.IsSample,
+			InputSHA256: row.InputSha256, OutputSHA256: row.OutputSha256,
 		})
 	}
-	return cases, nil
+	return manifests, nil
+}
+
+func (s *Store) ActiveTestSet(ctx context.Context, problemID int64) (TestSet, error) {
+	row, err := s.q.GetActiveTestSetForJudge(ctx, problemID)
+	if err != nil {
+		return TestSet{}, fmt.Errorf("get active test set: %w", err)
+	}
+	return TestSet{ID: row.ID, ArchiveSHA256: row.ArchiveSha256, StorageKey: row.StorageKey}, nil
 }
 
 func (s *Store) UpdateStage(
@@ -324,24 +341,6 @@ func (s *Store) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (*Claime
 		TimeLimitMs:   row.TimeLimitMs,
 		MemoryLimitMb: row.MemoryLimitMb,
 	}, nil
-}
-
-// PublicSampleCases loads ONLY is_sample = TRUE test cases for a problem.
-func (s *Store) PublicSampleCases(ctx context.Context, problemID int64) ([]TestCase, error) {
-	rows, err := s.q.ListPublicSampleCasesForJudge(ctx, problemID)
-	if err != nil {
-		return nil, fmt.Errorf("list public sample cases: %w", err)
-	}
-	cases := make([]TestCase, 0, len(rows))
-	for _, row := range rows {
-		cases = append(cases, TestCase{
-			Ordinal:  row.Ordinal,
-			IsSample: true,
-			Input:    row.InputText,
-			Output:   row.ExpectedOutputText,
-		})
-	}
-	return cases, nil
 }
 
 // FinishSampleRun writes the sample run outcome guarded by claim_token.

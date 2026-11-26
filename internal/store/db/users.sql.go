@@ -304,7 +304,12 @@ VALUES (
     (SELECT active_version_id FROM problems WHERE id = $1),
     (SELECT active_testset_id FROM problems WHERE id = $1),
     'PENDING',
-    (SELECT count(*)::int FROM test_cases WHERE problem_id = $1)
+    COALESCE((
+        SELECT ts.case_count
+        FROM problems p
+        JOIN test_sets ts ON ts.id = p.active_testset_id
+        WHERE p.id = $1
+    ), 0)
 )
 RETURNING id, status, total_count, created_at
 `
