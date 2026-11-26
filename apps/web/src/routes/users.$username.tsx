@@ -5,6 +5,7 @@ import { AccountSettingsCard } from "@/features/auth/account-settings-card";
 import { ActivityHeatmap } from "@/features/auth/activity-heatmap";
 import { useAuth } from "@/features/auth/use-auth";
 import { getUserProfile } from "@/lib/auth";
+import { sanitizePlainText } from "@/lib/sanitize";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -28,21 +29,27 @@ function UserProfilePage() {
   }
 
   const { user, stats, languageStats, heatmap, recentSubmissions } = data;
+  const safeDisplayName = sanitizePlainText(user.displayName) || user.username;
+  const safeBio = sanitizePlainText(user.bio, { allowNewlines: true });
   const isOwnProfile = currentUser?.username.toLowerCase() === user.username.toLowerCase();
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-2xl font-semibold text-primary">
-          {user.displayName.slice(0, 1).toUpperCase()}
+          {safeDisplayName.slice(0, 1).toUpperCase()}
         </div>
         <div>
-          <h1 className="text-2xl font-semibold">{user.displayName}</h1>
+          <h1 className="text-2xl font-semibold">{safeDisplayName}</h1>
           <p className="text-muted-foreground">@{user.username}</p>
         </div>
       </div>
 
-      {user.bio && <p className="text-sm text-muted-foreground">{user.bio}</p>}
+      {safeBio && (
+        <p data-testid="user-bio" className="text-sm whitespace-pre-line text-muted-foreground">
+          {safeBio}
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

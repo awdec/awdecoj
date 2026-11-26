@@ -21,13 +21,15 @@ var (
 	ErrEmailTaken            = errors.New("store: email already taken")
 	ErrInvitationUnavailable = errors.New("store: invitation code unavailable")
 	// ErrLastAdmin is returned when a change would leave no ACTIVE admin.
-	ErrLastAdmin            = errors.New("store: operation would leave no active admin")
-	ErrProblemCodeTaken     = errors.New("store: problem code already taken")
-	ErrProblemSlugTaken     = errors.New("store: problem slug already taken")
-	ErrTestSetNotReady      = errors.New("store: test set is not ready")
-	ErrInvalidTestSet       = errors.New("store: invalid test set")
-	ErrMissingActiveTestSet = errors.New("store: active READY test set is required before publishing")
-	ErrTagExists            = errors.New("store: tag already exists")
+	ErrLastAdmin             = errors.New("store: operation would leave no active admin")
+	ErrProblemCodeTaken      = errors.New("store: problem code already taken")
+	ErrProblemSlugTaken      = errors.New("store: problem slug already taken")
+	ErrTestSetNotReady       = errors.New("store: test set is not ready")
+	ErrInvalidTestSet        = errors.New("store: invalid test set")
+	ErrMissingActiveTestSet  = errors.New("store: active READY test set is required before publishing")
+	ErrTagExists             = errors.New("store: tag already exists")
+	ErrInFlightLimitExceeded = errors.New("store: in-flight submission limit exceeded")
+	ErrDailyQuotaExceeded    = errors.New("store: daily submission quota exceeded")
 )
 
 type ProblemSummary struct {
@@ -296,10 +298,12 @@ type ListSubmissionsForUserParams struct {
 }
 
 type CreateSubmissionForUserParams struct {
-	ProblemID  int64
-	Language   string
-	SourceCode string
-	UserID     uuid.UUID
+	ProblemID   int64
+	Language    string
+	SourceCode  string
+	UserID      uuid.UUID
+	MaxInFlight int
+	DailyQuota  int
 }
 
 type CreateSampleRunForUserParams struct {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/awdec/modern-oj/apps/api/internal/sanitize"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
@@ -101,7 +102,7 @@ func (s *Service) Register(ctx context.Context, params RegisterParams) (store.Us
 		return store.User{}, "", fmt.Errorf("hash password: %w", err)
 	}
 
-	displayName := strings.TrimSpace(params.DisplayName)
+	displayName := sanitize.PlainText(params.DisplayName, false)
 	if displayName == "" {
 		displayName = username
 	}

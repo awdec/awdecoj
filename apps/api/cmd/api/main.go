@@ -86,6 +86,8 @@ func run() error {
 		CookieSecure:       cfg.CookieSecure,
 		SubmitIPLimit:      cfg.SubmitIPLimit,
 		SubmitSessionLimit: cfg.SubmitSessionLimit,
+		SubmitMaxInFlight:  cfg.SubmitMaxInFlight,
+		SubmitDailyQuota:   cfg.SubmitDailyQuota,
 		SampleIPLimit:      cfg.SampleIPLimit,
 		SampleSessionLimit: cfg.SampleSessionLimit,
 		AuthIPLimit:        cfg.AuthIPLimit,

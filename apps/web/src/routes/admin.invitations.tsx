@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { listInvitations, createInvitation, updateInvitation } from "@/lib/auth";
+import { sanitizePlainText } from "@/lib/sanitize";
 import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,7 +104,7 @@ function AdminInvitationsPage() {
                   <div>
                     <p className="font-mono font-medium">{inv.code}</p>
                     <p className="text-xs text-muted-foreground">
-                      {inv.note || "无备注"} · 已用 {inv.usedCount}/
+                      {sanitizePlainText(inv.note) || "无备注"} · 已用 {inv.usedCount}/
                       {inv.maxUses === 0 ? "∞" : inv.maxUses}
                     </p>
                   </div>

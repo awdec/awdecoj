@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/awdec/modern-oj/apps/api/internal/sanitize"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 	"github.com/awdec/modern-oj/internal/testset"
 )
@@ -775,7 +776,7 @@ func validateProblemFields(
 	rawStatement string,
 	timeLimitMs, memoryLimitMb int32,
 ) (title, difficulty string, tags []string, statement, errCode, errMsg string) {
-	title = strings.TrimSpace(rawTitle)
+	title = sanitize.PlainText(rawTitle, false)
 	if len([]rune(title)) == 0 || len([]rune(title)) > 120 {
 		return "", "", nil, "", "invalid_title", "title must be 1-120 characters"
 	}
@@ -798,7 +799,7 @@ func validateProblemFields(
 			tags = append(tags, tag)
 		}
 	}
-	statement = strings.TrimSpace(rawStatement)
+	statement = sanitize.Markdown(rawStatement)
 	if statement == "" {
 		return "", "", nil, "", "empty_statement", "statementMd must not be empty"
 	}
@@ -815,14 +816,14 @@ func validateProblemFields(
 }
 
 func normalizeTag(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
-	if name == "" || len([]rune(name)) > 32 {
-		return "", errors.New("tag must be 1-32 characters")
-	}
-	for _, r := range name {
+	for _, r := range raw {
 		if unicode.IsControl(r) {
 			return "", errors.New("tag must not contain control characters")
 		}
+	}
+	name := sanitize.Tag(raw)
+	if name == "" || len([]rune(name)) > 32 {
+		return "", errors.New("tag must be 1-32 characters")
 	}
 	return name, nil
 }

@@ -942,13 +942,87 @@ func TestRequestIDHeaderAndInternalMetricsHandler(t *testing.T) {
 		t.Fatalf("metrics status = %d, want 200", mRec.Code)
 	}
 	metricsText := mRec.Body.String()
+	// Verify quota 429 metrics start at 0 as well.
 	for _, metricName := range []string{
 		"modern_oj_api_http_requests_total 1",
 		"modern_oj_api_submissions_created_total 0",
 		`modern_oj_api_rate_limited_total{scope="submit_session"} 0`,
+		`modern_oj_api_rate_limited_total{scope="submit_in_flight"} 0`,
+		`modern_oj_api_rate_limited_total{scope="submit_daily_quota"} 0`,
 	} {
 		if !strings.Contains(metricsText, metricName) {
 			t.Errorf("metrics missing %q:\n%s", metricName, metricsText)
 		}
 	}
+}
+
+func TestSubmissionInFlightAndDailyQuotaErrors(t *testing.T) {
+	fixedNow := time.Date(2026, 11, 26, 23, 59, 0, 0, time.UTC)
+
+	t.Run("in_flight_limit returns 429 with Retry-After", func(t *testing.T) {
+		fake := &fakeStore{
+			problemSummary: store.ProblemSummary{ID: 1, Code: "P1001"},
+			createErr:      store.ErrInFlightLimitExceeded,
+		}
+		handler := newTestServerWithOptions(t, Options{
+			Store:             fake,
+			SubmitMaxInFlight: 3,
+			SubmitDailyQuota:  200,
+			Now:               func() time.Time { return fixedNow },
+		})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(`{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429; body=%s", rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Retry-After") == "" {
+			t.Fatal("expected Retry-After header")
+		}
+		var body errorEnvelope
+		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Error.Code != "in_flight_limit" {
+			t.Fatalf("error.code = %q, want in_flight_limit", body.Error.Code)
+		}
+		if fake.createSubmissionForUserParams.MaxInFlight != 3 || fake.createSubmissionForUserParams.DailyQuota != 200 {
+			t.Fatalf("quota params = %+v", fake.createSubmissionForUserParams)
+		}
+	})
+
+	t.Run("daily_quota_exceeded returns 429 with UTC midnight Retry-After", func(t *testing.T) {
+		fake := &fakeStore{
+			problemSummary: store.ProblemSummary{ID: 1, Code: "P1001"},
+			createErr:      store.ErrDailyQuotaExceeded,
+		}
+		handler := newTestServerWithOptions(t, Options{
+			Store:             fake,
+			SubmitMaxInFlight: 3,
+			SubmitDailyQuota:  200,
+			Now:               func() time.Time { return fixedNow },
+		})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(`{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429; body=%s", rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Retry-After"); got != "60" {
+			t.Fatalf("Retry-After = %q, want 60 seconds until UTC midnight", got)
+		}
+		var body errorEnvelope
+		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Error.Code != "daily_quota_exceeded" {
+			t.Fatalf("error.code = %q, want daily_quota_exceeded", body.Error.Code)
+		}
+	})
 }

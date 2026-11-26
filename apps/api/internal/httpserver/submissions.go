@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net"
 	"net/http"
@@ -285,12 +286,25 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 	}
 
 	submission, err := s.store.CreateSubmissionForUser(r.Context(), store.CreateSubmissionForUserParams{
-		ProblemID:  request.ProblemID,
-		Language:   request.Language,
-		SourceCode: request.SourceCode,
-		UserID:     user.ID,
+		ProblemID:   request.ProblemID,
+		Language:    request.Language,
+		SourceCode:  request.SourceCode,
+		UserID:      user.ID,
+		MaxInFlight: s.submitMaxInFlight,
+		DailyQuota:  s.submitDailyQuota,
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrInFlightLimitExceeded):
+		s.inFlightRejected.Add(1)
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusTooManyRequests, "in_flight_limit", "too many in-flight submissions, please wait for judging to complete")
+		return
+	case errors.Is(err, store.ErrDailyQuotaExceeded):
+		s.dailyQuotaRejected.Add(1)
+		w.Header().Set("Retry-After", strconv.Itoa(secondsUntilNextUTCDay(s.now())))
+		writeError(w, http.StatusTooManyRequests, "daily_quota_exceeded", "daily submission quota exceeded, resets at 00:00 UTC")
+		return
+	case err != nil:
 		s.internalError(w, r, "create submission", err)
 		return
 	}
@@ -364,6 +378,16 @@ func (s *Server) getSubmissionForActor(ctx context.Context, id uuid.UUID, user s
 		return s.store.GetSubmissionByID(ctx, id)
 	}
 	return s.store.GetSubmissionForUser(ctx, id, user.ID)
+}
+
+func secondsUntilNextUTCDay(now time.Time) int {
+	utc := now.UTC()
+	nextMidnight := utc.Truncate(24 * time.Hour).Add(24 * time.Hour)
+	seconds := int(math.Ceil(nextMidnight.Sub(utc).Seconds()))
+	if seconds < 1 {
+		return 1
+	}
+	return seconds
 }
 
 func (s *Server) allowSubmission(r *http.Request, sessionHash string) (time.Duration, bool) {

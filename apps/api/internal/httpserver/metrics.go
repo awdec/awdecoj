@@ -34,6 +34,8 @@ func (s *Server) MetricsHandler() http.HandlerFunc {
 		b.WriteString("# TYPE modern_oj_api_rate_limited_total counter\n")
 		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"submit_ip\"} %d\n", s.ipLimiter.RejectedCount())
 		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"submit_session\"} %d\n", s.sessionLimiter.RejectedCount())
+		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"submit_in_flight\"} %d\n", s.inFlightRejected.Load())
+		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"submit_daily_quota\"} %d\n", s.dailyQuotaRejected.Load())
 		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"sample_ip\"} %d\n", s.sampleIPLimiter.RejectedCount())
 		fmt.Fprintf(&b, "modern_oj_api_rate_limited_total{scope=\"sample_session\"} %d\n", s.sampleSessionLimiter.RejectedCount())
 

@@ -311,6 +311,23 @@ SELECT
 FROM sample_runs
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
 
+-- name: AcquireUserSubmitQuotaLock :exec
+-- Serializes per-user submission quota checks so concurrent requests cannot exceed in-flight or daily limits.
+SELECT pg_advisory_xact_lock(hashtext('submit_quota:' || sqlc.arg(user_id)::text));
+
+-- name: CountUserInFlightSubmissions :one
+SELECT count(*)::int
+FROM submissions
+WHERE user_id = sqlc.arg(user_id)
+  AND status IN ('PENDING', 'COMPILING', 'RUNNING', 'JUDGING')
+  AND queue_priority <> 'rejudge';
+
+-- name: CountUserDailySubmissions :one
+SELECT count(*)::int
+FROM submissions
+WHERE user_id = sqlc.arg(user_id)
+  AND created_at >= sqlc.arg(since);
+
 -- name: CreateSubmissionForUser :one
 INSERT INTO submissions (
     problem_id,

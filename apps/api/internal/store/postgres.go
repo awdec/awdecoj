@@ -30,6 +30,14 @@ type Postgres struct {
 	objects       objstore.Store
 	outboxRelay   *OutboxRelay
 	outboxEnabled bool
+	now           func() time.Time
+}
+
+func (p *Postgres) currentTime() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
 }
 
 func (p *Postgres) SetObjectStore(objects objstore.Store) {
@@ -1085,6 +1093,34 @@ func (p *Postgres) GetSampleRunForUser(ctx context.Context, id, userID uuid.UUID
 func (p *Postgres) CreateSubmissionForUser(ctx context.Context, params CreateSubmissionForUserParams) (Submission, error) {
 	var created Submission
 	err := p.inTx(ctx, func(q *sqldb.Queries) error {
+		if params.MaxInFlight > 0 || params.DailyQuota > 0 {
+			if err := q.AcquireUserSubmitQuotaLock(ctx, params.UserID.String()); err != nil {
+				return fmt.Errorf("acquire submit quota lock: %w", err)
+			}
+			if params.DailyQuota > 0 {
+				dayStartUTC := p.currentTime().UTC().Truncate(24 * time.Hour)
+				dailyCount, err := q.CountUserDailySubmissions(ctx, sqldb.CountUserDailySubmissionsParams{
+					UserID: params.UserID,
+					Since:  pgtype.Timestamptz{Time: dayStartUTC, Valid: true},
+				})
+				if err != nil {
+					return fmt.Errorf("count daily submissions: %w", err)
+				}
+				if int(dailyCount) >= params.DailyQuota {
+					return ErrDailyQuotaExceeded
+				}
+			}
+			if params.MaxInFlight > 0 {
+				inFlight, err := q.CountUserInFlightSubmissions(ctx, params.UserID)
+				if err != nil {
+					return fmt.Errorf("count in-flight submissions: %w", err)
+				}
+				if int(inFlight) >= params.MaxInFlight {
+					return ErrInFlightLimitExceeded
+				}
+			}
+		}
+
 		row, err := q.CreateSubmissionForUser(ctx, sqldb.CreateSubmissionForUserParams{
 			ProblemID:  params.ProblemID,
 			Language:   params.Language,

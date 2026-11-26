@@ -27,9 +27,13 @@ type Options struct {
 	CookieSecure       bool
 	SubmitIPLimit      int
 	SubmitSessionLimit int
+	SubmitMaxInFlight  int
+	SubmitDailyQuota   int
 	SampleIPLimit      int
 	SampleSessionLimit int
 	AuthIPLimit        int
+	// Now overrides time.Now in tests (optional).
+	Now func() time.Time
 	// SampleWaitTimeout caps synchronous waiting on POST /run-samples.
 	// Zero defaults to 8s; negative disables waiting (used in fast unit tests).
 	SampleWaitTimeout time.Duration
@@ -45,13 +49,18 @@ type Server struct {
 	cookieSecure         bool
 	ipLimiter            *ratelimit.Limiter
 	sessionLimiter       *ratelimit.Limiter
+	submitMaxInFlight    int
+	submitDailyQuota     int
 	sampleIPLimiter      *ratelimit.Limiter
 	sampleSessionLimiter *ratelimit.Limiter
 	authIPLimiter        *ratelimit.Limiter
 	sampleWaitTimeout    time.Duration
+	now                  func() time.Time
 	totalRequests        atomic.Int64
 	submissionsCreated   atomic.Int64
 	sampleRunsCreated    atomic.Int64
+	inFlightRejected     atomic.Int64
+	dailyQuotaRejected   atomic.Int64
 }
 
 // New builds the API router. All public endpoints live under /api/v1.
@@ -72,6 +81,11 @@ func NewServer(opts Options) *Server {
 		waitTimeout = 8 * time.Second
 	}
 
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+
 	return &Server{
 		logger:               opts.Logger,
 		version:              opts.Version,
@@ -82,10 +96,13 @@ func NewServer(opts Options) *Server {
 		cookieSecure:         opts.CookieSecure,
 		ipLimiter:            ratelimit.NewWithRedis("oj:rl:submit:ip", opts.SubmitIPLimit, time.Minute, opts.Redis),
 		sessionLimiter:       ratelimit.NewWithRedis("oj:rl:submit:sess", opts.SubmitSessionLimit, time.Minute, opts.Redis),
+		submitMaxInFlight:    opts.SubmitMaxInFlight,
+		submitDailyQuota:     opts.SubmitDailyQuota,
 		sampleIPLimiter:      ratelimit.NewWithRedis("oj:rl:sample:ip", opts.SampleIPLimit, time.Minute, opts.Redis),
 		sampleSessionLimiter: ratelimit.NewWithRedis("oj:rl:sample:sess", opts.SampleSessionLimit, time.Minute, opts.Redis),
 		authIPLimiter:        ratelimit.NewWithRedis("oj:rl:auth:ip", opts.AuthIPLimit, time.Minute, opts.Redis),
 		sampleWaitTimeout:    waitTimeout,
+		now:                  nowFn,
 	}
 }
 

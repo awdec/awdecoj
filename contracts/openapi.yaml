@@ -1590,7 +1590,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
         "429":
-          description: "触发 IP 或会话提交频率限制"
+          description: "触发 IP/会话限流、单用户在途提交上限（in_flight_limit）或日提交配额（daily_quota_exceeded）"
           headers:
             Retry-After:
               description: "建议重试等待秒数"

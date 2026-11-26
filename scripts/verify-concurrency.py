@@ -22,11 +22,11 @@ SOURCE = (
 
 
 def open_with_retry(opener, req):
-    for attempt in range(4):
+    for attempt in range(20):
         try:
             return opener.open(req, timeout=30)
         except urllib.error.HTTPError as error:
-            if error.code != 429 or attempt == 3:
+            if error.code != 429 or attempt == 19:
                 raise
             retry_after = int(error.headers.get("Retry-After", "1"))
             error.close()

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/awdec/modern-oj/apps/api/internal/auth"
+	"github.com/awdec/modern-oj/apps/api/internal/sanitize"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
@@ -171,7 +172,11 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 	// anything, so a rejected request never leaves a partial update behind.
 	displayName := user.DisplayName
 	if req.DisplayName != nil {
-		displayName = strings.TrimSpace(*req.DisplayName)
+		displayName = sanitize.PlainText(*req.DisplayName, false)
+		if displayName == "" {
+			writeError(w, http.StatusBadRequest, "invalid_display_name", "displayName must contain valid characters")
+			return
+		}
 		if len([]rune(displayName)) > 64 {
 			writeError(w, http.StatusBadRequest, "invalid_display_name", "displayName exceeds 64 characters")
 			return
@@ -201,7 +206,7 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 
 	bio := user.Bio
 	if req.Bio != nil {
-		bio = *req.Bio
+		bio = sanitize.PlainText(*req.Bio, true)
 		if len([]rune(bio)) > 512 {
 			writeError(w, http.StatusBadRequest, "invalid_bio", "bio exceeds 512 characters")
 			return

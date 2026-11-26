@@ -566,4 +566,32 @@ func TestAdminUsersSelfLockoutProtectionAndSessionRevocation(t *testing.T) {
 	if len(renewRec.Result().Cookies()) == 0 {
 		t.Fatal("expected refreshed session cookie on near-expiry request")
 	}
+
+	// Sanitization strips XSS vectors from displayName, bio, and invitation notes.
+	xssProfile := doJSONRequest(t, handler, http.MethodPatch, "/api/v1/me", map[string]any{
+		"displayName": `Admin <script>alert(1)</script> On`,
+		"bio":         "<img src=x onerror=\"alert(1)\">Safe bio\n[x](javascript:alert(2))",
+	}, []*http.Cookie{adminCookie})
+	if xssProfile.Code != http.StatusOK {
+		t.Fatalf("xss profile update status = %d, body = %s", xssProfile.Code, xssProfile.Body.String())
+	}
+	adminStored := mem.User(adminUser.ID)
+	if strings.Contains(adminStored.DisplayName, "<script") || strings.Contains(adminStored.Bio, "onerror") || strings.Contains(adminStored.Bio, "javascript:") {
+		t.Fatalf("profile fields were not sanitized: displayName=%q bio=%q", adminStored.DisplayName, adminStored.Bio)
+	}
+
+	xssInvite := doJSONRequest(t, handler, http.MethodPost, "/api/v1/admin/invitations", map[string]any{
+		"note":    `Class <script>alert(1)</script> javascript:evil`,
+		"maxUses": 1,
+	}, []*http.Cookie{adminCookie})
+	if xssInvite.Code != http.StatusCreated {
+		t.Fatalf("xss invite create status = %d, body = %s", xssInvite.Code, xssInvite.Body.String())
+	}
+	var createdInv invitationResponse
+	if err := json.NewDecoder(xssInvite.Body).Decode(&createdInv); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(createdInv.Note, "<script") || strings.Contains(strings.ToLower(createdInv.Note), "javascript:") {
+		t.Fatalf("invitation note was not sanitized: %q", createdInv.Note)
+	}
 }

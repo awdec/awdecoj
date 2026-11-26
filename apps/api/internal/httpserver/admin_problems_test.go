@@ -307,6 +307,44 @@ func TestAdminProblemLifecycleVisibilityIsolationAndAudit(t *testing.T) {
 	if tagDup.Code != http.StatusConflict {
 		t.Fatalf("duplicate tag status = %d, want 409", tagDup.Code)
 	}
+	xssTag := doJSONRequest(t, handler, http.MethodPost, "/api/v1/admin/tags", map[string]any{"name": `<script>alert(1)</script>树状数组`}, []*http.Cookie{setterCookie})
+	if xssTag.Code != http.StatusCreated {
+		t.Fatalf("xss tag status = %d, body = %s", xssTag.Code, xssTag.Body.String())
+	}
+	var xssTagBody adminTagItemResponse
+	if err := json.NewDecoder(xssTag.Body).Decode(&xssTagBody); err != nil {
+		t.Fatal(err)
+	}
+	if xssTagBody.Name != "树状数组" {
+		t.Fatalf("sanitized tag = %q, want 树状数组", xssTagBody.Name)
+	}
+
+	xssProblem := doJSONRequest(t, handler, http.MethodPost, "/api/v1/admin/problems", map[string]any{
+		"code":          "PXSS1",
+		"slug":          "xss-sanitize-test",
+		"title":         `Safe <script>alert(1)</script> Title`,
+		"difficulty":    "easy",
+		"tags":          []string{`<img src=x onerror=alert(1)>图论`},
+		"statementMd":   "描述 $a < b$\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))\n\n```cpp\n#include <iostream>\n```",
+		"timeLimitMs":   1000,
+		"memoryLimitMb": 256,
+	}, []*http.Cookie{setterCookie})
+	if xssProblem.Code != http.StatusCreated {
+		t.Fatalf("xss problem status = %d, body = %s", xssProblem.Code, xssProblem.Body.String())
+	}
+	var xssDetail adminProblemDetailResponse
+	if err := json.NewDecoder(xssProblem.Body).Decode(&xssDetail); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(xssDetail.Title, "<script") ||
+		strings.Contains(xssDetail.StatementMD, "<script") ||
+		strings.Contains(strings.ToLower(xssDetail.StatementMD), "javascript:") ||
+		!strings.Contains(xssDetail.StatementMD, "#include <iostream>") {
+		t.Fatalf("problem was not properly sanitized: %+v", xssDetail)
+	}
+	if len(xssDetail.Tags) != 1 || xssDetail.Tags[0] != "图论" {
+		t.Fatalf("problem tags = %+v, want [图论]", xssDetail.Tags)
+	}
 
 	// 11. Audit log coverage.
 	actions := mem.AuditActions()

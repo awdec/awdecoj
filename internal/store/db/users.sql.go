@@ -12,6 +12,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acquireUserSubmitQuotaLock = `-- name: AcquireUserSubmitQuotaLock :exec
+SELECT pg_advisory_xact_lock(hashtext('submit_quota:' || $1::text))
+`
+
+// Serializes per-user submission quota checks so concurrent requests cannot exceed in-flight or daily limits.
+func (q *Queries) AcquireUserSubmitQuotaLock(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, acquireUserSubmitQuotaLock, userID)
+	return err
+}
+
 const consumeInvitationCode = `-- name: ConsumeInvitationCode :one
 UPDATE invitation_codes
 SET used_count = used_count + 1
@@ -88,6 +98,40 @@ func (q *Queries) CountSubmissionsForUser(ctx context.Context, arg CountSubmissi
 		arg.Verdict,
 		arg.Language,
 	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countUserDailySubmissions = `-- name: CountUserDailySubmissions :one
+SELECT count(*)::int
+FROM submissions
+WHERE user_id = $1
+  AND created_at >= $2
+`
+
+type CountUserDailySubmissionsParams struct {
+	UserID uuid.UUID          `json:"user_id"`
+	Since  pgtype.Timestamptz `json:"since"`
+}
+
+func (q *Queries) CountUserDailySubmissions(ctx context.Context, arg CountUserDailySubmissionsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUserDailySubmissions, arg.UserID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countUserInFlightSubmissions = `-- name: CountUserInFlightSubmissions :one
+SELECT count(*)::int
+FROM submissions
+WHERE user_id = $1
+  AND status IN ('PENDING', 'COMPILING', 'RUNNING', 'JUDGING')
+  AND queue_priority <> 'rejudge'
+`
+
+func (q *Queries) CountUserInFlightSubmissions(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countUserInFlightSubmissions, userID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err

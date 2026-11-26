@@ -4,12 +4,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/awdec/modern-oj/apps/api/internal/auth"
+	"github.com/awdec/modern-oj/apps/api/internal/sanitize"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
 
@@ -100,7 +100,8 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_max_uses", "maxUses must be >= 0")
 		return
 	}
-	if len([]rune(req.Note)) > 256 {
+	note := sanitize.PlainText(req.Note, false)
+	if len([]rune(note)) > 256 {
 		writeError(w, http.StatusBadRequest, "invalid_note", "note exceeds 256 characters")
 		return
 	}
@@ -113,7 +114,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 
 	inv, err := s.store.CreateInvitation(r.Context(), store.CreateInvitationParams{
 		Code:      code,
-		Note:      strings.TrimSpace(req.Note),
+		Note:      note,
 		MaxUses:   req.MaxUses,
 		ExpiresAt: req.ExpiresAt,
 		CreatedBy: &user.ID,
@@ -162,7 +163,7 @@ func (s *Server) handleUpdateInvitation(w http.ResponseWriter, r *http.Request) 
 
 	note := existing.Note
 	if req.Note != nil {
-		note = strings.TrimSpace(*req.Note)
+		note = sanitize.PlainText(*req.Note, false)
 		if len([]rune(note)) > 256 {
 			writeError(w, http.StatusBadRequest, "invalid_note", "note exceeds 256 characters")
 			return

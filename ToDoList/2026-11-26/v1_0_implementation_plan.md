@@ -71,7 +71,7 @@ V0.5 遗留的两项不在本计划范围内重复展开，但会影响 R4 签�
 ## 6. 进度
 
 - [x] R0 已完成验收（2026-11-26，`make check` 全绿，E2E 14 passed / 1 skipped）——详情见 `report/2026-11-26/v1_0_r0_report.md`
-- [ ] R1
+- [x] R1 已完成验收（2026-11-26，Go 单元/实库集成测试、`make test-e2e` 15 passed / 1 skipped、`make verify-concurrency` `CONCURRENCY_PASS`）——详情见 `report/2026-11-26/v1_0_r1_report.md`
 - [ ] R2
 - [ ] R3
 - [ ] R4

@@ -21,6 +21,8 @@ type Config struct {
 	CookieSecure       bool
 	SubmitIPLimit      int
 	SubmitSessionLimit int
+	SubmitMaxInFlight  int
+	SubmitDailyQuota   int
 	SampleIPLimit      int
 	SampleSessionLimit int
 	AuthIPLimit        int
@@ -58,6 +60,14 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	submitMaxInFlight, err := intEnv("SUBMIT_MAX_IN_FLIGHT", 3, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
+	submitDailyQuota, err := intEnv("SUBMIT_DAILY_QUOTA", 200, 0, 1000000)
+	if err != nil {
+		return Config{}, err
+	}
 	sampleIPLimit, err := intEnv("SAMPLE_RATE_IP_PER_MIN", 15, 0, 10000)
 	if err != nil {
 		return Config{}, err
@@ -80,6 +90,8 @@ func Load() (Config, error) {
 		CookieSecure:       cookieSecure,
 		SubmitIPLimit:      submitIPLimit,
 		SubmitSessionLimit: submitSessionLimit,
+		SubmitMaxInFlight:  submitMaxInFlight,
+		SubmitDailyQuota:   submitDailyQuota,
 		SampleIPLimit:      sampleIPLimit,
 		SampleSessionLimit: sampleSessionLimit,
 		AuthIPLimit:        authIPLimit,
