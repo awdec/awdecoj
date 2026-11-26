@@ -6,15 +6,15 @@
 2. `ToDoList/modern_oj_v0_2_spec.md`（V0.2 实施规格，已完成）
 3. `ToDoList/modern_oj_demo_v0_1_spec.md`（Demo V0.1 基线规格，已完成）
 4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
-5. `docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
+5. `docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
 
 ## 当前阶段
 
-Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）** 与 **V0.4（G0–G4）** 均已完成验收，下一阶段进入 **V0.5（H0–H4）**：
+Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）** 与 **V0.5（H0–H4）** 均已完成验收，下一阶段进入 **V1.0（R0–R4）**：
 - **V0.3（F0–F4，已完成）**：全站登录门禁（未登录一律拦截至 `/login`）、邀请码注册（邮箱选填）、可吊销会话、历史匿名提交统一归档至 `admin`、RBAC + 审计日志、个人主页
 - **V0.4（G0–G4，已完成）**：S3/MinIO 与本地 `file://` 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目不可变版本化、可视化出题工作台 `/admin/problems` 与 `go-judge` 标程验题（详见 `docs/RELEASE_V0_4.md`）
-- **V0.5（H0–H4，下一阶段）**：Outbox + Redis Streams 分级队列、单条/整题重判、历次评测留痕、`float_eps` 比较器
-- **V1.0（R0–R4）**：品牌首页 `/`、命令面板、公网安全与防滥用门禁、PG+S3 联合备份恢复演练
+- **V0.5（H0–H4，已完成）**：Outbox + Redis Streams 分级队列（`contest > realtime > rejudge`）、单条/整题重判、历次评测留痕 `judge_attempts`、`float_eps` 比较器、`/admin/rejudge` 与 `/admin/system`（详见 `docs/RELEASE_V0_5.md`）
+- **V1.0（R0–R4，下一阶段）**：品牌首页 `/`、命令面板、公网安全与防滥用门禁、PG+S3 联合备份恢复演练
 - **V1.1（后续）**：ICPC 比赛系统与封榜榜单（已确认不纳入 V1.0 阻塞范围，仅在 V0.4/V0.5 预留字段与优先级钩子）
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
@@ -100,7 +100,8 @@ make dev          # 本地联调
 - Web 改动：`pnpm --dir apps/web lint && pnpm --dir apps/web typecheck && pnpm --dir apps/web test && pnpm --dir apps/web build`
 - Go 改动：`go vet ./... && go test ./... && go build ./...`
 - 数据库改动：`make migrate` 在空库可成功执行；`sqlc generate` 无未提交差异。
-- 判题改动：启动完整 dev 环境后运行 `make verify-judge`，断言 AC/WA/CE/TLE/MLE/RE 及大产物、JSON 转义输出边界全部为真实结果。
+- 判题改动：启动完整 dev 环境后运行 `make verify-judge`，断言 AC/WA/CE/TLE/MLE/RE 及大产物、JSON 转义输出边界全部为真实结果（含 `float_eps` 比较器夹具）。
+- 队列/重判改动：额外运行 `make verify-rejudge`，断言整题重判积压期间实时提交延迟在预算内且批次完整结束。
 - Web 端到端：`make test-e2e`；提交/队列改动额外运行 `make verify-concurrency`。
 - 涉及提交/判题：补集成测试与真实 verdict 验证，不得只看退出码。
 

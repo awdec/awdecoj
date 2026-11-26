@@ -1,6 +1,6 @@
 # Modern OJ — V0.3 至 V1.0 小版本规划任务书（附 V1.1 比赛衔接契约）
 
-> 状态：V0.3（F0–F4）已验收 · V0.4 G0–G3 已完成并实测 · G4 代码已完成（待宿主机 `make check` / `test-e2e` 签收） · 下一阶段 V0.5（H0）
+> 状态：V0.3（F0–F4）与 V0.4（G0–G4）已验收 · V0.5（H0–H4）代码完成并经审查修订，准出标志已实测（见 `../docs/RELEASE_V0_5.md` §3）· 下一阶段 V1.0（R0）
 > 制定日期：2026-11-26
 > 已完成基线：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)（D0–D4） · [`modern_oj_v0_2_spec.md`](./modern_oj_v0_2_spec.md)（E0–E4，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
 > 上位路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
@@ -31,7 +31,7 @@ flowchart LR
 |---|---|---|---|---|
 | **V0.3** | `F0–F4` | 全站登录拦截、邀请码注册（邮箱选填）、会话吊销、历史匿名数据归档 `admin`、RBAC + 审计、个人主页 | `00006_users_auth_invites_and_audit.sql` | 未登录访问任意业务页均跳 `/login`；邀请码注册/吊销/越权拦截与 E2E 全绿 |
 | **V0.4** | `G0–G4` | S3/MinIO 私有测试包、Worker CAS 磁盘缓存、ZIP 安全上传、题目/标签后台 | `00007_problem_versions_and_testsets.sql` | 后台零 SQL 新建含隐藏 ZIP 测试包题目并双语言标程验题通过 |
-| **V0.5** | `H0–H4` | Outbox + Redis Streams 高低优队列、单条/整题重判、`judge_attempts`、`float_eps` 比较器 | `00008_outbox_attempts_and_rejudge.sql` | 整题重判百条旧提交期间，前台新提交仍保持低延迟优先完成 |
+| **V0.5** | `H0–H4` | Outbox + Redis Streams 高低优队列、单条/整题重判、`judge_attempts`、`float_eps` 比较器 | `00009_outbox_attempts_and_rejudge.sql`、`00010_judge_attempts_checker_snapshot.sql` | 整题重判百条旧提交期间，前台新提交仍保持低延迟优先完成 |
 | **V1.0** | `R0–R4` | 登录后总览首页 `/`、`Ctrl+K` 命令面板、防滥用/XSS 审计、PG+S3 联合冷备恢复演练 | `00009_v1_quotas_and_indexes.sql`（按需） | 首屏 JS gzip `≤ 250 KiB`、Web Vitals 达标、安全与灾备演练签收 |
 
 ---
@@ -119,7 +119,7 @@ flowchart LR
 - **必做**：落地 Transactional Outbox + Redis Streams 分级消费队列、历史评测尝试表 `judge_attempts`、单条/整题批量重判（Rejudge）及用户完成态幂等重算、内置浮点数误差比较器 `float_eps`、后台重判与队列健康监控台。
 - **不做**：用户任意自定义 C++ SPJ 源码编译上线（本阶段提供 `standard` + `float_eps` 并冻结沙箱 SPJ 协议，自定义 SPJ 放 V1.1+）。
 
-### 3.2 数据模型与契约设计（`00008_outbox_attempts_and_rejudge.sql`）
+### 3.2 数据模型与契约设计（`00009_outbox_attempts_and_rejudge.sql`、`00010_judge_attempts_checker_snapshot.sql`）
 - `outbox_events`：`id BIGSERIAL PK`、`topic TEXT`（`'judge.contest' | 'judge.realtime' | 'judge.rejudge'`）、`payload JSONB`、`created_at`、`published_at TIMESTAMPTZ NULL`。
 - `judge_attempts`：`id UUID PK`、`submission_id UUID`、`attempt_no INT`、`trigger_reason TEXT`（`'INITIAL' | 'LEASE_RECOVERY' | 'ADMIN_REJUDGE'`）、`testset_id UUID`、`worker_id TEXT`、`verdict TEXT`、`time_ms INT`、`memory_kb INT`、`judge_env_version TEXT`、`started_at`、`finished_at`。
 - `rejudge_batches`：`id UUID PK`、`problem_id UUID NULL`、`testset_id UUID`、`requested_by UUID`、`total_count INT`、`completed_count INT`、`status TEXT`、`created_at`、`finished_at`。
@@ -131,11 +131,11 @@ flowchart LR
   - `GET /api/v1/admin/system/queue-overview`
 
 ### 3.3 子任务拆解
-- **`H0` ADR-0002 与迁移落地**：编写 `docs/adr/0002-tiered-streams-and-rejudge.md` 与 `00008` 迁移，固化 Outbox + Redis Streams 与 PostgreSQL `claim_token` 双保险边界。
-- **`H1` Outbox 发布器与优先级调度器**：Worker 按 `contest > realtime > rejudge` 加权消费（Redis 不可用时回退 DB 优先级扫描），确保批量重判绝不阻塞实时做题。
-- **`H2` 单条/批量重判与统计一致性**：重判前归档旧结论至 `judge_attempts`，按当前激活 `testset_id` 重跑并幂等刷新用户通过状态。
-- **`H3` `float_eps` 误差比较器**：支持配置 `abs_eps` / `rel_eps`（默认 `1e-6`，拦截 `NaN`/`Inf`），新增浮点题夹具双语言验收。
-- **`H4` 管理端重判与运维视图**：构建 `/admin/rejudge` 批次进度页、单提交多轮 `judge_attempts` 对比抽屉与 `/admin/system` 队列健康面板。
+- **`H0` ADR-0002 与迁移落地（已完成）**：编写 `docs/adr/0002-tiered-streams-and-rejudge.md` 与 `db/migrations/00009_outbox_attempts_and_rejudge.sql`（含 `00009 -> 00008 -> 00009` 回滚实测），固化 Outbox + Redis Streams 与 PostgreSQL `claim_token` 双保险边界。
+- **`H1` Outbox 发布器与优先级调度器（已完成）**：Worker 按 `contest > realtime > rejudge` 加权消费并防饥饿（Redis 不可用时回退 DB 优先级扫描），MiniServer 与实库集成测试已通过。
+- **`H2` 单条/批量重判与统计一致性（已完成）**：重判前归档旧结论至 `judge_attempts`，按当前激活 `testset_id` 重跑，支持批量进度与 `CANCELLED` 取消任务，Go 单测与 PostgreSQL 集成测试已通过。
+- **`H3` `float_eps` 误差比较器（已完成）**：支持配置 `abs_eps` / `rel_eps`（默认 `1e-6`，拦截 `NaN`/`Inf`），新增双语言浮点夹具与 Worker 判题/验题单测。
+- **`H4` 管理端重判与运维视图（已完成）**：构建 `/admin/rejudge` 批次进度页、单提交多轮 `judge_attempts` 对比抽屉、`/admin/system` 队列健康面板、测试集 `float_eps` 面板与 [h4-rejudge-and-float.spec.ts](file:///home/awdec/myoj/tests/e2e/h4-rejudge-and-float.spec.ts)；`apps/web/src/routeTree.gen.ts` 已同步更新，验证记录见 `../docs/RELEASE_V0_5.md` §3。详细记录见 `../report/2026-11-26/v0_5_implementation_report.md` 与 `../docs/RELEASE_V0_5.md`。
 
 ---
 

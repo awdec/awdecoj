@@ -2,7 +2,8 @@
 
 现代化在线判题系统，已打通 **题库 → 登录 → 代码编辑 → 提交 → 真实沙箱判题 → SSE 状态推送 → 结果与个人统计** 完整链路。
 
-- 当前基线：**V0.4（G0–G4）已完成验收**，下一阶段为 **V0.5（H0–H4）分级队列与重判系统**。
+- 当前基线：**V0.5（H0–H4）已完成验收**，下一阶段为 **V1.0（R0–R4）工作台总览首页、安全门禁与正式发布**。
+- V0.5 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md) · [`ADR-0002`](./docs/adr/0002-tiered-streams-and-rejudge.md)
 - V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
 - V0.2 规格与验收：[`modern_oj_v0_2_spec.md`](./ToDoList/modern_oj_v0_2_spec.md) · [`RELEASE_V0_2.md`](./docs/RELEASE_V0_2.md) · [`ADR-0001`](./docs/adr/0001-queue-and-realtime-in-v0-2.md)
