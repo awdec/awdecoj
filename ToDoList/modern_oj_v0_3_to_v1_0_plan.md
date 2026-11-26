@@ -1,6 +1,6 @@
 # Modern OJ — V0.3 至 V1.0 小版本规划任务书（附 V1.1 比赛衔接契约）
 
-> 状态：V0.3（F0–F4）与 V0.4（G0–G4）已验收 · V0.5（H0–H4）代码完成并经审查修订，准出标志已实测（见 `../docs/RELEASE_V0_5.md` §3）· 下一阶段 V1.0（R0）
+> 状态：**V0.3（F0–F4）、V0.4（G0–G4）、V0.5（H0–H4）与 V1.0（R0–R4，`v1.0.0`）已全部完成验收**（见 `../docs/RELEASE_V1_0.md`）· 下一阶段 V1.1 比赛系统
 > 制定日期：2026-11-26
 > 已完成基线：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)（D0–D4） · [`modern_oj_v0_2_spec.md`](./modern_oj_v0_2_spec.md)（E0–E4，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
 > 上位路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
@@ -32,7 +32,7 @@ flowchart LR
 | **V0.3** | `F0–F4` | 全站登录拦截、邀请码注册（邮箱选填）、会话吊销、历史匿名数据归档 `admin`、RBAC + 审计、个人主页 | `00006_users_auth_invites_and_audit.sql` | 未登录访问任意业务页均跳 `/login`；邀请码注册/吊销/越权拦截与 E2E 全绿 |
 | **V0.4** | `G0–G4` | S3/MinIO 私有测试包、Worker CAS 磁盘缓存、ZIP 安全上传、题目/标签后台 | `00007_problem_versions_and_testsets.sql` | 后台零 SQL 新建含隐藏 ZIP 测试包题目并双语言标程验题通过 |
 | **V0.5** | `H0–H4` | Outbox + Redis Streams 高低优队列、单条/整题重判、`judge_attempts`、`float_eps` 比较器 | `00009_outbox_attempts_and_rejudge.sql`、`00010_judge_attempts_checker_snapshot.sql` | 整题重判百条旧提交期间，前台新提交仍保持低延迟优先完成 |
-| **V1.0** | `R0–R4` | 登录后总览首页 `/`、`Ctrl+K` 命令面板、防滥用/XSS 审计、PG+S3 联合冷备恢复演练 | `00009_v1_quotas_and_indexes.sql`（按需） | 首屏 JS gzip `≤ 250 KiB`、Web Vitals 达标、安全与灾备演练签收 |
+| **V1.0** | `R0–R4` | 登录后总览首页 `/`、`Ctrl+K` 命令面板、防滥用/XSS 审计、最小权限拆分、PG+对象存储联合冷备恢复演练 | `00011`、`00012`、`00013` | 首屏 JS gzip `≤ 250 KiB`、Web Vitals 达标、安全与灾备演练签收（已达成） |
 
 ---
 
@@ -145,20 +145,20 @@ flowchart LR
 - **必做**：登录态训练总览首页 `/`（及高质感品牌登录门户 `/login`）、全局 `Ctrl/Cmd + K` 命令面板、防滥用配额与 XSS 审查、数据库/对象存储最小权限账号拆分、PostgreSQL + 对象存储联合备份恢复演练、全站性能预算达标与 `docs/RELEASE_V1_0.md` 签收。
 
 ### 4.2 子任务拆解
-- **`R0` 品牌登录门户与训练总览首页 `/` + 命令面板**：
-  - 未登录入口 `/login` 融合品牌视觉与平台简介；登录后 `/` 呈现个人训练总览（继续上次未完草稿、推荐题单、近期提交动态、全站判题吞吐脉搏）；
-  - 全局 `Ctrl/Cmd + K` 快速搜题、跳转页面、切换主题；
-  - CI 构建增加常规页首屏核心 JS gzip `≤ 250 KiB` 自动断言。
-- **`R1` 防滥用配额与内容安全审查**：
-  - 限制单用户并发在途提交上限（如同时最多 3 条 `PENDING/COMPILING/RUNNING`）与日配额，防单账号占满沙箱算力；
-  - 对题面 Markdown、用户名/昵称、个人简介、邀请码备注与标签名执行严格白名单清洗及危险协议拦截测试。
-- **`R2` 最小权限拆分与沙箱红队复审**：
-  - 拆分 `oj_migrator`（DDL）与 `oj_app` / `oj_worker`（最小表级 DML，Worker 禁止读取 `users`、`user_sessions`、`invitation_codes`）；
-  - 完成独立 Judge VM 网络禁出站、cgroup v2 内存/PID 炸弹、文件句柄与符号链接逃逸红队回归。
-- **`R3` 联合备份恢复演练与监控告警**：
-  - 交付并实测 `scripts/backup-all.sh` 与 `scripts/restore-all.sh`（PostgreSQL + 对象存储测试包跨介质 SHA-256 对账恢复）及 `infra/monitoring/alerts.yaml`。
-- **`R4` 性能基准、跨浏览器回归与 V1.0 签收**：
-  - 执行 k6 混合压测与 Core Web Vitals（`LCP ≤ 2.5s`、`INP ≤ 200ms`、`CLS ≤ 0.1`）验收，输出 `docs/RELEASE_V1_0.md` 并发布 `v1.0.0`。
+- **`R0` 品牌登录门户与训练总览首页 `/` + 命令面板（已完成）**：
+  - 未登录入口 `/login` 全站拦截回跳；登录后 `/` 呈现个人训练总览（继续上次未完草稿、推荐题单、近期提交动态、全站判题吞吐脉搏 `GET /api/v1/stats/judge-activity`）；
+  - 全局 `Ctrl/Cmd + K` 快速搜题、跳转页面、切换主题（后台入口按角色隔离）；
+  - CI 构建自动断言常规页首屏核心 JS gzip `≤ 250 KiB`（实测最重常规页 `158.5 KiB`）。详见 `../report/2026-11-26/v1_0_r0_report.md`。
+- **`R1` 防滥用配额与内容安全审查（已完成）**：
+  - 限制单用户并发在途提交上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 自然日配额（`SUBMIT_DAILY_QUOTA=200`），事务咨询锁防并发穿透，管理端重判不占用用户配额；
+  - 对题面 Markdown、昵称、个人简介、邀请码备注与标签名执行前后端白名单清洗及危险协议拦截。详见 `../report/2026-11-26/v1_0_r1_report.md`。
+- **`R2` 最小权限拆分与沙箱红队复审（已完成）**：
+  - 迁移 `00013` 与 `make db-init-roles` 拆分 `oj_migrator`（DDL）与 `oj_app` / `oj_worker`（最小表级 DML，Worker 对 `users`、`user_sessions`、`invitation_codes`、`audit_logs` 零权限）；
+  - 收紧运行期 `ProcLimit=8`，完成网络禁出站、cgroup v2 内存/PID 炸弹、文件句柄与符号链接逃逸红队回归（`make verify-sandbox`）。详见 `../report/2026-11-26/v1_0_r2_report.md`。
+- **`R3` 联合备份恢复演练与监控告警（已完成）**：
+  - 交付并实测 `scripts/backup-all.sh`、`scripts/restore-all.sh`、`apps/api/cmd/backup-tool` 与 `make backup-drill`（PostgreSQL + 对象存储跨介质 SHA-256 对账与篡改拒绝）及 `infra/monitoring/alerts.yaml`。详见 `../report/2026-11-26/v1_0_r3_report.md`。
+- **`R4` 性能基准、跨浏览器回归与 V1.0 签收（已完成）**：
+  - 完成混合负载 + SSE 压测（题库/统计 `p95 < 10ms`）、Chromium/Firefox/WebKit 跨浏览器回归与 Core Web Vitals（`LCP ≤ 2.5s`、`INP ≤ 200ms`、`CLS ≤ 0.1`）实测，补齐生产编排/Nginx/CI 终审加固，输出 `../docs/RELEASE_V1_0.md` 并签收 `v1.0.0`。详见 `../report/2026-11-26/v1_0_r4_report.md` 与 `../report/2026-11-26/v1_0_final_acceptance_report.md`。
 
 ---
 

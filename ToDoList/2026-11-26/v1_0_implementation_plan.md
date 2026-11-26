@@ -75,3 +75,9 @@ V0.5 遗留的两项不在本计划范围内重复展开，但会影响 R4 签�
 - [x] R2 已完成验收（2026-11-26，PostgreSQL 三角色最小权限迁移与实库 `oj_worker`/`oj_app` 权限断言测试、`go-judge` 沙箱红队回归通过）——详情见 `report/2026-11-26/v1_0_r2_report.md`
 - [x] R3 已完成验收（2026-11-26，联合备份恢复脚本、跨介质 SHA-256 对账、Prometheus 告警规则与宿主机 `make backup-drill` `BACKUP_DRILL_PASS`）——详情见 `report/2026-11-26/v1_0_r3_report.md`
 - [x] R4 已完成验收（2026-11-26，`make check` 全绿、混合+SSE 压测达标、Chromium/Firefox/WebKit 回归 `48 passed / 3 skipped` 与 CWV 实测全部达标，版本号升至 `1.0.0`）——详情见 `report/2026-11-26/v1_0_r4_report.md`与 `docs/RELEASE_V1_0.md`
+- [x] **V1.0 终审收尾与正式上线签收（`v1.0.0`）**——详情见 `report/2026-11-26/v1_0_final_acceptance_report.md` 与 `docs/RELEASE_V1_0.md`：
+  1. 修复 CI `compose` 任务缺失 `MIGRATOR_DATABASE_URL` / `APP_DATABASE_URL` / `WORKER_DATABASE_URL` 及 `go` 任务未开启 `REQUIRE_REDIS_TESTS=1` 的问题；
+  2. 修复生产编排 `infra/compose.prod.app.yaml`（`api` 连接带密码 Redis、补齐 `OBJSTORE_*` 私有对象存储变量、`migrate` 联动 `testset-archive`）及 `infra/Dockerfile.api`（补齐 `testset-archive`、`admin-bootstrap`、`backup-tool` 二进制）；
+  3. 修复生产 Nginx `infra/nginx/modern-oj.conf` 对 64 MiB ZIP 测试包上传接口的 `client_max_body_size` / 超时限制，以及 API `handleUploadAdminProblemTestSet` 的 `ResponseController` 读写截止时间；
+  4. 同步 `contracts/openapi.yaml` 版本至 `1.0.0`，更新 `AGENTS.md`、`README.md`、`ToDoList/modern_oj_v0_3_to_v1_0_plan.md` 与两份 `docs/runbooks/*.md` 至 V1.0 正式发布基线；
+  5. 复跑全量 Go `-race` 实库/沙箱/Redis 测试、`v13 -> v3 -> v13` 迁移回滚演练、`verify-sandbox`、`verify-judge`、`verify-concurrency`、`verify-rejudge`、混合 SSE 压测与跨介质备份对账，出具终审验收报告并创建本地 `v1.0.0` 标签。

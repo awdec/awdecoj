@@ -66,7 +66,9 @@ jobs:
       DATABASE_URL: postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable
       TEST_DATABASE_URL: postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable
       REDIS_URL: redis://127.0.0.1:6379/0
+      TEST_REDIS_URL: redis://127.0.0.1:6379/0
       REQUIRE_DB_TESTS: "1"
+      REQUIRE_REDIS_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -86,6 +88,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgres://oj:secret@postgres:5432/modern_oj
+      MIGRATOR_DATABASE_URL: postgres://oj_migrator:secret-migrator@postgres:5432/modern_oj
+      APP_DATABASE_URL: postgres://oj_app:secret-app@postgres:5432/modern_oj
+      WORKER_DATABASE_URL: postgres://oj_worker:secret-worker@10.0.0.2:5432/modern_oj
       POSTGRES_USER: oj
       POSTGRES_PASSWORD: secret
       REDIS_PASSWORD: secret

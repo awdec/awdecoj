@@ -87,7 +87,7 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 	parsedURL.RawQuery = q.Encode()
 	scopedDB := parsedURL.String()
 
-	// 1. Migration Up -> DownTo(3) rollback drill -> Up(7) re-apply.
+	// 1. Migration Up -> DownTo(3) rollback drill -> Up(13) re-apply.
 	sqlDB, err := sql.Open("pgx", scopedDB)
 	if err != nil {
 		t.Fatalf("open sql.DB: %v", err)
@@ -105,7 +105,7 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 		t.Fatalf("re-apply migrations.Up: %v", err)
 	}
 	_ = sqlDB.Close()
-	t.Log("PASS: migration rollback drill (v7 -> v3 -> v7) succeeded")
+	t.Log("PASS: migration rollback drill (v13 -> v3 -> v13) succeeded")
 
 	archivePool, err := pgxpool.New(ctx, scopedDB)
 	if err != nil {
@@ -169,6 +169,9 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 		"API_METRICS_ADDR="+apiMetricsAddr,
 		"DATABASE_URL="+scopedDB,
 		"REDIS_URL="+miniRedis.URL(),
+		"OBJSTORE_DRIVER=file",
+		"OBJSTORE_FILE_ROOT="+objectRoot,
+		"SUBMIT_DAILY_QUOTA=1000",
 		"SUBMIT_RATE_IP_PER_MIN=100",
 		"SUBMIT_RATE_SESSION_PER_MIN=50",
 		"SAMPLE_RATE_IP_PER_MIN=30",

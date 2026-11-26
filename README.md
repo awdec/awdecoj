@@ -1,8 +1,9 @@
 # Modern OJ
 
-现代化在线判题系统，已打通 **题库 → 登录 → 代码编辑 → 提交 → 真实沙箱判题 → SSE 状态推送 → 结果与个人统计** 完整链路。
+现代化在线判题系统（**V1.0.0 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
-- 当前基线：**V0.5（H0–H4）已完成验收**，下一阶段为 **V1.0（R0–R4）工作台总览首页、安全门禁与正式发布**。
+- 当前基线：**V1.0（R0–R4，`v1.0.0`）已完成验收并具备上线条件**；下一阶段为 **V1.1 ICPC 比赛系统**。
+- V1.0 发行与运维手册：[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) · [`v1_0_implementation_plan.md`](./ToDoList/2026-11-26/v1_0_implementation_plan.md)
 - V0.5 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md) · [`ADR-0002`](./docs/adr/0002-tiered-streams-and-rejudge.md)
 - V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
@@ -10,45 +11,36 @@
 - V0.1 规格与记录：[`modern_oj_demo_v0_1_spec.md`](./ToDoList/modern_oj_demo_v0_1_spec.md) · [`DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
 - 总体路线：[`modern_oj_roadmap_v1.md`](./ToDoList/modern_oj_roadmap_v1.md)
 
-> 安全边界：默认仅限本地/受控环境。API 永不执行用户代码；Worker 只通过内网调用 go-judge；本地 go-judge 仅监听 `127.0.0.1:5050`。正式公开前必须完成独立隔离与安全评审。
+> 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 当前能力
+## 核心能力（V1.0.0）
 
-- **账号与权限**：全站登录门禁、用户名/密码/邀请码注册、Argon2id 密码哈希、30 天可吊销会话、CSRF 防护、独立认证限流。
-- **个人中心**：个人资料、修改密码、吊销其他设备会话、AC 统计、语言分布、365 天提交热力图与近期提交。
-- **管理功能**：RBAC（`user` / `problem_setter` / `admin`）、邀请码与账号管理、审计日志、管理员全站提交视角。
-- **题库与工作台**：8 道真实数据库题目，搜索、难度/标签筛选、分页与完成状态；Markdown + KaTeX 题面；桌面双栏与移动端 Tab。
-- **编辑器**：CodeMirror 6，C++20 / Python 3 按语言懒加载，字号、明暗主题、快捷键、按用户/题目/语言隔离的本地草稿。
-- **真实判题**：独立 Worker 原子认领、租约续期与故障恢复，通过 go-judge 编译运行，支持 AC/WA/TLE/MLE/RE/OLE/CE/SE 与脱敏测试点明细。
-- **提交与自测**：提交历史、筛选、代码回填、公开样例与自定义短输入沙箱自测；SSE 实时状态推送，断连自动降级轮询。
-- **基础设施**：PostgreSQL 权威状态、Redis 共享限流与事件广播、全链路 `X-Request-ID`、内网 Prometheus 指标、生产双层 Compose 拓扑。
-- **V0.4（G0–G4）**：本地 `file://` 与 S3/MinIO 私有对象存储、题目/测试集不可变版本、`P1001`–`P1008` 56 点幂等归档、ZIP 安全解析、Worker CAS 缓存、`/admin/problems` 可视化出题工作台（Markdown+KaTeX 实时预览、拖拽上传、脱敏 manifest、公开发布/归档）与 `go-judge` 标程一键验题；公开端严格过滤 `PUBLIC` 题目且不泄露隐藏测试点。
-
-历史匿名提交与自测已在 V0.3 迁移中统一归档至内置 `admin` 账号。
+- **训练总览与全局命令面板（V1.0 R0）**：登录后首页 `/` 聚合个人解题统计、本机未完草稿续写、推荐题单、近期提交与近 24 小时全站判题吞吐脉搏；`Ctrl/Cmd + K` 全局搜题、跳页与切换主题；常规页首屏核心 JS 严格守住 `≤ 250 KiB gzip` 门禁。
+- **账号、防滥用与内容安全（V0.3 + V1.0 R1）**：全站登录门禁、邀请码原子核销注册、Argon2id 口令哈希、30 天可吊销会话、CSRF 防护、认证与提交 Redis 限流、单用户并发在途上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 日配额（`SUBMIT_DAILY_QUOTA=200`）、前后端 HTML/Markdown 白名单清洗。
+- **个人中心与 RBAC 审计（V0.3）**：`/users/$username` 个人资料、修改密码、吊销其他设备会话、AC 统计、语言分布、365 天提交热力图；`user` / `problem_setter` / `admin` 角色守卫与 `audit_logs` 留痕。
+- **私有对象存储与可视化出题后台（V0.4）**：`file://` 与 S3/MinIO 双驱动私有测试包、ZIP 安全解析（防路径穿越/符号链接/压缩炸弹）、题目与测试集不可变版本、Worker 本地 `0700` CAS 缓存、`/admin/problems` 双栏预览工作台与 `go-judge` 标程一键验题。
+- **分级队列、重判中心与浮点比较器（V0.5）**：Transactional Outbox + Redis Streams 三级优先级调度（`contest > realtime > rejudge`，Redis 故障自动回退 DB 扫描）、单条/整题批量重判与取消、`judge_attempts` 历次评测对比抽屉、`standard` 与 `float_eps`（拦截 `NaN`/`Inf`）比较器、`/admin/rejudge` 与 `/admin/system` 运维监控。
+- **真实沙箱判题与生产灾备（V0.1–V0.2 + V1.0 R2/R3）**：C++20 / Python 3 真实沙箱编译运行（AC/WA/TLE/MLE/RE/OLE/CE/SE + 脱敏单点明细）、在线样例自测、SSE 实时流与短轮询降级；PostgreSQL `oj_migrator` / `oj_app` / `oj_worker` 最小权限拆分、`ProcLimit=8` 沙箱红队套件、PostgreSQL + 对象存储跨介质 SHA-256 备份恢复演练与 Prometheus 告警规则。
 
 ## 架构
 
 ```mermaid
 flowchart LR
-  U[浏览器 React SPA] -->|REST /api/v1| API[Go API · chi]
-  U -->|SSE + 轮询降级| API
-  API --> DB[(PostgreSQL)]
-  API --> R[(Redis)]
-  W[独立 Judge Worker] -->|SKIP LOCKED 认领| DB
-  W -->|发布状态事件| R
-  W -->|内网 HTTP| J[go-judge 沙箱]
-  J -->|编译与执行结果| W
-  W -->|verdict / 资源统计| DB
+  U[浏览器 React 19 SPA] -->|HTTPS REST /api/v1| N[Nginx / Vite Proxy]
+  U -->|SSE + 轮询降级| N
+  N --> API[Go API · chi]
+  API -->|oj_app| DB[(PostgreSQL 18)]
+  API -->|Outbox Relay / 限流| R[(Redis 7 Streams & Pub/Sub)]
+  API -->|上传测试包 / 读取公开样例| OBJ[(私有对象存储 S3 / file)]
+  W[独立 Judge Worker] -->|XREADGROUP 分级消费 / PubSub| R
+  W -->|oj_worker SKIP LOCKED + 租约| DB
+  W -->|下载并 CAS 缓存测试集| OBJ
+  W -->|内网 HTTP + JUDGE_TOKEN| J[独立节点 go-judge 沙箱]
 ```
-
-- **Web**：展示、交互、草稿与 API 缓存，接触不到隐藏测试数据。
-- **API**：鉴权、题库、提交、自测、限流与管理接口；不编译、不运行用户代码。
-- **Worker**：独立进程，认领任务、续租、调用 go-judge、写回真实 verdict 与资源统计。
-- **PostgreSQL**：业务权威状态与当前任务认领队列；**Redis** 负责共享限流与 SSE 事件广播。
 
 ## 技术栈
 
-React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6 · react-markdown + KaTeX · Go 1.27 + chi · PostgreSQL 18 + pgx + sqlc + goose · Redis · 独立 Go Judge Worker + go-judge v1.14 · Docker Compose · Vitest / Playwright / go test。
+React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4 + shadcn/ui 风格组件 · Motion · CodeMirror 6 · react-markdown + KaTeX · Go 1.27 + chi · PostgreSQL 18 + pgx + sqlc + goose · Redis 7（Streams + Pub/Sub）· S3/MinIO 兼容对象存储 · 独立 Go Judge Worker + go-judge v1.14.1 · Docker Compose · Vitest / Playwright（Chromium · Firefox · WebKit）/ go test / k6。
 
 ## 快速开始
 
@@ -71,57 +63,41 @@ corepack enable
 corepack prepare pnpm@12.23.0 --activate
 ```
 
-### 启动
+### 启动本地开发环境
 
 ```bash
 make setup          # 安装前端依赖、下载 Go 模块
-make dev            # PostgreSQL + Redis + 迁移 + go-judge + Worker + API + Web
+make dev            # PostgreSQL + Redis + 迁移与测试集归档 + go-judge + Worker + API + Web
 ```
 
-打开 <http://127.0.0.1:5173>，未登录访问业务页会跳转至 `/login`。`make dev` 会幂等初始化开发态管理员与邀请码；也可手动执行：
-
-```bash
-make admin-bootstrap
-```
-
-生产或共享环境必须通过 `OJ_ADMIN_PASSWORD` 设置强口令，不得沿用开发默认口令。
+打开 <http://127.0.0.1:5173>，未登录访问业务页会跳转至 `/login`。`make dev` 会幂等初始化开发态管理员（`admin` / `admin_dev_password`）与开发邀请码；生产环境必须通过 `OJ_ADMIN_PASSWORD` 设置强口令并按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 执行 `make db-init-roles`。
 
 ```bash
 curl -fsS http://127.0.0.1:8080/api/v1/healthz
 curl -fsS http://127.0.0.1:8080/api/v1/readyz
 ```
 
-健康检查当前返回版本 `0.4.0-g2`。按 `Ctrl-C` 停止 Worker/API/Web，`make dev-down` 停止数据库与 Redis。若未安装 go-judge，启动脚本会跳过 Worker，提交将保持 PENDING。
+健康检查返回版本 `1.0.0`。按 `Ctrl-C` 停止 Worker/API/Web，`make dev-down` 停止数据库与 Redis 容器。
 
-### 核心 API
+### 核心 API 概览
 
 | 方法 | 路由 | 说明 |
 |---|---|---|
-| `POST` | `/api/v1/auth/register` | 用户名、密码、邀请码注册，邮箱选填 |
-| `POST` | `/api/v1/auth/login` / `/logout` | 登录与公开幂等登出 |
-| `GET` / `PATCH` | `/api/v1/me` | 当前用户资料与账号设置 |
-| `GET` | `/api/v1/problems` | 登录态题库分页、筛选与完成状态 |
-| `GET` | `/api/v1/problems/:slug` | 题面、限制与公开样例 |
+| `POST` | `/api/v1/auth/register` · `/login` · `/logout` | 邀请码注册、登录与公开幂等登出 |
+| `GET` / `PATCH` | `/api/v1/me` · `POST /api/v1/me/sessions/revoke-others` | 当前用户资料、改密与吊销其他会话 |
+| `GET` | `/api/v1/users/:username/profile` | 个人主页、统计与 365 天热力图 |
+| `GET` | `/api/v1/stats/judge-activity` | 近 24 小时按整点分桶判题吞吐与排队数 |
+| `GET` | `/api/v1/problems` · `/api/v1/problems/:slug` | 登录态题库筛选分页、公开题面与样例 |
 | `POST` | `/api/v1/problems/:slug/run-samples` | 公开样例或自定义短输入沙箱自测 |
-| `POST` / `GET` | `/api/v1/submissions` | 创建提交、查询当前用户提交历史 |
-| `GET` | `/api/v1/submissions/:id` | 提交详情、代码与脱敏测试点结果 |
-| `GET` | `/api/v1/submissions/:id/events` | 提交状态 SSE 事件流 |
-| `GET` | `/api/v1/users/:username/profile` | 个人主页与统计数据 |
-| `GET` | `/api/v1/healthz` / `/readyz` | 存活与依赖就绪检查 |
+| `POST` / `GET` | `/api/v1/submissions` · `/api/v1/submissions/:id` | 创建提交（含在途/日配额门禁）、列表与详情 |
+| `GET` | `/api/v1/submissions/:id/events` | 提交状态 SSE 实时事件流 |
+| `GET` / `POST` / `PUT` | `/api/v1/admin/problems/*` · `/admin/tags` | 出题草稿、ZIP 测试包上传、激活、标程验题与发布/归档 |
+| `POST` / `GET` | `/api/v1/admin/submissions/:id/rejudge` · `/admin/problems/:id/rejudge` · `/admin/rejudge-batches` | 单条/整题重判、任务取消与历次评测留痕 |
+| `GET` | `/api/v1/admin/system/queue-overview` | 三级队列积压、未发布 Outbox 与过期租约监控 |
+| `GET` / `POST` / `PATCH` | `/api/v1/admin/invitations` · `/admin/users` | 邀请码管理与用户启停/角色分配 |
+| `GET` | `/api/v1/healthz` · `/api/v1/readyz` | 存活与数据库就绪探针 |
 
-完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml) 为准。
-
-### 配置
-
-所有开发默认值开箱即用，无需 `.env`。需要覆盖时：
-
-```bash
-cp .env.example .env
-```
-
-`make` 会加载 `.env` 并导出给子进程，Compose 也会读取它。环境变量说明见 `.env.example`。
-
-对象存储默认使用 `OBJSTORE_DRIVER=file` 与 `OBJSTORE_FILE_ROOT=.data/objstore`，适合离线开发。S3/MinIO 部署需配置 `OBJSTORE_DRIVER=s3`、endpoint、region、bucket、凭据与 `OBJSTORE_S3_PATH_STYLE`；本地对象目录和凭据均不得提交。Worker CAS 默认位于 `.data/testset-cache`，容量默认 1 GiB，可通过 `WORKER_TESTSET_CACHE_DIR` 与 `WORKER_TESTSET_CACHE_MAX_BYTES` 调整。
+完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.0`）为准。
 
 ### 常用命令
 
@@ -129,74 +105,39 @@ cp .env.example .env
 |---|---|
 | `make setup` | 安装 Web 依赖、下载 Go 模块 |
 | `make dev` | 启动完整本地开发环境 |
-| `make judge` / `make worker` | 单独启动 go-judge / Worker |
-| `make admin-bootstrap` | 初始化 admin 并签发开发邀请码 |
-| `make verify-judge` | 双语言 16 个真实诊断夹具验收 |
-| `make test-e2e` | 运行 Playwright 端到端套件 |
-| `make verify-concurrency` | 10 个并发 AC 提交，验证不丢单 |
-| `make test-db` | PostgreSQL 事务、并发与故障恢复测试 |
-| `make dev-db` / `make dev-api` / `make dev-web` | 单独启动某一项 |
+| `make check` | 全量契约、ESLint、Prettier、TS、Vitest、Go vet/test、Web 构建、首屏体积预算与 6 个 Go 二进制编译 |
+| `make test-db` | PostgreSQL 实库事务、多 Worker 竞争、配额锁与最小权限角色测试（`-race`） |
+| `make verify-judge` | 双语言 21 组真实沙箱夹具验收（`standard` 16 组 + `float_eps` 5 组） |
+| `make verify-concurrency` | 10 并发 AC 提交验收（含在途配额 429 退避收敛） |
+| `make verify-rejudge` | 整题重判积压期间实时提交低延迟准出验收 |
+| `make verify-sandbox` | `go-judge` 生产编排核查与网络/内存/PID/FD/Symlink 红队回归 |
+| `make db-init-roles` | 幂等初始化 PostgreSQL `oj_migrator` / `oj_app` / `oj_worker` 三角色 |
+| `make backup-drill` | PostgreSQL + 对象存储全量备份、空库恢复、清库重恢复与篡改拒绝演练 |
+| `make test-e2e` | Playwright 三浏览器（Chromium / Firefox / WebKit）端到端与 Core Web Vitals 验收 |
 | `make migrate` / `make migrate-status` | 应用 goose 迁移并幂等归档测试集 / 查看迁移状态 |
-| `make contract-gen` / `make contract-check` | 生成或校验 OpenAPI 前端类型 |
-| `make check` | 全量 lint、格式、类型、测试与构建门禁 |
-| `make build` | 构建 Web、API、Worker、admin-bootstrap 与 testset-archive |
-| `make format` | Prettier + `go fmt` |
-| `make dev-down` / `make db-logs` | 停止依赖容器 / 查看 PostgreSQL 日志 |
+| `make contract-gen` / `make contract-check` | 生成或校验 OpenAPI 前端契约类型 |
 
-### 端口
+## 版本里程碑状态
 
-| 服务 | 地址 |
-|---|---|
-| Web (Vite) | <http://127.0.0.1:5173> |
-| API | <http://127.0.0.1:8080> |
-| PostgreSQL | `127.0.0.1:5432` |
-| Redis | `127.0.0.1:6379` |
-| go-judge | `127.0.0.1:5050`（仅本机） |
+| 版本 | 代号 | 内容 | 状态 |
+|---|---|---|---|
+| **V0.1** | `D0–D4` | 最小真实 C++20 判题闭环 | 已完成（[`DEMO_V0_1.md`](./docs/DEMO_V0_1.md)） |
+| **V0.2** | `E0–E4` | Python 3、单点明细、提交历史、在线自测、SSE、Redis 与双节点生产拓扑 | 已完成（[`RELEASE_V0_2.md`](./docs/RELEASE_V0_2.md)） |
+| **V0.3** | `F0–F4` | 全站登录门禁、邀请码注册、可吊销会话、RBAC、审计与个人主页 | 已完成（[`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)） |
+| **V0.4** | `G0–G4` | 私有对象存储、题目/测试集不可变版本、ZIP 安全上传、CAS 缓存与出题后台 | 已完成（[`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)） |
+| **V0.5** | `H0–H4` | Outbox + Redis Streams 分级队列、单条/整题重判、`judge_attempts` 与 `float_eps` | 已完成（[`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md)） |
+| **V1.0** | `R0–R4` | 训练总览首页、命令面板、配额与 XSS 防护、最小权限与红队、联合灾备与正式签收 | **已完成（[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md)）** |
+| **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 规划中 |
 
-## 版本状态
+## 运维与架构文档
 
-| 版本 | 内容 | 状态 |
-|---|---|---|
-| V0.1（D0–D4） | 最小真实 C++20 判题闭环 | 已完成 |
-| V0.2（E0–E4） | Python 3、测试点明细、提交历史、自测、SSE、Redis 与生产拓扑 | 已完成 |
-| V0.3（F0–F4） | 登录门禁、邀请码、会话、RBAC、审计与个人主页 | 已完成 |
-| V0.4（G0–G4） | 私有对象存储、题目版本化、ZIP 上传、CAS 与出题后台 | G0–G2 已完成，G3 下一任务 |
-| V0.5（H0–H4） | Outbox + Redis Streams、重判与 `float_eps` | 未开始 |
-| V1.0（R0–R4） | 总览首页、命令面板、公网安全与正式发布 | 未开始 |
-
-## 质量门禁
-
-```bash
-make check
-make test-db
-make verify-judge
-make verify-concurrency
-make test-e2e
-```
-
-- `make check` 覆盖 OpenAPI 类型一致性、Web ESLint/Prettier/TypeScript/Vitest/Vite 构建，以及 Go vet/test/build。
-- 判题验收只接受真实 go-judge 执行结果，覆盖双语言 verdict、大产物、输出超限与 JSON 转义边界。
-- Playwright 覆盖认证、权限、个人中心、题库、草稿、真实 AC/CE、SSE、跨账号隔离与移动端。
-- CI 配置位于 `.github/workflows/ci.yml`。
-
-## 常见问题
-
-- **`docker compose up` 拉取镜像失败**：Docker daemon 不继承终端代理，请为 Docker 配置代理或预先加载所需镜像。
-- **`pnpm` 报 Node 版本不满足**：确认 `node --version` 为 24+；使用 nvm 时执行 `nvm use`。
-- **端口被占用**：检查 Web 5173、API 8080、PostgreSQL 5432、Redis 6379 与 go-judge 5050。
-- **Playwright 没有浏览器**：运行 `pnpm --dir apps/web exec playwright install chromium`；也可设置 `PLAYWRIGHT_CHROMIUM_PATH=/snap/bin/chromium`。
-- **接口返回 401**：先登录；健康检查与认证公开端点除外，V0.3 起业务 API 均要求登录。
-- **提交返回 429**：触发了 IP/用户限流，等待 `Retry-After` 指定的秒数，或调整开发环境限流配置。
-
-## 文档
-
-- [V0.3–V1.0 小版本任务书](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md)
-- [V0.3 发布验收报告](./docs/RELEASE_V0_3.md)
-- [总体路线图 V1.0](./ToDoList/modern_oj_roadmap_v1.md)
-- [判题威胁模型与加固清单](./docs/runbooks/judge-threat-model-and-hardening.md)
-- [备份恢复与回滚手册](./docs/runbooks/backup-restore-and-rollback.md)
-- [AI Agent 约定](./AGENTS.md)
+- [V1.0 发布验收与运维交付手册](./docs/RELEASE_V1_0.md)
+- [判题威胁模型与原生 Ubuntu 加固清单](./docs/runbooks/judge-threat-model-and-hardening.md)
+- [PostgreSQL + 对象存储联合备份恢复与迁移回滚手册](./docs/runbooks/backup-restore-and-rollback.md)
+- [ADR-0001：V0.2 队列与实时推送选型](./docs/adr/0001-queue-and-realtime-in-v0-2.md)
+- [ADR-0002：V0.5 分级 Redis Streams 与重判一致性](./docs/adr/0002-tiered-streams-and-rejudge.md)
+- [AI Agent 协作约定](./AGENTS.md)
 
 ## 许可
 
-尚未确定许可证。在明确之前，默认保留所有权利。
+尚未确定开源许可证。在明确之前，默认保留所有权利。

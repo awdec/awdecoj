@@ -8,7 +8,7 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency verify-rejudge dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
+.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency verify-rejudge verify-sandbox db-init-roles backup-drill dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
 
 help:
 	@printf '%s\n' \
@@ -17,9 +17,12 @@ help:
 		'make judge      仅启动本地 go-judge' \
 		'make worker     仅启动 Judge Worker' \
 		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具（含 float_eps 比较器）' \
-		'make test-e2e   运行 Playwright 端到端测试' \
+		'make test-e2e   运行 Playwright 端到端测试（Chromium/Firefox/WebKit）' \
 		'make verify-concurrency 10 个并发 AC 提交验收' \
 		'make verify-rejudge 整题重判期间实时提交延迟验收（V0.5 准出标志）' \
+		'make verify-sandbox 运行 go-judge 沙箱红队与隔离回归（V1.0 R2）' \
+		'make db-init-roles 初始化 PostgreSQL 最小权限三角色（oj_migrator/oj_app/oj_worker）' \
+		'make backup-drill 执行 PostgreSQL + 对象存储联合备份恢复与篡改演练（V1.0 R3）' \
 		'make test-db    运行 PostgreSQL 多 Worker 竞争与故障注入测试' \
 		'make contract-gen 从 contracts/openapi.yaml 生成前端契约类型' \
 		'make contract-check 校验前端契约类型与 OpenAPI 无漂移' \
@@ -124,8 +127,10 @@ build:
 	$(PNPM) --dir apps/web bundle:budget
 	$(GO) build -o bin/api ./apps/api/cmd/api
 	$(GO) build -o bin/judge-worker ./services/judge-worker/cmd/worker
+	$(GO) build -o bin/migrate ./apps/api/cmd/migrate
 	$(GO) build -o bin/admin-bootstrap ./apps/api/cmd/admin-bootstrap
 	$(GO) build -o bin/testset-archive ./apps/api/cmd/testset-archive
+	$(GO) build -o bin/backup-tool ./apps/api/cmd/backup-tool
 
 check: check-tools lint typecheck test build
 

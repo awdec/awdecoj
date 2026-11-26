@@ -470,6 +470,12 @@ func (s *Server) handleUploadAdminProblemTestSet(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Extend per-request deadlines beyond the default 20s/30s HTTP server limits
+	// so up to 64 MiB ZIP uploads can finish within the 60s route timeout.
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(75 * time.Second))
+	_ = rc.SetWriteDeadline(time.Now().Add(75 * time.Second))
+
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be multipart/form-data or application/json")
