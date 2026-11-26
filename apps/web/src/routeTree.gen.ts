@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AdminInvitationsRouteImport } from './routes/admin.invitations'
+import { Route as AdminRejudgeRouteImport } from './routes/admin.rejudge'
+import { Route as AdminSystemRouteImport } from './routes/admin.system'
 import { Route as ProblemsIndexRouteImport } from './routes/problems.index'
 import { Route as ProblemsSlugRouteImport } from './routes/problems.$slug'
 import { Route as SubmissionsIndexRouteImport } from './routes/submissions.index'
@@ -40,6 +42,16 @@ const RegisterRoute = RegisterRouteImport.update({
 const AdminInvitationsRoute = AdminInvitationsRouteImport.update({
   id: '/admin/invitations',
   path: '/admin/invitations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRejudgeRoute = AdminRejudgeRouteImport.update({
+  id: '/admin/rejudge',
+  path: '/admin/rejudge',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSystemRoute = AdminSystemRouteImport.update({
+  id: '/admin/system',
+  path: '/admin/system',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProblemsIndexRoute = ProblemsIndexRouteImport.update({
@@ -88,6 +100,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
+  '/admin/rejudge': typeof AdminRejudgeRoute
+  '/admin/system': typeof AdminSystemRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
@@ -102,6 +116,8 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
+  '/admin/rejudge': typeof AdminRejudgeRoute
+  '/admin/system': typeof AdminSystemRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
@@ -117,6 +133,8 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
+  '/admin/rejudge': typeof AdminRejudgeRoute
+  '/admin/system': typeof AdminSystemRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
@@ -133,6 +151,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/admin/invitations'
+    | '/admin/rejudge'
+    | '/admin/system'
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
@@ -147,6 +167,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/admin/invitations'
+    | '/admin/rejudge'
+    | '/admin/system'
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
@@ -161,6 +183,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/admin/invitations'
+    | '/admin/rejudge'
+    | '/admin/system'
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
@@ -176,6 +200,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   AdminInvitationsRoute: typeof AdminInvitationsRoute
+  AdminRejudgeRoute: typeof AdminRejudgeRoute
+  AdminSystemRoute: typeof AdminSystemRoute
   ProblemsSlugRoute: typeof ProblemsSlugRoute
   SubmissionsIdRoute: typeof SubmissionsIdRoute
   UsersUsernameRoute: typeof UsersUsernameRoute
@@ -214,6 +240,20 @@ declare module '@tanstack/react-router' {
       path: '/admin/invitations'
       fullPath: '/admin/invitations'
       preLoaderRoute: typeof AdminInvitationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/rejudge': {
+      id: '/admin/rejudge'
+      path: '/admin/rejudge'
+      fullPath: '/admin/rejudge'
+      preLoaderRoute: typeof AdminRejudgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/system': {
+      id: '/admin/system'
+      path: '/admin/system'
+      fullPath: '/admin/system'
+      preLoaderRoute: typeof AdminSystemRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/problems/': {
@@ -280,6 +320,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   AdminInvitationsRoute: AdminInvitationsRoute,
+  AdminRejudgeRoute: AdminRejudgeRoute,
+  AdminSystemRoute: AdminSystemRoute,
   ProblemsSlugRoute: ProblemsSlugRoute,
   SubmissionsIdRoute: SubmissionsIdRoute,
   UsersUsernameRoute: UsersUsernameRoute,

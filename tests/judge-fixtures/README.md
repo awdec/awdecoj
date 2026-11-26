@@ -22,4 +22,12 @@
 - `re.py`：`RE`（未捕获异常非零退出）
 - `ole.py`：`OLE`（连续输出 20 MiB 触发输出上限）
 
+## `float-eps/` 浮点比较器夹具
+
+用于 `make verify-judge` 在真实 `go-judge` 沙箱中验证 `float_eps` 比较器（`absEps = relEps = 1e-6`）。脚本首次运行时会创建并公开题目 `verify-float-eps`（读入 `a b`，输出 `a / b` 保留九位小数，两个测试点），之后复用：
+
+- `ac.cpp` / `ac.py`：`AC`（2/2 通过，输出与标准答案一致到九位小数）
+- `wa.cpp` / `wa.py`：`WA`（只保留四位小数，超出容差）
+- `wa_nan.cpp`：`WA`（输出 `nan`，即使与预期同为非数也被拒绝）
+
 > 安全约定：本目录仅存放公开诊断代码，严禁放入任何题目的隐藏测试点数据。

@@ -1,6 +1,11 @@
 import type { components } from "@/lib/api-contract.gen";
 
 export type ProblemVisibility = components["schemas"]["ProblemVisibility"];
+export type CheckerType = components["schemas"]["CheckerType"];
+export type CheckerConfig = components["schemas"]["CheckerConfig"];
+export type QueuePriority = components["schemas"]["QueuePriority"];
+export type AttemptTriggerReason = components["schemas"]["AttemptTriggerReason"];
+export type RejudgeBatchStatus = components["schemas"]["RejudgeBatchStatus"];
 export type AdminProblemListItem = components["schemas"]["AdminProblemListItem"];
 export type AdminProblemListResponse = components["schemas"]["AdminProblemListResponse"];
 export type AdminProblemVersion = components["schemas"]["AdminProblemVersion"];
@@ -17,3 +22,10 @@ export type VerifySolutionRequest = components["schemas"]["VerifySolutionRequest
 export type SolutionVerificationResponse = components["schemas"]["SolutionVerificationResponse"];
 export type AdminTagItem = components["schemas"]["AdminTagItem"];
 export type AdminTagListResponse = components["schemas"]["AdminTagListResponse"];
+export type RejudgeSubmissionResponse = components["schemas"]["RejudgeSubmissionResponse"];
+export type CancelSubmissionResponse = components["schemas"]["CancelSubmissionResponse"];
+export type JudgeAttempt = components["schemas"]["JudgeAttempt"];
+export type JudgeAttemptListResponse = components["schemas"]["JudgeAttemptListResponse"];
+export type RejudgeBatch = components["schemas"]["RejudgeBatch"];
+export type RejudgeBatchListResponse = components["schemas"]["RejudgeBatchListResponse"];
+export type QueueOverviewResponse = components["schemas"]["QueueOverviewResponse"];

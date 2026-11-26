@@ -69,7 +69,7 @@ func (q *Queries) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (Claim
 
 const claimSolutionVerification = `-- name: ClaimSolutionVerification :one
 WITH candidate AS (
-    SELECT sv.id, ts.archive_sha256, ts.storage_key
+    SELECT sv.id, ts.archive_sha256, ts.storage_key, ts.checker_type, ts.checker_config
     FROM solution_verifications sv
     JOIN test_sets ts ON ts.id = sv.testset_id AND ts.status = 'READY'
     WHERE sv.status = 'PENDING'
@@ -94,7 +94,9 @@ RETURNING
     sv.memory_limit_mb,
     sv.claim_token,
     c.archive_sha256,
-    c.storage_key
+    c.storage_key,
+    c.checker_type,
+    c.checker_config
 `
 
 type ClaimSolutionVerificationRow struct {
@@ -108,6 +110,8 @@ type ClaimSolutionVerificationRow struct {
 	ClaimToken    pgtype.UUID `json:"claim_token"`
 	ArchiveSha256 string      `json:"archive_sha256"`
 	StorageKey    string      `json:"storage_key"`
+	CheckerType   string      `json:"checker_type"`
+	CheckerConfig []byte      `json:"checker_config"`
 }
 
 func (q *Queries) ClaimSolutionVerification(ctx context.Context, leaseSeconds int32) (ClaimSolutionVerificationRow, error) {
@@ -124,6 +128,8 @@ func (q *Queries) ClaimSolutionVerification(ctx context.Context, leaseSeconds in
 		&i.ClaimToken,
 		&i.ArchiveSha256,
 		&i.StorageKey,
+		&i.CheckerType,
+		&i.CheckerConfig,
 	)
 	return i, err
 }
@@ -133,11 +139,14 @@ WITH candidate AS (
     SELECT
         s.id,
         s.problem_id,
+        (s.status <> 'PENDING')::bool AS was_recovery,
         COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
         (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
         ts.id AS testset_id,
         ts.archive_sha256,
-        ts.storage_key
+        ts.storage_key,
+        ts.checker_type,
+        ts.checker_config
     FROM submissions s
     JOIN problems p ON p.id = s.problem_id
     LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
@@ -145,7 +154,14 @@ WITH candidate AS (
         AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < $2::int
-    ORDER BY s.created_at
+    ORDER BY
+        (s.status <> 'PENDING') DESC,
+        CASE s.queue_priority
+            WHEN 'contest' THEN 1
+            WHEN 'realtime' THEN 2
+            ELSE 3
+        END,
+        s.created_at
     FOR UPDATE OF s SKIP LOCKED
     LIMIT 1
 )
@@ -154,7 +170,8 @@ SET status = 'COMPILING',
     current_case = 0,
     claim_token = gen_random_uuid(),
     lease_until = now() + make_interval(secs => $1::int),
-    attempt_count = s.attempt_count + 1
+    attempt_count = s.attempt_count + 1,
+    judge_attempt_seq = s.judge_attempt_seq + 1
 FROM candidate c
 WHERE s.id = c.id
 RETURNING
@@ -164,12 +181,18 @@ RETURNING
     s.source_code,
     s.total_count,
     s.attempt_count,
+    s.judge_attempt_seq,
+    s.queue_priority,
+    s.rejudge_batch_id,
     s.claim_token,
+    c.was_recovery,
     c.time_limit_ms,
     c.memory_limit_mb,
     c.testset_id,
     c.archive_sha256,
-    c.storage_key
+    c.storage_key,
+    c.checker_type,
+    c.checker_config
 `
 
 type ClaimSubmissionParams struct {
@@ -178,18 +201,24 @@ type ClaimSubmissionParams struct {
 }
 
 type ClaimSubmissionRow struct {
-	ID            uuid.UUID   `json:"id"`
-	ProblemID     int64       `json:"problem_id"`
-	Language      string      `json:"language"`
-	SourceCode    string      `json:"source_code"`
-	TotalCount    int32       `json:"total_count"`
-	AttemptCount  int32       `json:"attempt_count"`
-	ClaimToken    pgtype.UUID `json:"claim_token"`
-	TimeLimitMs   int32       `json:"time_limit_ms"`
-	MemoryLimitMb int32       `json:"memory_limit_mb"`
-	TestsetID     uuid.UUID   `json:"testset_id"`
-	ArchiveSha256 string      `json:"archive_sha256"`
-	StorageKey    string      `json:"storage_key"`
+	ID              uuid.UUID   `json:"id"`
+	ProblemID       int64       `json:"problem_id"`
+	Language        string      `json:"language"`
+	SourceCode      string      `json:"source_code"`
+	TotalCount      int32       `json:"total_count"`
+	AttemptCount    int32       `json:"attempt_count"`
+	JudgeAttemptSeq int32       `json:"judge_attempt_seq"`
+	QueuePriority   string      `json:"queue_priority"`
+	RejudgeBatchID  pgtype.UUID `json:"rejudge_batch_id"`
+	ClaimToken      pgtype.UUID `json:"claim_token"`
+	WasRecovery     bool        `json:"was_recovery"`
+	TimeLimitMs     int32       `json:"time_limit_ms"`
+	MemoryLimitMb   int32       `json:"memory_limit_mb"`
+	TestsetID       uuid.UUID   `json:"testset_id"`
+	ArchiveSha256   string      `json:"archive_sha256"`
+	StorageKey      string      `json:"storage_key"`
+	CheckerType     string      `json:"checker_type"`
+	CheckerConfig   []byte      `json:"checker_config"`
 }
 
 func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams) (ClaimSubmissionRow, error) {
@@ -202,14 +231,146 @@ func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams
 		&i.SourceCode,
 		&i.TotalCount,
 		&i.AttemptCount,
+		&i.JudgeAttemptSeq,
+		&i.QueuePriority,
+		&i.RejudgeBatchID,
 		&i.ClaimToken,
+		&i.WasRecovery,
 		&i.TimeLimitMs,
 		&i.MemoryLimitMb,
 		&i.TestsetID,
 		&i.ArchiveSha256,
 		&i.StorageKey,
+		&i.CheckerType,
+		&i.CheckerConfig,
 	)
 	return i, err
+}
+
+const claimSubmissionByID = `-- name: ClaimSubmissionByID :one
+WITH candidate AS (
+    SELECT
+        s.id,
+        s.problem_id,
+        (s.status <> 'PENDING')::bool AS was_recovery,
+        COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+        (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+        ts.id AS testset_id,
+        ts.archive_sha256,
+        ts.storage_key,
+        ts.checker_type,
+        ts.checker_config
+    FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
+    JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
+        AND ts.status = 'READY'
+    WHERE s.id = $2
+      AND (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
+      AND s.attempt_count < $3::int
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE submissions s
+SET status = 'COMPILING',
+    current_case = 0,
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => $1::int),
+    attempt_count = s.attempt_count + 1,
+    judge_attempt_seq = s.judge_attempt_seq + 1
+FROM candidate c
+WHERE s.id = c.id
+RETURNING
+    s.id,
+    s.problem_id,
+    s.language,
+    s.source_code,
+    s.total_count,
+    s.attempt_count,
+    s.judge_attempt_seq,
+    s.queue_priority,
+    s.rejudge_batch_id,
+    s.claim_token,
+    c.was_recovery,
+    c.time_limit_ms,
+    c.memory_limit_mb,
+    c.testset_id,
+    c.archive_sha256,
+    c.storage_key,
+    c.checker_type,
+    c.checker_config
+`
+
+type ClaimSubmissionByIDParams struct {
+	LeaseSeconds int32     `json:"lease_seconds"`
+	ID           uuid.UUID `json:"id"`
+	MaxAttempts  int32     `json:"max_attempts"`
+}
+
+type ClaimSubmissionByIDRow struct {
+	ID              uuid.UUID   `json:"id"`
+	ProblemID       int64       `json:"problem_id"`
+	Language        string      `json:"language"`
+	SourceCode      string      `json:"source_code"`
+	TotalCount      int32       `json:"total_count"`
+	AttemptCount    int32       `json:"attempt_count"`
+	JudgeAttemptSeq int32       `json:"judge_attempt_seq"`
+	QueuePriority   string      `json:"queue_priority"`
+	RejudgeBatchID  pgtype.UUID `json:"rejudge_batch_id"`
+	ClaimToken      pgtype.UUID `json:"claim_token"`
+	WasRecovery     bool        `json:"was_recovery"`
+	TimeLimitMs     int32       `json:"time_limit_ms"`
+	MemoryLimitMb   int32       `json:"memory_limit_mb"`
+	TestsetID       uuid.UUID   `json:"testset_id"`
+	ArchiveSha256   string      `json:"archive_sha256"`
+	StorageKey      string      `json:"storage_key"`
+	CheckerType     string      `json:"checker_type"`
+	CheckerConfig   []byte      `json:"checker_config"`
+}
+
+func (q *Queries) ClaimSubmissionByID(ctx context.Context, arg ClaimSubmissionByIDParams) (ClaimSubmissionByIDRow, error) {
+	row := q.db.QueryRow(ctx, claimSubmissionByID, arg.LeaseSeconds, arg.ID, arg.MaxAttempts)
+	var i ClaimSubmissionByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProblemID,
+		&i.Language,
+		&i.SourceCode,
+		&i.TotalCount,
+		&i.AttemptCount,
+		&i.JudgeAttemptSeq,
+		&i.QueuePriority,
+		&i.RejudgeBatchID,
+		&i.ClaimToken,
+		&i.WasRecovery,
+		&i.TimeLimitMs,
+		&i.MemoryLimitMb,
+		&i.TestsetID,
+		&i.ArchiveSha256,
+		&i.StorageKey,
+		&i.CheckerType,
+		&i.CheckerConfig,
+	)
+	return i, err
+}
+
+const closeOpenJudgeAttempts = `-- name: CloseOpenJudgeAttempts :exec
+UPDATE judge_attempts
+SET verdict = COALESCE(verdict, $1::text),
+    finished_at = COALESCE(finished_at, now())
+WHERE submission_id = $2
+  AND finished_at IS NULL
+`
+
+type CloseOpenJudgeAttemptsParams struct {
+	Verdict      *string   `json:"verdict"`
+	SubmissionID uuid.UUID `json:"submission_id"`
+}
+
+// A NULL verdict keeps the interrupted attempt unjudged (admin cancellation); otherwise it is recorded
+// as the given system-error verdict.
+func (q *Queries) CloseOpenJudgeAttempts(ctx context.Context, arg CloseOpenJudgeAttemptsParams) error {
+	_, err := q.db.Exec(ctx, closeOpenJudgeAttempts, arg.Verdict, arg.SubmissionID)
+	return err
 }
 
 const countSubmissionsByStatus = `-- name: CountSubmissionsByStatus :many
@@ -305,6 +466,48 @@ func (q *Queries) ExtendSubmissionLease(ctx context.Context, arg ExtendSubmissio
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const finishJudgeAttempt = `-- name: FinishJudgeAttempt :exec
+UPDATE judge_attempts
+SET verdict = $1,
+    passed_count = $2,
+    total_count = $3,
+    time_ms = $4,
+    memory_kb = $5,
+    compile_log = $6,
+    judge_env_version = $7,
+    results_json = $8,
+    finished_at = now()
+WHERE submission_id = $9
+  AND attempt_no = (SELECT judge_attempt_seq FROM submissions WHERE id = $9)
+`
+
+type FinishJudgeAttemptParams struct {
+	Verdict         *string   `json:"verdict"`
+	PassedCount     int32     `json:"passed_count"`
+	TotalCount      int32     `json:"total_count"`
+	TimeMs          *int32    `json:"time_ms"`
+	MemoryKb        *int32    `json:"memory_kb"`
+	CompileLog      *string   `json:"compile_log"`
+	JudgeEnvVersion *string   `json:"judge_env_version"`
+	ResultsJson     []byte    `json:"results_json"`
+	SubmissionID    uuid.UUID `json:"submission_id"`
+}
+
+func (q *Queries) FinishJudgeAttempt(ctx context.Context, arg FinishJudgeAttemptParams) error {
+	_, err := q.db.Exec(ctx, finishJudgeAttempt,
+		arg.Verdict,
+		arg.PassedCount,
+		arg.TotalCount,
+		arg.TimeMs,
+		arg.MemoryKb,
+		arg.CompileLog,
+		arg.JudgeEnvVersion,
+		arg.ResultsJson,
+		arg.SubmissionID,
+	)
+	return err
 }
 
 const finishSampleRun = `-- name: FinishSampleRun :execrows
@@ -441,7 +644,7 @@ func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionPara
 }
 
 const getActiveTestSetForJudge = `-- name: GetActiveTestSetForJudge :one
-SELECT ts.id, ts.archive_sha256, ts.storage_key
+SELECT ts.id, ts.archive_sha256, ts.storage_key, ts.checker_type, ts.checker_config
 FROM problems p
 JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
 WHERE p.id = $1
@@ -451,13 +654,83 @@ type GetActiveTestSetForJudgeRow struct {
 	ID            uuid.UUID `json:"id"`
 	ArchiveSha256 string    `json:"archive_sha256"`
 	StorageKey    string    `json:"storage_key"`
+	CheckerType   string    `json:"checker_type"`
+	CheckerConfig []byte    `json:"checker_config"`
 }
 
 func (q *Queries) GetActiveTestSetForJudge(ctx context.Context, problemID int64) (GetActiveTestSetForJudgeRow, error) {
 	row := q.db.QueryRow(ctx, getActiveTestSetForJudge, problemID)
 	var i GetActiveTestSetForJudgeRow
-	err := row.Scan(&i.ID, &i.ArchiveSha256, &i.StorageKey)
+	err := row.Scan(
+		&i.ID,
+		&i.ArchiveSha256,
+		&i.StorageKey,
+		&i.CheckerType,
+		&i.CheckerConfig,
+	)
 	return i, err
+}
+
+const getSubmissionBatchID = `-- name: GetSubmissionBatchID :one
+SELECT rejudge_batch_id
+FROM submissions
+WHERE id = $1
+`
+
+func (q *Queries) GetSubmissionBatchID(ctx context.Context, id uuid.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getSubmissionBatchID, id)
+	var rejudge_batch_id pgtype.UUID
+	err := row.Scan(&rejudge_batch_id)
+	return rejudge_batch_id, err
+}
+
+const insertJudgeAttempt = `-- name: InsertJudgeAttempt :exec
+INSERT INTO judge_attempts (
+    submission_id,
+    attempt_no,
+    trigger_reason,
+    rejudge_batch_id,
+    testset_id,
+    worker_id,
+    checker_type,
+    checker_config
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7,
+    $8::jsonb
+)
+ON CONFLICT (submission_id, attempt_no) DO NOTHING
+`
+
+type InsertJudgeAttemptParams struct {
+	SubmissionID   uuid.UUID   `json:"submission_id"`
+	AttemptNo      int32       `json:"attempt_no"`
+	TriggerReason  string      `json:"trigger_reason"`
+	RejudgeBatchID pgtype.UUID `json:"rejudge_batch_id"`
+	TestsetID      pgtype.UUID `json:"testset_id"`
+	WorkerID       string      `json:"worker_id"`
+	CheckerType    string      `json:"checker_type"`
+	CheckerConfig  []byte      `json:"checker_config"`
+}
+
+func (q *Queries) InsertJudgeAttempt(ctx context.Context, arg InsertJudgeAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertJudgeAttempt,
+		arg.SubmissionID,
+		arg.AttemptNo,
+		arg.TriggerReason,
+		arg.RejudgeBatchID,
+		arg.TestsetID,
+		arg.WorkerID,
+		arg.CheckerType,
+		arg.CheckerConfig,
+	)
+	return err
 }
 
 const insertSubmissionTestResult = `-- name: InsertSubmissionTestResult :exec
@@ -500,23 +773,79 @@ func (q *Queries) InsertSubmissionTestResult(ctx context.Context, arg InsertSubm
 	return err
 }
 
-const markExhaustedSubmissions = `-- name: MarkExhaustedSubmissions :execrows
-UPDATE submissions
+const markExhaustedSubmissions = `-- name: MarkExhaustedSubmissions :many
+WITH exhausted AS (
+    SELECT id, rejudge_batch_id
+    FROM submissions
+    WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
+      AND lease_until < now()
+      AND attempt_count >= $1::int
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE submissions s
 SET status = 'FINISHED',
     verdict = 'SE',
     finished_at = now(),
     lease_until = NULL
-WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
-  AND lease_until < now()
-  AND attempt_count >= $1::int
+FROM exhausted e
+WHERE s.id = e.id
+RETURNING s.id, s.rejudge_batch_id
 `
 
-func (q *Queries) MarkExhaustedSubmissions(ctx context.Context, maxAttempts int32) (int64, error) {
-	result, err := q.db.Exec(ctx, markExhaustedSubmissions, maxAttempts)
+type MarkExhaustedSubmissionsRow struct {
+	ID             uuid.UUID   `json:"id"`
+	RejudgeBatchID pgtype.UUID `json:"rejudge_batch_id"`
+}
+
+func (q *Queries) MarkExhaustedSubmissions(ctx context.Context, maxAttempts int32) ([]MarkExhaustedSubmissionsRow, error) {
+	rows, err := q.db.Query(ctx, markExhaustedSubmissions, maxAttempts)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []MarkExhaustedSubmissionsRow{}
+	for rows.Next() {
+		var i MarkExhaustedSubmissionsRow
+		if err := rows.Scan(&i.ID, &i.RejudgeBatchID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const refreshRejudgeBatchProgress = `-- name: RefreshRejudgeBatchProgress :exec
+UPDATE rejudge_batches rb
+SET completed_count = LEAST(stats.done_count, rb.total_count),
+    status = CASE
+        WHEN rb.status IN ('CANCELLED', 'FINISHED') THEN rb.status
+        WHEN stats.done_count >= rb.total_count THEN 'FINISHED'
+        WHEN stats.started_count > 0 THEN 'RUNNING'
+        ELSE rb.status
+    END,
+    finished_at = CASE
+        WHEN rb.status IN ('CANCELLED', 'FINISHED') THEN COALESCE(rb.finished_at, now())
+        WHEN stats.done_count >= rb.total_count THEN COALESCE(rb.finished_at, now())
+        ELSE NULL
+    END
+FROM (
+    SELECT
+        count(*) FILTER (WHERE s.status IN ('FINISHED', 'CANCELLED'))::int AS done_count,
+        count(*) FILTER (WHERE s.status <> 'PENDING')::int AS started_count
+    FROM submissions s
+    WHERE s.rejudge_batch_id = $1
+) stats
+WHERE rb.id = $1
+`
+
+// Terminal states never regress. A submission that is rejudged individually is detached from its
+// batch by DetachSubmissionFromRejudgeBatch, which keeps total_count consistent with the rows left.
+func (q *Queries) RefreshRejudgeBatchProgress(ctx context.Context, batchID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, refreshRejudgeBatchProgress, batchID)
+	return err
 }
 
 const updateSubmissionStage = `-- name: UpdateSubmissionStage :execrows

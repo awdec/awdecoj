@@ -23,18 +23,25 @@ type ClaimedSubmission struct {
 	SourceCode        string
 	TotalCount        int32
 	AttemptCount      int32
+	AttemptSeq        int32
+	QueuePriority     string
+	RejudgeBatchID    *uuid.UUID
 	ClaimToken        pgtype.UUID
 	TimeLimitMs       int32
 	MemoryLimitMb     int32
 	TestSetID         uuid.UUID
 	TestSetSHA256     string
 	TestSetStorageKey string
+	CheckerType       string
+	CheckerConfig     []byte
 }
 
 type TestSet struct {
 	ID            uuid.UUID
 	ArchiveSHA256 string
 	StorageKey    string
+	CheckerType   string
+	CheckerConfig []byte
 }
 
 type TestSetManifest struct {
@@ -45,11 +52,11 @@ type TestSetManifest struct {
 }
 
 type TestResult struct {
-	Ordinal  int32
-	IsSample bool
-	Verdict  string
-	TimeMs   int32
-	MemoryKb int32
+	Ordinal  int32  `json:"ordinal"`
+	IsSample bool   `json:"isSample"`
+	Verdict  string `json:"verdict"`
+	TimeMs   int32  `json:"timeMs"`
+	MemoryKb int32  `json:"memoryKb"`
 }
 
 type FinishParams struct {
@@ -95,6 +102,8 @@ type ClaimedSolutionVerification struct {
 	ClaimToken        pgtype.UUID
 	TestSetSHA256     string
 	TestSetStorageKey string
+	CheckerType       string
+	CheckerConfig     []byte
 }
 
 type FinishSolutionVerificationParams struct {
@@ -111,8 +120,13 @@ type FinishSolutionVerificationParams struct {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
-	q    *sqldb.Queries
+	pool     *pgxpool.Pool
+	q        *sqldb.Queries
+	workerID string
+}
+
+func (s *Store) SetWorkerID(workerID string) {
+	s.workerID = workerID
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {
@@ -155,6 +169,36 @@ func (s *Store) Claim(
 	leaseSeconds int32,
 	maxAttempts int32,
 ) (*ClaimedSubmission, error) {
+	return s.claimSubmissionTx(ctx, maxAttempts, func(qtx *sqldb.Queries) (sqldb.ClaimSubmissionRow, error) {
+		return qtx.ClaimSubmission(ctx, sqldb.ClaimSubmissionParams{
+			LeaseSeconds: leaseSeconds,
+			MaxAttempts:  maxAttempts,
+		})
+	})
+}
+
+// ClaimByID atomically claims a specific submission by ID (typically popped from a Redis Stream).
+func (s *Store) ClaimByID(
+	ctx context.Context,
+	submissionID uuid.UUID,
+	leaseSeconds int32,
+	maxAttempts int32,
+) (*ClaimedSubmission, error) {
+	return s.claimSubmissionTx(ctx, maxAttempts, func(qtx *sqldb.Queries) (sqldb.ClaimSubmissionRow, error) {
+		row, err := qtx.ClaimSubmissionByID(ctx, sqldb.ClaimSubmissionByIDParams{
+			ID:           submissionID,
+			LeaseSeconds: leaseSeconds,
+			MaxAttempts:  maxAttempts,
+		})
+		return sqldb.ClaimSubmissionRow(row), err
+	})
+}
+
+func (s *Store) claimSubmissionTx(
+	ctx context.Context,
+	maxAttempts int32,
+	claimFn func(qtx *sqldb.Queries) (sqldb.ClaimSubmissionRow, error),
+) (*ClaimedSubmission, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin claim transaction: %w", err)
@@ -165,14 +209,27 @@ func (s *Store) Claim(
 
 	qtx := s.q.WithTx(tx)
 
-	if _, err := qtx.MarkExhaustedSubmissions(ctx, maxAttempts); err != nil {
+	// Attempts abandoned by an exhausted or superseded lease are real system-side failures.
+	systemErrorVerdict := "SE"
+	exhaustedRows, err := qtx.MarkExhaustedSubmissions(ctx, maxAttempts)
+	if err != nil {
 		return nil, fmt.Errorf("mark exhausted submissions: %w", err)
 	}
+	for _, ex := range exhaustedRows {
+		if err := qtx.CloseOpenJudgeAttempts(ctx, sqldb.CloseOpenJudgeAttemptsParams{
+			SubmissionID: ex.ID,
+			Verdict:      &systemErrorVerdict,
+		}); err != nil {
+			return nil, fmt.Errorf("close exhausted judge attempt: %w", err)
+		}
+		if ex.RejudgeBatchID.Valid {
+			if err := qtx.RefreshRejudgeBatchProgress(ctx, uuid.UUID(ex.RejudgeBatchID.Bytes)); err != nil {
+				return nil, fmt.Errorf("refresh exhausted rejudge batch: %w", err)
+			}
+		}
+	}
 
-	row, err := qtx.ClaimSubmission(ctx, sqldb.ClaimSubmissionParams{
-		LeaseSeconds: leaseSeconds,
-		MaxAttempts:  maxAttempts,
-	})
+	row, err := claimFn(qtx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("commit empty claim: %w", err)
@@ -183,8 +240,46 @@ func (s *Store) Claim(
 		return nil, fmt.Errorf("claim submission: %w", err)
 	}
 
+	triggerReason := "INITIAL"
+	if row.WasRecovery {
+		if err := qtx.CloseOpenJudgeAttempts(ctx, sqldb.CloseOpenJudgeAttemptsParams{
+			SubmissionID: row.ID,
+			Verdict:      &systemErrorVerdict,
+		}); err != nil {
+			return nil, fmt.Errorf("close previous expired attempt: %w", err)
+		}
+		triggerReason = "LEASE_RECOVERY"
+	} else if row.JudgeAttemptSeq > 1 {
+		triggerReason = "ADMIN_REJUDGE"
+	}
+
+	if err := qtx.InsertJudgeAttempt(ctx, sqldb.InsertJudgeAttemptParams{
+		SubmissionID:   row.ID,
+		AttemptNo:      row.JudgeAttemptSeq,
+		TriggerReason:  triggerReason,
+		RejudgeBatchID: row.RejudgeBatchID,
+		TestsetID:      pgtype.UUID{Bytes: row.TestsetID, Valid: true},
+		WorkerID:       s.workerID,
+		CheckerType:    row.CheckerType,
+		CheckerConfig:  row.CheckerConfig,
+	}); err != nil {
+		return nil, fmt.Errorf("insert judge attempt: %w", err)
+	}
+
+	if row.RejudgeBatchID.Valid {
+		if err := qtx.RefreshRejudgeBatchProgress(ctx, uuid.UUID(row.RejudgeBatchID.Bytes)); err != nil {
+			return nil, fmt.Errorf("refresh claimed rejudge batch: %w", err)
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit claim: %w", err)
+	}
+
+	var batchIDPtr *uuid.UUID
+	if row.RejudgeBatchID.Valid {
+		bid := uuid.UUID(row.RejudgeBatchID.Bytes)
+		batchIDPtr = &bid
 	}
 
 	return &ClaimedSubmission{
@@ -194,12 +289,17 @@ func (s *Store) Claim(
 		SourceCode:        row.SourceCode,
 		TotalCount:        row.TotalCount,
 		AttemptCount:      row.AttemptCount,
+		AttemptSeq:        row.JudgeAttemptSeq,
+		QueuePriority:     row.QueuePriority,
+		RejudgeBatchID:    batchIDPtr,
 		ClaimToken:        row.ClaimToken,
 		TimeLimitMs:       row.TimeLimitMs,
 		MemoryLimitMb:     row.MemoryLimitMb,
 		TestSetID:         row.TestsetID,
 		TestSetSHA256:     row.ArchiveSha256,
 		TestSetStorageKey: row.StorageKey,
+		CheckerType:       row.CheckerType,
+		CheckerConfig:     row.CheckerConfig,
 	}, nil
 }
 
@@ -223,7 +323,13 @@ func (s *Store) ActiveTestSet(ctx context.Context, problemID int64) (TestSet, er
 	if err != nil {
 		return TestSet{}, fmt.Errorf("get active test set: %w", err)
 	}
-	return TestSet{ID: row.ID, ArchiveSHA256: row.ArchiveSha256, StorageKey: row.StorageKey}, nil
+	return TestSet{
+		ID:            row.ID,
+		ArchiveSHA256: row.ArchiveSha256,
+		StorageKey:    row.StorageKey,
+		CheckerType:   row.CheckerType,
+		CheckerConfig: row.CheckerConfig,
+	}, nil
 }
 
 func (s *Store) UpdateStage(
@@ -306,6 +412,34 @@ func (s *Store) Finish(ctx context.Context, params FinishParams) (bool, error) {
 			MemoryKb:     item.MemoryKb,
 		}); err != nil {
 			return false, fmt.Errorf("insert test result %d: %w", item.Ordinal, err)
+		}
+	}
+
+	encodedResults, err := json.Marshal(params.TestResults)
+	if err != nil {
+		return false, fmt.Errorf("marshal attempt results: %w", err)
+	}
+	if err := qtx.FinishJudgeAttempt(ctx, sqldb.FinishJudgeAttemptParams{
+		SubmissionID:    params.ID,
+		Verdict:         &params.Verdict,
+		PassedCount:     params.PassedCount,
+		TotalCount:      params.TotalCount,
+		TimeMs:          params.TimeMs,
+		MemoryKb:        params.MemoryKb,
+		CompileLog:      params.CompileLog,
+		JudgeEnvVersion: params.JudgeEnvVersion,
+		ResultsJson:     encodedResults,
+	}); err != nil {
+		return false, fmt.Errorf("finish judge attempt: %w", err)
+	}
+
+	batchID, batchErr := qtx.GetSubmissionBatchID(ctx, params.ID)
+	if batchErr != nil && !errors.Is(batchErr, pgx.ErrNoRows) {
+		return false, fmt.Errorf("get submission batch id: %w", batchErr)
+	}
+	if batchErr == nil && batchID.Valid {
+		if err := qtx.RefreshRejudgeBatchProgress(ctx, uuid.UUID(batchID.Bytes)); err != nil {
+			return false, fmt.Errorf("refresh rejudge batch on finish: %w", err)
 		}
 	}
 
@@ -409,6 +543,8 @@ func (s *Store) ClaimSolutionVerification(ctx context.Context, leaseSeconds int3
 		ClaimToken:        row.ClaimToken,
 		TestSetSHA256:     row.ArchiveSha256,
 		TestSetStorageKey: row.StorageKey,
+		CheckerType:       row.CheckerType,
+		CheckerConfig:     row.CheckerConfig,
 	}, nil
 }
 

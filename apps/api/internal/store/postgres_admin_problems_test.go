@@ -138,7 +138,7 @@ func TestPostgresAdminProblemLifecycleAndObjectStoreSamples(t *testing.T) {
 	}
 	_ = zw.Close()
 
-	uploaded, err := pgStore.UploadAdminProblemTestSetZIP(ctx, created.ID, adminID, bytes.NewReader(zipBuf.Bytes()), []int32{1})
+	uploaded, err := pgStore.UploadAdminProblemTestSetZIP(ctx, created.ID, adminID, bytes.NewReader(zipBuf.Bytes()), []int32{1}, nil)
 	if err != nil {
 		t.Fatalf("UploadAdminProblemTestSetZIP: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestPostgresAdminProblemLifecycleAndObjectStoreSamples(t *testing.T) {
 		t.Fatalf("unexpected uploaded testset: %+v", uploaded)
 	}
 
-	if _, err := pgStore.ActivateAdminProblemTestSet(ctx, created.ID, uploaded.ID, nil); err != nil {
+	if _, err := pgStore.ActivateAdminProblemTestSet(ctx, created.ID, uploaded.ID, nil, nil); err != nil {
 		t.Fatalf("ActivateAdminProblemTestSet: %v", err)
 	}
 
@@ -247,7 +247,7 @@ func TestPostgresAdminProblemLifecycleAndObjectStoreSamples(t *testing.T) {
 
 	inlineTS, err := pgStore.UploadAdminProblemTestSetCases(ctx, created.ID, adminID, []testset.Case{
 		{Ordinal: 1, IsSample: true, Input: "a\n", Output: "a\n"},
-	})
+	}, nil)
 	if err != nil || inlineTS.CaseCount != 1 || !inlineTS.Manifests[0].IsSample {
 		t.Fatalf("UploadAdminProblemTestSetCases = (%+v, %v)", inlineTS, err)
 	}

@@ -81,6 +81,7 @@ type adminTestSetResponse struct {
 	TotalUncompressedBytes int64                           `json:"totalUncompressedBytes"`
 	ArchiveSHA256          string                          `json:"archiveSha256"`
 	CheckerType            string                          `json:"checkerType"`
+	CheckerConfig          store.CheckerConfig             `json:"checkerConfig"`
 	Status                 string                          `json:"status"`
 	CreatedBy              uuid.UUID                       `json:"createdBy"`
 	CreatedAt              time.Time                       `json:"createdAt"`
@@ -139,12 +140,16 @@ type inlineTestCaseRequest struct {
 }
 
 type uploadInlineTestSetRequest struct {
-	Cases []inlineTestCaseRequest `json:"cases"`
+	Cases         []inlineTestCaseRequest `json:"cases"`
+	CheckerType   string                  `json:"checkerType"`
+	CheckerConfig *store.CheckerConfig    `json:"checkerConfig"`
 }
 
 type activateTestSetRequest struct {
-	TestSetID      uuid.UUID `json:"testsetId"`
-	SampleOrdinals *[]int32  `json:"sampleOrdinals"`
+	TestSetID      uuid.UUID            `json:"testsetId"`
+	SampleOrdinals *[]int32             `json:"sampleOrdinals"`
+	CheckerType    string               `json:"checkerType"`
+	CheckerConfig  *store.CheckerConfig `json:"checkerConfig"`
 }
 
 type verifySolutionRequest struct {
@@ -498,7 +503,12 @@ func (s *Server) handleUploadAdminProblemTestSet(w http.ResponseWriter, r *http.
 			writeError(w, http.StatusBadRequest, "invalid_sample_ordinals", ordErr.Error())
 			return
 		}
-		uploaded, err = s.store.UploadAdminProblemTestSetZIP(r.Context(), id, actor.ID, file, sampleOrdinals)
+		checkerOpts, chkErr := parseMultipartCheckerOptions(r)
+		if chkErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid_checker", chkErr.Error())
+			return
+		}
+		uploaded, err = s.store.UploadAdminProblemTestSetZIP(r.Context(), id, actor.ID, file, sampleOrdinals, checkerOpts)
 	case "application/json":
 		var req uploadInlineTestSetRequest
 		if err := decodeJSONBody(w, r, &req); err != nil {
@@ -506,6 +516,11 @@ func (s *Server) handleUploadAdminProblemTestSet(w http.ResponseWriter, r *http.
 		}
 		if len(req.Cases) == 0 || len(req.Cases) > testset.MaxArchiveFiles {
 			writeError(w, http.StatusBadRequest, "invalid_cases", "cases must contain between 1 and 400 items")
+			return
+		}
+		checkerOpts, chkErr := parseJSONCheckerOptions(req.CheckerType, req.CheckerConfig)
+		if chkErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid_checker", chkErr.Error())
 			return
 		}
 		cases := make([]testset.Case, 0, len(req.Cases))
@@ -517,7 +532,7 @@ func (s *Server) handleUploadAdminProblemTestSet(w http.ResponseWriter, r *http.
 				Output:   item.Output,
 			})
 		}
-		uploaded, err = s.store.UploadAdminProblemTestSetCases(r.Context(), id, actor.ID, cases)
+		uploaded, err = s.store.UploadAdminProblemTestSetCases(r.Context(), id, actor.ID, cases, checkerOpts)
 	default:
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be multipart/form-data or application/json")
 		return
@@ -559,8 +574,13 @@ func (s *Server) handleActivateAdminProblemTestSet(w http.ResponseWriter, r *htt
 		writeError(w, http.StatusBadRequest, "invalid_testset_id", "testsetId is required")
 		return
 	}
+	checkerOpts, chkErr := parseJSONCheckerOptions(req.CheckerType, req.CheckerConfig)
+	if chkErr != nil {
+		writeError(w, http.StatusBadRequest, "invalid_checker", chkErr.Error())
+		return
+	}
 
-	detail, err := s.store.ActivateAdminProblemTestSet(r.Context(), id, req.TestSetID, req.SampleOrdinals)
+	detail, err := s.store.ActivateAdminProblemTestSet(r.Context(), id, req.TestSetID, req.SampleOrdinals, checkerOpts)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "problem or test set not found")
@@ -835,6 +855,48 @@ func parseSampleOrdinalsField(raw string) ([]int32, error) {
 	return out, nil
 }
 
+func parseMultipartCheckerOptions(r *http.Request) (*store.TestSetCheckerOptions, error) {
+	checkerType := strings.TrimSpace(r.FormValue("checkerType"))
+	rawAbs := strings.TrimSpace(r.FormValue("absEps"))
+	rawRel := strings.TrimSpace(r.FormValue("relEps"))
+	if checkerType == "" && rawAbs == "" && rawRel == "" {
+		return nil, nil
+	}
+	var cfg *store.CheckerConfig
+	if rawAbs != "" || rawRel != "" {
+		parsedCfg := store.CheckerConfig{AbsEps: 1e-6, RelEps: 1e-6}
+		if rawAbs != "" {
+			v, err := strconv.ParseFloat(rawAbs, 64)
+			if err != nil {
+				return nil, errors.New("absEps must be a number")
+			}
+			parsedCfg.AbsEps = v
+		}
+		if rawRel != "" {
+			v, err := strconv.ParseFloat(rawRel, 64)
+			if err != nil {
+				return nil, errors.New("relEps must be a number")
+			}
+			parsedCfg.RelEps = v
+		}
+		cfg = &parsedCfg
+	}
+	return parseJSONCheckerOptions(checkerType, cfg)
+}
+
+func parseJSONCheckerOptions(checkerType string, cfg *store.CheckerConfig) (*store.TestSetCheckerOptions, error) {
+	if strings.TrimSpace(checkerType) == "" && cfg == nil {
+		return nil, nil
+	}
+	if _, _, _, err := store.NormalizeTestSetChecker(checkerType, cfg); err != nil {
+		return nil, err
+	}
+	return &store.TestSetCheckerOptions{
+		CheckerType:   checkerType,
+		CheckerConfig: cfg,
+	}, nil
+}
+
 func toAdminTestSetResponse(ts store.AdminTestSet) adminTestSetResponse {
 	manifests := make([]adminTestCaseManifestResponse, 0, len(ts.Manifests))
 	for _, m := range ts.Manifests {
@@ -854,6 +916,7 @@ func toAdminTestSetResponse(ts store.AdminTestSet) adminTestSetResponse {
 		TotalUncompressedBytes: ts.TotalUncompressedBytes,
 		ArchiveSHA256:          ts.ArchiveSHA256,
 		CheckerType:            ts.CheckerType,
+		CheckerConfig:          ts.CheckerConfig,
 		Status:                 ts.Status,
 		CreatedBy:              ts.CreatedBy,
 		CreatedAt:              ts.CreatedAt,

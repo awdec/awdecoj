@@ -28,6 +28,9 @@ make test-e2e
 - C++20 / Python 3 真实 AC 提交、SSE 状态推送、提交详情与跨账号隔离；
 - CE 编译日志及 16 KiB 截断；
 - 移动端题面/代码 Tab；
-- 题库页不加载 CodeMirror / KaTeX。
+- 题库页不加载 CodeMirror / KaTeX；
+- `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）。
+
+浏览器可用 `PLAYWRIGHT_CHROMIUM_PATH` 指定；不设置时使用 Playwright 自带的 Chromium。
 
 测试会创建真实账号与提交，需要 Worker 与 go-judge 正常运行。提交默认限流为 IP 30 次/分钟、用户 10 次/分钟，认证接口另有独立 IP 限流。

@@ -68,6 +68,15 @@ func run() error {
 		logger.Info("redis configured", "addr", rc.Addr())
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if redisClient != nil {
+		relay := store.NewOutboxRelay(dataStore, redisClient, logger)
+		dataStore.SetOutboxRelay(relay)
+		go relay.Run(ctx)
+	}
+
 	apiServer := httpserver.NewServer(httpserver.Options{
 		Logger:             logger,
 		Version:            version.Version,
@@ -109,9 +118,6 @@ func run() error {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	serveErr := make(chan error, 1)
 	go func() {

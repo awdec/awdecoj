@@ -3,10 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   activateAdminProblemTestSet,
   archiveAdminProblem,
+  cancelAdminSubmission,
   createAdminProblem,
   createAdminTag,
+  getAdminQueueOverview,
   listAdminProblems,
+  listAdminRejudgeBatches,
+  listAdminSubmissionAttempts,
   publishAdminProblem,
+  rejudgeAdminProblem,
+  rejudgeAdminSubmission,
   uploadAdminProblemTestSetCases,
   uploadAdminProblemTestSetZIP,
   verifyAdminProblemSolution,
@@ -96,5 +102,32 @@ describe("admin-problems API client", () => {
     await createAdminTag("贪心");
 
     expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it("calls V0.5 rejudge, cancel, attempts, batches, queue-overview and float_eps checker APIs", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockResponse({ items: [], statusCounts: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await uploadAdminProblemTestSetCases(
+      2,
+      [{ input: "1 3\n", output: "0.333333\n", isSample: true }],
+      { checkerType: "float_eps", checkerConfig: { absEps: 1e-4, relEps: 1e-5 } },
+    );
+    await rejudgeAdminSubmission("sub-123");
+    await cancelAdminSubmission("sub-123");
+    await listAdminSubmissionAttempts("sub-123");
+    await rejudgeAdminProblem(2);
+    await listAdminRejudgeBatches(2, 10);
+    await getAdminQueueOverview();
+
+    const firstBody = JSON.parse((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+    expect(firstBody.checkerType).toBe("float_eps");
+    expect(firstBody.checkerConfig).toEqual({ absEps: 1e-4, relEps: 1e-5 });
+    expect(fetchMock.mock.calls[1]![0]).toBe("/api/v1/admin/submissions/sub-123/rejudge");
+    expect(fetchMock.mock.calls[2]![0]).toBe("/api/v1/admin/submissions/sub-123/cancel");
+    expect(fetchMock.mock.calls[3]![0]).toBe("/api/v1/admin/submissions/sub-123/attempts");
+    expect(fetchMock.mock.calls[4]![0]).toBe("/api/v1/admin/problems/2/rejudge");
+    expect(fetchMock.mock.calls[5]![0]).toBe("/api/v1/admin/rejudge-batches?page=2&pageSize=10");
+    expect(fetchMock.mock.calls[6]![0]).toBe("/api/v1/admin/system/queue-overview");
   });
 });

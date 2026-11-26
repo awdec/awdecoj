@@ -41,7 +41,7 @@ import { getStarterCode } from "@/features/problems/starter";
 import type { ProblemDetail } from "@/features/problems/types";
 import { createSampleRun, createSubmission } from "@/features/submissions/api";
 import { ProblemSubmissionsPanel } from "@/features/submissions/problem-submissions-panel";
-import { useSubmissionQuery } from "@/features/submissions/queries";
+import { isTerminalSubmissionStatus, useSubmissionQuery } from "@/features/submissions/queries";
 import { SampleRunnerDialog } from "@/features/submissions/sample-runner-dialog";
 import { SubmissionDialog } from "@/features/submissions/submission-result";
 import type { Language, SampleRunResponse } from "@/features/submissions/types";
@@ -164,7 +164,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
   });
 
   useEffect(() => {
-    if (activeSubmissionQuery.data?.status === "FINISHED") {
+    if (isTerminalSubmissionStatus(activeSubmissionQuery.data?.status)) {
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["problems"] });
     }

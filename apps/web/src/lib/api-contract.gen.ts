@@ -180,7 +180,7 @@ export interface components {
       difficultyCounts: components["schemas"]["DifficultyCounts"];
     };
     Language: "cpp20" | "python3";
-    SubmissionStatus: "PENDING" | "COMPILING" | "RUNNING" | "JUDGING" | "FINISHED";
+    SubmissionStatus: "PENDING" | "COMPILING" | "RUNNING" | "JUDGING" | "FINISHED" | "CANCELLED";
     Verdict: "AC" | "WA" | "TLE" | "MLE" | "RE" | "OLE" | "CE" | "SE";
     SubmissionTestResult: {
       ordinal: number;
@@ -321,6 +321,11 @@ export interface components {
       inputSha256: string;
       outputSha256: string;
     };
+    CheckerType: "standard" | "float_eps";
+    CheckerConfig: {
+      absEps: number;
+      relEps: number;
+    };
     AdminTestSet: {
       id: string;
       versionNum: number;
@@ -328,6 +333,7 @@ export interface components {
       totalUncompressedBytes: number;
       archiveSha256: string;
       checkerType: string;
+      checkerConfig: components["schemas"]["CheckerConfig"];
       status: components["schemas"]["TestSetStatus"];
       createdBy: string;
       createdAt: string;
@@ -381,10 +387,14 @@ export interface components {
     };
     UploadInlineTestSetRequest: {
       cases: components["schemas"]["UploadInlineTestCase"][];
+      checkerType?: components["schemas"]["CheckerType"];
+      checkerConfig?: components["schemas"]["CheckerConfig"];
     };
     ActivateTestSetRequest: {
       testsetId: string;
       sampleOrdinals?: number[];
+      checkerType?: components["schemas"]["CheckerType"];
+      checkerConfig?: components["schemas"]["CheckerConfig"];
     };
     VerifySolutionRequest: {
       testsetId?: string | null;
@@ -426,6 +436,92 @@ export interface components {
     };
     CreateAdminTagRequest: {
       name: string;
+    };
+    QueuePriority: "contest" | "realtime" | "rejudge";
+    AttemptTriggerReason: "INITIAL" | "LEASE_RECOVERY" | "ADMIN_REJUDGE";
+    RejudgeBatchStatus: "PENDING" | "RUNNING" | "FINISHED" | "CANCELLED";
+    RejudgeSubmissionResponse: {
+      submissionId: string;
+      status: components["schemas"]["SubmissionStatus"];
+      queuePriority: components["schemas"]["QueuePriority"];
+      attemptSeq: number;
+    };
+    CancelSubmissionResponse: {
+      id: string;
+      status: components["schemas"]["SubmissionStatus"];
+    };
+    JudgeAttempt: {
+      id: string;
+      submissionId: string;
+      attemptNo: number;
+      triggerReason: components["schemas"]["AttemptTriggerReason"];
+      rejudgeBatchId: string | null;
+      testsetId: string | null;
+      workerId: string;
+      verdict: components["schemas"]["Verdict"] | null;
+      passedCount: number;
+      totalCount: number;
+      timeMs: number | null;
+      memoryKb: number | null;
+      compileLog: string | null;
+      judgeEnvVersion: string | null;
+      checkerType: components["schemas"]["CheckerType"];
+      checkerConfig: components["schemas"]["CheckerConfig"];
+      testResults: components["schemas"]["SubmissionTestResult"][];
+      startedAt: string;
+      finishedAt: string | null;
+    };
+    JudgeAttemptListResponse: {
+      submissionId: string;
+      items: components["schemas"]["JudgeAttempt"][];
+    };
+    RejudgeBatch: {
+      id: string;
+      problemId: number | null;
+      problemCode: string;
+      problemTitle: string;
+      testsetId: string | null;
+      requestedBy: string;
+      totalCount: number;
+      completedCount: number;
+      status: components["schemas"]["RejudgeBatchStatus"];
+      createdAt: string;
+      finishedAt: string | null;
+    };
+    RejudgeBatchListResponse: {
+      items: components["schemas"]["RejudgeBatch"][];
+      page: number;
+      pageSize: number;
+      total: number;
+      totalPages: number;
+    };
+    QueueStatusCounts: {
+      pending: number;
+      compiling: number;
+      running: number;
+      judging: number;
+      finished: number;
+      cancelled: number;
+    };
+    QueuePriorityCounts: {
+      contest: number;
+      realtime: number;
+      rejudge: number;
+    };
+    StreamQueueStats: {
+      stream: string;
+      length: number;
+      pending: number;
+    };
+    QueueOverviewResponse: {
+      outboxUnpublished: number;
+      expiredLeases: number;
+      redisAvailable: boolean;
+      statusCounts: components["schemas"]["QueueStatusCounts"];
+      priorityCounts: components["schemas"]["QueuePriorityCounts"];
+      streams: components["schemas"]["StreamQueueStats"][];
+      recentBatches: components["schemas"]["RejudgeBatch"][];
+      sampledAt: string;
     };
   };
 }

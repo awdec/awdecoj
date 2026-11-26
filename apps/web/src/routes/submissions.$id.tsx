@@ -1,12 +1,28 @@
 import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy, FileCode2, Inbox, RefreshCw, TriangleAlert } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Ban,
+  Check,
+  Copy,
+  FileCode2,
+  History,
+  Inbox,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cancelAdminSubmission, rejudgeAdminSubmission } from "@/features/admin-problems/api";
+import { AttemptsDrawer } from "@/features/admin-problems/attempts-drawer";
+import { useAuth } from "@/features/auth/use-auth";
 import { useSubmissionQuery } from "@/features/submissions/queries";
 import { SubmissionResult } from "@/features/submissions/submission-result";
 import { ApiRequestError } from "@/lib/api";
@@ -17,7 +33,26 @@ export const Route = createFileRoute("/submissions/$id")({
 
 function SubmissionPage() {
   const { id } = Route.useParams();
+  const { canManageProblems } = useAuth();
+  const queryClient = useQueryClient();
   const query = useSubmissionQuery(id);
+  const [attemptsOpen, setAttemptsOpen] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
+  const rejudgeMutation = useMutation({
+    mutationFn: () => rejudgeAdminSubmission(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["submission", id] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-submission-attempts", id] });
+    },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelAdminSubmission(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["submission", id] });
+    },
+  });
 
   if (query.isPending) {
     return (
@@ -98,16 +133,76 @@ function SubmissionPage() {
         </Badge>
       </div>
 
-      <div className="space-y-2">
-        <p className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground break-all uppercase">
-          submission / {submission.id}
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">提交详情</h1>
-        <p className="text-sm text-muted-foreground">
-          {submission.problem.title} · {submission.language.toUpperCase()} ·{" "}
-          {formatDateTime(submission.createdAt)}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <p className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground break-all uppercase">
+            submission / {submission.id}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">提交详情</h1>
+          <p className="text-sm text-muted-foreground">
+            {submission.problem.title} · {submission.language.toUpperCase()} ·{" "}
+            {formatDateTime(submission.createdAt)}
+          </p>
+        </div>
+
+        {canManageProblems ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setAttemptsOpen(true)}>
+              <History className="size-3.5" aria-hidden="true" />
+              历次评测
+            </Button>
+            {submission.status !== "FINISHED" && submission.status !== "CANCELLED" ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={cancelMutation.isPending}
+                onClick={() => setConfirmCancelOpen(true)}
+              >
+                <Ban className="size-3.5" aria-hidden="true" />
+                取消任务
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              disabled={rejudgeMutation.isPending}
+              onClick={() => rejudgeMutation.mutate()}
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              {rejudgeMutation.isPending ? "重判中…" : "触发重判"}
+            </Button>
+          </div>
+        ) : null}
       </div>
+
+      {rejudgeMutation.error instanceof Error ? (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {rejudgeMutation.error.message}
+        </p>
+      ) : null}
+      {cancelMutation.error instanceof Error ? (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {cancelMutation.error.message}
+        </p>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="确认取消该提交？"
+        description={`提交 ${submission.id} 将被移出判题队列并标记为已取消；如需再次评测只能手动触发重判。`}
+        confirmLabel="取消任务"
+        destructive
+        pending={cancelMutation.isPending}
+        onConfirm={() => cancelMutation.mutate()}
+      />
+
+      <AttemptsDrawer
+        submissionId={submission.id}
+        open={attemptsOpen}
+        onOpenChange={setAttemptsOpen}
+      />
 
       <SubmissionResult submission={submission} />
 

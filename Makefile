@@ -8,7 +8,7 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
+.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency verify-rejudge dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
 
 help:
 	@printf '%s\n' \
@@ -16,9 +16,10 @@ help:
 		'make dev        启动数据库、迁移、go-judge、Worker、API 与 Web' \
 		'make judge      仅启动本地 go-judge' \
 		'make worker     仅启动 Judge Worker' \
-		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具' \
+		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具（含 float_eps 比较器）' \
 		'make test-e2e   运行 Playwright 端到端测试' \
 		'make verify-concurrency 10 个并发 AC 提交验收' \
+		'make verify-rejudge 整题重判期间实时提交延迟验收（V0.5 准出标志）' \
 		'make test-db    运行 PostgreSQL 多 Worker 竞争与故障注入测试' \
 		'make contract-gen 从 contracts/openapi.yaml 生成前端契约类型' \
 		'make contract-check 校验前端契约类型与 OpenAPI 无漂移' \
@@ -61,6 +62,9 @@ test-e2e:
 
 verify-concurrency:
 	python3 scripts/verify-concurrency.py
+
+verify-rejudge:
+	python3 scripts/verify-rejudge-priority.py
 
 dev-db:
 	$(COMPOSE) up -d postgres

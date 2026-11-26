@@ -99,7 +99,7 @@ func (s *Server) handleSubmissionEvents(w http.ResponseWriter, r *http.Request) 
 			if !writeSSEEvent(w, flusher, rc, "status", ev) {
 				return
 			}
-			if ev.Status == "FINISHED" {
+			if ev.Status == "FINISHED" || ev.Status == "CANCELLED" {
 				return
 			}
 		case <-dbTicker.C:
@@ -107,7 +107,7 @@ func (s *Server) handleSubmissionEvents(w http.ResponseWriter, r *http.Request) 
 			if pollErr != nil {
 				continue
 			}
-			if latest.Status == lastStatus && latest.CurrentCase == lastCase && latest.Status != "FINISHED" {
+			if latest.Status == lastStatus && latest.CurrentCase == lastCase && latest.Status != "FINISHED" && latest.Status != "CANCELLED" {
 				continue
 			}
 			lastStatus = latest.Status
@@ -116,7 +116,7 @@ func (s *Server) handleSubmissionEvents(w http.ResponseWriter, r *http.Request) 
 			if !writeSSEEvent(w, flusher, rc, "status", ev) {
 				return
 			}
-			if latest.Status == "FINISHED" {
+			if latest.Status == "FINISHED" || latest.Status == "CANCELLED" {
 				return
 			}
 		case <-pingTicker.C:

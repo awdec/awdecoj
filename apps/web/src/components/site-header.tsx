@@ -48,13 +48,29 @@ export function SiteHeader() {
                 提交记录
               </Link>
               {canManageProblems && (
-                <Link
-                  to="/admin/problems"
-                  className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
-                  activeProps={{ className: "bg-accent text-foreground" }}
-                >
-                  出题后台
-                </Link>
+                <>
+                  <Link
+                    to="/admin/problems"
+                    className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
+                    activeProps={{ className: "bg-accent text-foreground" }}
+                  >
+                    出题后台
+                  </Link>
+                  <Link
+                    to="/admin/rejudge"
+                    className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
+                    activeProps={{ className: "bg-accent text-foreground" }}
+                  >
+                    重判中心
+                  </Link>
+                  <Link
+                    to="/admin/system"
+                    className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
+                    activeProps={{ className: "bg-accent text-foreground" }}
+                  >
+                    队列监控
+                  </Link>
+                </>
               )}
               {isAdmin && (
                 <Link

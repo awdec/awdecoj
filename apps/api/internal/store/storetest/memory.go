@@ -794,7 +794,16 @@ func (m *Memory) ArchiveAdminProblem(_ context.Context, id int64) (store.AdminPr
 	return cloneAdminProblemDetail(p.detail), nil
 }
 
-func (m *Memory) UploadAdminProblemTestSetZIP(_ context.Context, problemID int64, userID uuid.UUID, archiveReader io.Reader, sampleOrdinals []int32) (store.AdminTestSet, error) {
+func (m *Memory) UploadAdminProblemTestSetZIP(_ context.Context, problemID int64, userID uuid.UUID, archiveReader io.Reader, sampleOrdinals []int32, checker *store.TestSetCheckerOptions) (store.AdminTestSet, error) {
+	checkerType := store.CheckerTypeStandard
+	var checkerCfg store.CheckerConfig
+	if checker != nil {
+		var err error
+		checkerType, _, checkerCfg, err = store.NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return store.AdminTestSet{}, store.ErrInvalidTestSet
+		}
+	}
 	archive, err := testset.ParseZIP(archiveReader)
 	if err != nil {
 		return store.AdminTestSet{}, store.ErrInvalidTestSet
@@ -809,12 +818,23 @@ func (m *Memory) UploadAdminProblemTestSetZIP(_ context.Context, problemID int64
 	if err != nil {
 		return store.AdminTestSet{}, err
 	}
+	ts.CheckerType = checkerType
+	ts.CheckerConfig = checkerCfg
 	p.detail.TestSets = append([]store.AdminTestSet{ts}, p.detail.TestSets...)
 	p.sampleCases[ts.ID] = samples
 	return ts, nil
 }
 
-func (m *Memory) UploadAdminProblemTestSetCases(_ context.Context, problemID int64, userID uuid.UUID, cases []testset.Case) (store.AdminTestSet, error) {
+func (m *Memory) UploadAdminProblemTestSetCases(_ context.Context, problemID int64, userID uuid.UUID, cases []testset.Case, checker *store.TestSetCheckerOptions) (store.AdminTestSet, error) {
+	checkerType := store.CheckerTypeStandard
+	var checkerCfg store.CheckerConfig
+	if checker != nil {
+		var err error
+		checkerType, _, checkerCfg, err = store.NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return store.AdminTestSet{}, store.ErrInvalidTestSet
+		}
+	}
 	archive, err := testset.BuildArchive(cases)
 	if err != nil {
 		return store.AdminTestSet{}, store.ErrInvalidTestSet
@@ -835,6 +855,8 @@ func (m *Memory) UploadAdminProblemTestSetCases(_ context.Context, problemID int
 	if err != nil {
 		return store.AdminTestSet{}, err
 	}
+	ts.CheckerType = checkerType
+	ts.CheckerConfig = checkerCfg
 	p.detail.TestSets = append([]store.AdminTestSet{ts}, p.detail.TestSets...)
 	p.sampleCases[ts.ID] = samples
 	return ts, nil
@@ -912,7 +934,16 @@ func (m *Memory) applyMemSampleOrdinalsLocked(p *memProblem, testSetID uuid.UUID
 	return store.ErrNotFound
 }
 
-func (m *Memory) ActivateAdminProblemTestSet(_ context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32) (store.AdminProblemDetail, error) {
+func (m *Memory) ActivateAdminProblemTestSet(_ context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32, checker *store.TestSetCheckerOptions) (store.AdminProblemDetail, error) {
+	var checkerType string
+	var checkerCfg store.CheckerConfig
+	if checker != nil {
+		var err error
+		checkerType, _, checkerCfg, err = store.NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return store.AdminProblemDetail{}, store.ErrInvalidTestSet
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, ok := m.problems[problemID]
@@ -931,6 +962,10 @@ func (m *Memory) ActivateAdminProblemTestSet(_ context.Context, problemID int64,
 	}
 	if target.Status != "READY" || target.CaseCount <= 0 {
 		return store.AdminProblemDetail{}, store.ErrTestSetNotReady
+	}
+	if checker != nil {
+		target.CheckerType = checkerType
+		target.CheckerConfig = checkerCfg
 	}
 	p.detail.ActiveTestsetID = &testSetID
 	if sampleOrdinals != nil {
@@ -1038,6 +1073,55 @@ func (m *Memory) CreateAdminTag(_ context.Context, name string, _ uuid.UUID) (st
 	tag := store.AdminTag{Name: name, CreatedAt: m.now()}
 	m.tags[name] = tag
 	return tag, nil
+}
+
+func (m *Memory) RejudgeSubmission(_ context.Context, _ uuid.UUID) (store.RejudgeSubmissionResult, error) {
+	return store.RejudgeSubmissionResult{}, store.ErrNotFound
+}
+
+func (m *Memory) CancelSubmission(_ context.Context, _ uuid.UUID) (store.CancelSubmissionResult, error) {
+	return store.CancelSubmissionResult{}, store.ErrNotFound
+}
+
+func (m *Memory) ListSubmissionAttempts(_ context.Context, _ uuid.UUID) ([]store.JudgeAttempt, error) {
+	return nil, store.ErrNotFound
+}
+
+func (m *Memory) RejudgeProblem(_ context.Context, problemID int64, actorID uuid.UUID) (store.RejudgeBatch, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[problemID]
+	if !ok {
+		return store.RejudgeBatch{}, store.ErrNotFound
+	}
+	if p.detail.ActiveTestsetID == nil {
+		return store.RejudgeBatch{}, store.ErrMissingActiveTestSet
+	}
+	now := m.now()
+	return store.RejudgeBatch{
+		ID:           uuid.New(),
+		ProblemID:    &problemID,
+		ProblemCode:  p.detail.Code,
+		ProblemTitle: p.detail.Title,
+		TestSetID:    p.detail.ActiveTestsetID,
+		RequestedBy:  actorID,
+		TotalCount:   0,
+		Status:       "FINISHED",
+		CreatedAt:    now,
+		FinishedAt:   &now,
+	}, nil
+}
+
+func (m *Memory) GetRejudgeBatch(_ context.Context, _ uuid.UUID) (store.RejudgeBatch, error) {
+	return store.RejudgeBatch{}, store.ErrNotFound
+}
+
+func (m *Memory) ListRejudgeBatches(_ context.Context, _, _ int) (store.ListRejudgeBatchesResult, error) {
+	return store.ListRejudgeBatchesResult{Items: []store.RejudgeBatch{}}, nil
+}
+
+func (m *Memory) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB, error) {
+	return store.QueueOverviewDB{}, nil
 }
 
 func cloneAdminProblemDetail(d store.AdminProblemDetail) store.AdminProblemDetail {

@@ -35,7 +35,9 @@ export function ProblemSubmissionsPanel({
     placeholderData: keepPreviousData,
     refetchInterval: (query) => {
       const items = query.state.data?.items ?? [];
-      return items.some((item) => item.status !== "FINISHED") ? 1200 : false;
+      return items.some((item) => item.status !== "FINISHED" && item.status !== "CANCELLED")
+        ? 1200
+        : false;
     },
   });
 

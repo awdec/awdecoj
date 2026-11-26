@@ -15,7 +15,7 @@ import {
   uploadAdminProblemTestSetCases,
   uploadAdminProblemTestSetZIP,
 } from "./api";
-import type { AdminTestSet, UploadInlineTestCase } from "./types";
+import type { AdminTestSet, CheckerType, UploadInlineTestCase } from "./types";
 
 export interface TestSetManagerProps {
   problemId: number;
@@ -38,6 +38,9 @@ export function TestSetManager({
     activeTestsetId ?? testSets[0]?.id ?? null,
   );
   const [sampleOrdinalsDraft, setSampleOrdinalsDraft] = useState<Record<string, number[]>>({});
+  const [checkerTypeDraft, setCheckerTypeDraft] = useState<CheckerType | null>(null);
+  const [absEpsDraft, setAbsEpsDraft] = useState<string | null>(null);
+  const [relEpsDraft, setRelEpsDraft] = useState<string | null>(null);
   const [uploadSampleInput, setUploadSampleInput] = useState("1");
   const [inlineCases, setInlineCases] = useState<UploadInlineTestCase[]>(() =>
     samples.length > 0
@@ -52,6 +55,29 @@ export function TestSetManager({
     testSets[0] ??
     null;
 
+  const effectiveCheckerType: CheckerType =
+    checkerTypeDraft ?? (inspectedSet?.checkerType === "float_eps" ? "float_eps" : "standard");
+  const effectiveAbsEps = absEpsDraft ?? String(inspectedSet?.checkerConfig.absEps || 1e-6);
+  const effectiveRelEps = relEpsDraft ?? String(inspectedSet?.checkerConfig.relEps || 1e-6);
+
+  function buildCheckerOptions() {
+    if (effectiveCheckerType === "float_eps") {
+      const absEps = Number.parseFloat(effectiveAbsEps);
+      const relEps = Number.parseFloat(effectiveRelEps);
+      return {
+        checkerType: "float_eps" as const,
+        checkerConfig: {
+          absEps: Number.isFinite(absEps) ? absEps : 1e-6,
+          relEps: Number.isFinite(relEps) ? relEps : 1e-6,
+        },
+      };
+    }
+    return {
+      checkerType: "standard" as const,
+      checkerConfig: { absEps: 0, relEps: 0 },
+    };
+  }
+
   const currentSampleOrdinals = inspectedSet
     ? (sampleOrdinalsDraft[inspectedSet.id] ??
       inspectedSet.manifests.filter((m) => m.isSample).map((m) => m.ordinal))
@@ -59,7 +85,12 @@ export function TestSetManager({
 
   const zipUploadMutation = useMutation({
     mutationFn: (file: File) =>
-      uploadAdminProblemTestSetZIP(problemId, file, parseOrdinalsInput(uploadSampleInput)),
+      uploadAdminProblemTestSetZIP(
+        problemId,
+        file,
+        parseOrdinalsInput(uploadSampleInput),
+        buildCheckerOptions(),
+      ),
     onSuccess: async (created) => {
       setSelectedSetId(created.id);
       setFeedback(`已导入测试集 v${created.versionNum}（${created.caseCount} 个测试点）`);
@@ -68,7 +99,7 @@ export function TestSetManager({
   });
 
   const inlineUploadMutation = useMutation({
-    mutationFn: () => uploadAdminProblemTestSetCases(problemId, inlineCases),
+    mutationFn: () => uploadAdminProblemTestSetCases(problemId, inlineCases, buildCheckerOptions()),
     onSuccess: async (created) => {
       setSelectedSetId(created.id);
       setFeedback(`已从在线用例生成测试集 v${created.versionNum}，请点击激活使其生效`);
@@ -77,10 +108,14 @@ export function TestSetManager({
   });
 
   const activateMutation = useMutation({
-    mutationFn: (payload: { testsetId: string; sampleOrdinals: number[] }) =>
-      activateAdminProblemTestSet(problemId, payload),
+    mutationFn: (payload: {
+      testsetId: string;
+      sampleOrdinals: number[];
+      checkerType: CheckerType;
+      checkerConfig: { absEps: number; relEps: number };
+    }) => activateAdminProblemTestSet(problemId, payload),
     onSuccess: async () => {
-      setFeedback("已更新公开样例标记并激活目标测试集");
+      setFeedback("已更新比较器与公开样例标记并激活目标测试集");
       await onUpdated();
     },
   });
@@ -113,6 +148,58 @@ export function TestSetManager({
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">输出比对器（Checker）设置</CardTitle>
+          <CardDescription>
+            上传新测试集或激活当前测试集时会同时应用此比较器设置；支持标准精确逐 token 与 float_eps
+            浮点容差（拦截 NaN / Inf）。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="checker-type">比较器模式</Label>
+            <select
+              id="checker-type"
+              value={effectiveCheckerType}
+              onChange={(e) => {
+                const next = e.target.value as CheckerType;
+                setCheckerTypeDraft(next);
+              }}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="standard">standard（逐 token 精确匹配）</option>
+              <option value="float_eps">float_eps（浮点绝对/相对误差）</option>
+            </select>
+          </div>
+
+          {effectiveCheckerType === "float_eps" ? (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="checker-abs-eps">绝对误差 absEps</Label>
+                <Input
+                  id="checker-abs-eps"
+                  value={effectiveAbsEps}
+                  onChange={(e) => setAbsEpsDraft(e.target.value)}
+                  placeholder="1e-6"
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="checker-rel-eps">相对误差 relEps</Label>
+                <Input
+                  id="checker-rel-eps"
+                  value={effectiveRelEps}
+                  onChange={(e) => setRelEpsDraft(e.target.value)}
+                  placeholder="1e-6"
+                  className="font-mono text-xs"
+                />
+              </div>
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -327,6 +414,9 @@ export function TestSetManager({
                     >
                       <span className="font-mono font-semibold">v{ts.versionNum}</span>
                       <span className="text-muted-foreground">{ts.caseCount} 点</span>
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        {ts.checkerType}
+                      </Badge>
                       <Badge
                         variant={
                           ts.status === "READY"
@@ -365,12 +455,15 @@ export function TestSetManager({
                       type="button"
                       size="sm"
                       disabled={inspectedSet.status !== "READY" || activateMutation.isPending}
-                      onClick={() =>
+                      onClick={() => {
+                        const chk = buildCheckerOptions();
                         activateMutation.mutate({
                           testsetId: inspectedSet.id,
                           sampleOrdinals: currentSampleOrdinals,
-                        })
-                      }
+                          checkerType: chk.checkerType,
+                          checkerConfig: chk.checkerConfig,
+                        });
+                      }}
                     >
                       {activateMutation.isPending
                         ? "激活中…"

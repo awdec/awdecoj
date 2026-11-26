@@ -509,3 +509,75 @@ func TestClaimAndFinishSolutionVerification(t *testing.T) {
 		t.Fatalf("FinishSolutionVerification = (%v, %v)", ok, err)
 	}
 }
+
+func TestClaimPriorityAndJudgeAttemptsInWorkerStore(t *testing.T) {
+	env := setupIsolatedPostgres(t)
+	ctx := context.Background()
+
+	var testSetID uuid.UUID
+	if err := env.adminPool.QueryRow(ctx, `SELECT active_testset_id FROM problems WHERE id = 1`).Scan(&testSetID); err != nil {
+		t.Fatal(err)
+	}
+
+	var subRejudge, subRealtime, subContest uuid.UUID
+	if err := env.adminPool.QueryRow(ctx, `
+		INSERT INTO submissions (problem_id, user_id, session_token_hash, testset_id, language, source_code, status, queue_priority, total_count)
+		VALUES (1, '00000000-0000-0000-0000-000000000001', '', $1, 'cpp20', 'int main(){}', 'PENDING', 'rejudge', 6)
+		RETURNING id
+	`, testSetID).Scan(&subRejudge); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.adminPool.QueryRow(ctx, `
+		INSERT INTO submissions (problem_id, user_id, session_token_hash, testset_id, language, source_code, status, queue_priority, total_count)
+		VALUES (1, '00000000-0000-0000-0000-000000000001', '', $1, 'cpp20', 'int main(){}', 'PENDING', 'realtime', 6)
+		RETURNING id
+	`, testSetID).Scan(&subRealtime); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.adminPool.QueryRow(ctx, `
+		INSERT INTO submissions (problem_id, user_id, session_token_hash, testset_id, language, source_code, status, queue_priority, total_count)
+		VALUES (1, '00000000-0000-0000-0000-000000000001', '', $1, 'cpp20', 'int main(){}', 'PENDING', 'contest', 6)
+		RETURNING id
+	`, testSetID).Scan(&subContest); err != nil {
+		t.Fatal(err)
+	}
+
+	worker, err := store.New(ctx, env.scopedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+	worker.SetWorkerID("worker-priority-1")
+
+	c1, err := worker.Claim(ctx, 60, 3)
+	if err != nil || c1 == nil || c1.ID != subContest {
+		t.Fatalf("1st claim = (%+v, %v), want contest %s", c1, err, subContest)
+	}
+	c2, err := worker.Claim(ctx, 60, 3)
+	if err != nil || c2 == nil || c2.ID != subRealtime {
+		t.Fatalf("2nd claim = (%+v, %v), want realtime %s", c2, err, subRealtime)
+	}
+	c3, err := worker.ClaimByID(ctx, subRejudge, 60, 3)
+	if err != nil || c3 == nil || c3.ID != subRejudge {
+		t.Fatalf("3rd ClaimByID = (%+v, %v), want rejudge %s", c3, err, subRejudge)
+	}
+
+	ok, err := worker.Finish(ctx, store.FinishParams{
+		ID: c1.ID, ClaimToken: c1.ClaimToken, Verdict: "AC", PassedCount: 6, TotalCount: 6,
+		TestResults: []store.TestResult{{Ordinal: 1, IsSample: true, Verdict: "AC", TimeMs: 3, MemoryKb: 256}},
+	})
+	if err != nil || !ok {
+		t.Fatalf("Finish contest = (%v, %v)", ok, err)
+	}
+
+	var attemptVerdict string
+	var attemptWorker string
+	if err := env.adminPool.QueryRow(ctx, `
+		SELECT verdict, worker_id FROM judge_attempts WHERE submission_id = $1 AND attempt_no = 1
+	`, c1.ID).Scan(&attemptVerdict, &attemptWorker); err != nil {
+		t.Fatal(err)
+	}
+	if attemptVerdict != "AC" || attemptWorker != "worker-priority-1" {
+		t.Fatalf("attempt = (%q, %q), want (AC, worker-priority-1)", attemptVerdict, attemptWorker)
+	}
+}

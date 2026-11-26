@@ -66,6 +66,7 @@ func run() error {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer dataStore.Close()
+	dataStore.SetWorkerID(cfg.WorkerID)
 
 	objectConfig, err := objstore.ConfigFromEnv()
 	if err != nil {
@@ -81,12 +82,15 @@ func run() error {
 	}
 
 	var redisPub *redisclient.Client
+	var scheduler *streamScheduler
 	if cfg.RedisURL != "" {
 		rc, redisErr := redisclient.New(cfg.RedisURL)
 		if redisErr != nil {
 			return fmt.Errorf("parse REDIS_URL: %w", redisErr)
 		}
 		redisPub = rc
+		scheduler = newStreamScheduler(rc, cfg.WorkerID, time.Duration(cfg.LeaseSeconds)*time.Second)
+		scheduler.Init(ctx, logger)
 	}
 
 	judgeClient := judge.New(cfg.JudgeURL, cfg.JudgeToken)
@@ -153,6 +157,18 @@ func run() error {
 		} else if verifyClaim != nil {
 			processSolutionVerification(ctx, logger, cfg, dataStore, judgeClient, cache, verifyClaim, judgeVersion.BuildVersion)
 			continue
+		}
+
+		if scheduler != nil {
+			streamClaim, ackFn := scheduler.Next(ctx, logger, func(claimCtx context.Context, id uuid.UUID) (*store.ClaimedSubmission, error) {
+				return dataStore.ClaimByID(claimCtx, id, cfg.LeaseSeconds, cfg.MaxAttempts)
+			})
+			if streamClaim != nil {
+				metrics.claimedTotal.Add(1)
+				process(ctx, logger, cfg, dataStore, judgeClient, cache, redisPub, metrics, streamClaim, judgeVersion.BuildVersion)
+				ackFn()
+				continue
+			}
 		}
 
 		claimed, err := dataStore.Claim(ctx, cfg.LeaseSeconds, cfg.MaxAttempts)
@@ -246,12 +262,19 @@ func process(
 	defer cached.Release()
 	logger.Info("judging submission", "test_count", len(cached.Cases), "testset_id", claimed.TestSetID)
 
+	checkerSpec, _, chkErr := runner.NormalizeCheckerConfig(claimed.CheckerType, claimed.CheckerConfig)
+	if chkErr != nil {
+		logger.Warn("invalid submission checker config; falling back to standard", "error", chkErr)
+		checkerSpec = runner.DefaultChecker()
+	}
+
 	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
 		Language:      claimed.Language,
 		SourceCode:    claimed.SourceCode,
 		TestCases:     toRunnerTests(cached.Cases),
 		TimeLimitMs:   claimed.TimeLimitMs,
 		MemoryLimitMb: claimed.MemoryLimitMb,
+		Checker:       checkerSpec,
 		OnStage: func(stage string, currentCase int32) {
 			stageCtx, cancelStage := context.WithTimeout(judgeCtx, 3*time.Second)
 			ok, stageErr := dataStore.UpdateStage(stageCtx, claimed.ID, claimed.ClaimToken, stage, currentCase)
@@ -360,6 +383,7 @@ func processSampleRun(
 	)
 
 	var cases []runner.SampleInputCase
+	checkerSpec := runner.DefaultChecker()
 	if claimed.CustomInput != nil {
 		cases = []runner.SampleInputCase{{
 			Ordinal:        1,
@@ -371,6 +395,9 @@ func processSampleRun(
 		if err != nil {
 			logger.Error("get active test set for samples", "error", err)
 			return
+		}
+		if parsed, _, chkErr := runner.NormalizeCheckerConfig(active.CheckerType, active.CheckerConfig); chkErr == nil {
+			checkerSpec = parsed
 		}
 		cached, err := loadCachedTestSet(parentCtx, cache, dataStore, active.ID, active.ArchiveSHA256, active.StorageKey)
 		if err != nil {
@@ -395,6 +422,7 @@ func processSampleRun(
 		Cases:         cases,
 		TimeLimitMs:   claimed.TimeLimitMs,
 		MemoryLimitMb: claimed.MemoryLimitMb,
+		Checker:       checkerSpec,
 	})
 	if err != nil {
 		logger.Error("sample run failed", "error", err)
@@ -469,12 +497,19 @@ func processSolutionVerification(
 	}
 	defer cached.Release()
 
+	checkerSpec, _, chkErr := runner.NormalizeCheckerConfig(claimed.CheckerType, claimed.CheckerConfig)
+	if chkErr != nil {
+		logger.Warn("invalid verification checker config; falling back to standard", "error", chkErr)
+		checkerSpec = runner.DefaultChecker()
+	}
+
 	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
 		Language:      claimed.Language,
 		SourceCode:    claimed.SourceCode,
 		TestCases:     toRunnerTests(cached.Cases),
 		TimeLimitMs:   claimed.TimeLimitMs,
 		MemoryLimitMb: claimed.MemoryLimitMb,
+		Checker:       checkerSpec,
 	})
 	cancelJudge()
 	heartbeat.Wait()

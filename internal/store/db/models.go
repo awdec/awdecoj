@@ -32,6 +32,36 @@ type InvitationCode struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+type JudgeAttempt struct {
+	ID              uuid.UUID          `json:"id"`
+	SubmissionID    uuid.UUID          `json:"submission_id"`
+	AttemptNo       int32              `json:"attempt_no"`
+	TriggerReason   string             `json:"trigger_reason"`
+	RejudgeBatchID  pgtype.UUID        `json:"rejudge_batch_id"`
+	TestsetID       pgtype.UUID        `json:"testset_id"`
+	WorkerID        string             `json:"worker_id"`
+	Verdict         *string            `json:"verdict"`
+	PassedCount     int32              `json:"passed_count"`
+	TotalCount      int32              `json:"total_count"`
+	TimeMs          *int32             `json:"time_ms"`
+	MemoryKb        *int32             `json:"memory_kb"`
+	CompileLog      *string            `json:"compile_log"`
+	JudgeEnvVersion *string            `json:"judge_env_version"`
+	ResultsJson     []byte             `json:"results_json"`
+	StartedAt       pgtype.Timestamptz `json:"started_at"`
+	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
+	CheckerType     string             `json:"checker_type"`
+	CheckerConfig   []byte             `json:"checker_config"`
+}
+
+type OutboxEvent struct {
+	ID          int64              `json:"id"`
+	Topic       string             `json:"topic"`
+	Payload     []byte             `json:"payload"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+}
+
 type Problem struct {
 	ID              int64              `json:"id"`
 	Code            string             `json:"code"`
@@ -65,6 +95,18 @@ type ProblemVersion struct {
 	LanguageOverrides []byte             `json:"language_overrides"`
 	CreatedBy         uuid.UUID          `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type RejudgeBatch struct {
+	ID             uuid.UUID          `json:"id"`
+	ProblemID      *int64             `json:"problem_id"`
+	TestsetID      pgtype.UUID        `json:"testset_id"`
+	RequestedBy    uuid.UUID          `json:"requested_by"`
+	TotalCount     int32              `json:"total_count"`
+	CompletedCount int32              `json:"completed_count"`
+	Status         string             `json:"status"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	FinishedAt     pgtype.Timestamptz `json:"finished_at"`
 }
 
 type SampleRun struct {
@@ -135,6 +177,10 @@ type Submission struct {
 	IsLegacyAnon     bool               `json:"is_legacy_anon"`
 	ProblemVersionID pgtype.UUID        `json:"problem_version_id"`
 	TestsetID        pgtype.UUID        `json:"testset_id"`
+	QueuePriority    string             `json:"queue_priority"`
+	RejudgeBatchID   pgtype.UUID        `json:"rejudge_batch_id"`
+	JudgeAttemptSeq  int32              `json:"judge_attempt_seq"`
+	ContestID        pgtype.UUID        `json:"contest_id"`
 }
 
 type SubmissionTestResult struct {

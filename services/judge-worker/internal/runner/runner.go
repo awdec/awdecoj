@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -79,6 +78,7 @@ type RunParams struct {
 	TestCases     []TestCase
 	TimeLimitMs   int32
 	MemoryLimitMb int32
+	Checker       CheckerSpec
 	OnStage       func(stage string, currentCase int32)
 }
 
@@ -104,6 +104,7 @@ type SampleRunParams struct {
 	Cases         []SampleInputCase
 	TimeLimitMs   int32
 	MemoryLimitMb int32
+	Checker       CheckerSpec
 }
 
 type SampleRunOutcome struct {
@@ -237,7 +238,7 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 
 		caseVerdict := verdictFor(executed)
 		if caseVerdict == "" {
-			if equalTokens(testCase.Output, executed.Files["stdout"]) {
+			if OutputsMatch(params.Checker, testCase.Output, executed.Files["stdout"]) {
 				caseVerdict = VerdictAC
 			} else {
 				caseVerdict = VerdictWA
@@ -342,7 +343,7 @@ func RunSamples(ctx context.Context, client Client, params SampleRunParams) (Sam
 		rawOut := executed.Files["stdout"]
 		caseVerdict := verdictFor(executed)
 		if caseVerdict == "" {
-			if item.ExpectedOutput == nil || equalTokens(*item.ExpectedOutput, rawOut) {
+			if item.ExpectedOutput == nil || OutputsMatch(params.Checker, *item.ExpectedOutput, rawOut) {
 				caseVerdict = VerdictAC
 			} else {
 				caseVerdict = VerdictWA
@@ -539,10 +540,6 @@ func verdictFor(result judge.Result) string {
 
 func isSystemStatus(status string) bool {
 	return status == judge.StatusInternalError || status == judge.StatusFileError
-}
-
-func equalTokens(expected, actual string) bool {
-	return slices.Equal(strings.Fields(expected), strings.Fields(actual))
 }
 
 func caseMetrics(timeNs, memoryBytes int64) (int32, int32) {

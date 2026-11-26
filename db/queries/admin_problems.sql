@@ -153,14 +153,21 @@ WHERE problem_id = sqlc.arg(problem_id)
 ORDER BY version_num DESC;
 
 -- name: ListProblemTestSets :many
-SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, status, created_by, created_at
+SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, checker_config, status, created_by, created_at
 FROM test_sets
 WHERE problem_id = sqlc.arg(problem_id)
 ORDER BY version_num DESC;
 
 -- name: GetProblemTestSetByID :one
-SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, status, created_by, created_at
+SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, checker_config, status, created_by, created_at
 FROM test_sets
+WHERE id = sqlc.arg(id)
+  AND problem_id = sqlc.arg(problem_id);
+
+-- name: SetTestSetChecker :exec
+UPDATE test_sets
+SET checker_type = sqlc.arg(checker_type),
+    checker_config = sqlc.arg(checker_config)
 WHERE id = sqlc.arg(id)
   AND problem_id = sqlc.arg(problem_id);
 

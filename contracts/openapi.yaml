@@ -1,8 +1,8 @@
 openapi: "3.1.0"
 info:
   title: "Modern OJ Public API"
-  version: "0.4.0-g3"
-  description: "Modern OJ 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.4 G3 新增出题后台管理端 API。"
+  version: "0.5.0"
+  description: "Modern OJ 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.5 新增分级队列、单条/整题重判、历次评测记录与 float_eps 比较器。"
 servers:
   -
     url: "http://127.0.0.1:8080"
@@ -959,6 +959,299 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/submissions/{id}/rejudge":
+    post:
+      operationId: "rejudgeAdminSubmission"
+      summary: "触发单条提交重判"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "202":
+          description: "提交已进入重判队列"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RejudgeSubmissionResponse"
+        "400":
+          description: "题目缺少激活 READY 测试集或参数无效"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "提交不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "提交正在评测中且未到重试窗口"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/submissions/{id}/cancel":
+    post:
+      operationId: "cancelAdminSubmission"
+      summary: "取消排队或卡死的提交任务"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "已标记为 CANCELLED"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/CancelSubmissionResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "提交不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "提交已是终态"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/submissions/{id}/attempts":
+    get:
+      operationId: "listAdminSubmissionAttempts"
+      summary: "查看单条提交历次评测记录"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "历次评测记录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/JudgeAttemptListResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "提交不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/rejudge":
+    post:
+      operationId: "rejudgeAdminProblem"
+      summary: "触发整题批量重判"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "202":
+          description: "重判批次已创建"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RejudgeBatch"
+        "400":
+          description: "缺少激活 READY 测试集"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/rejudge-batches":
+    get:
+      operationId: "listAdminRejudgeBatches"
+      summary: "分页查询重判批次"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: "重判批次列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RejudgeBatchListResponse"
+        "400":
+          description: "分页参数无效"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/rejudge-batches/{id}":
+    get:
+      operationId: "getAdminRejudgeBatch"
+      summary: "查看重判批次详情与完成进度"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "重判批次详情"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/RejudgeBatch"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "批次不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/system/queue-overview":
+    get:
+      operationId: "getAdminQueueOverview"
+      summary: "查看分级队列、Outbox 积压与最近重判概览"
+      security:
+        - userSession: []
+      responses:
+        "200":
+          description: "队列与系统水位概览"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/QueueOverviewResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/api/v1/healthz":
     get:
       operationId: "getHealth"
@@ -1809,7 +2102,7 @@ components:
       enum: ["cpp20", "python3"]
     SubmissionStatus:
       type: "string"
-      enum: ["PENDING", "COMPILING", "RUNNING", "JUDGING", "FINISHED"]
+      enum: ["PENDING", "COMPILING", "RUNNING", "JUDGING", "FINISHED", "CANCELLED"]
     Verdict:
       type: "string"
       enum: ["AC", "WA", "TLE", "MLE", "RE", "OLE", "CE", "SE"]
@@ -2185,10 +2478,22 @@ components:
           type: "string"
         outputSha256:
           type: "string"
+    CheckerType:
+      type: "string"
+      enum: ["standard", "float_eps"]
+    CheckerConfig:
+      type: "object"
+      additionalProperties: false
+      required: ["absEps", "relEps"]
+      properties:
+        absEps:
+          type: "number"
+        relEps:
+          type: "number"
     AdminTestSet:
       type: "object"
       additionalProperties: false
-      required: ["id", "versionNum", "caseCount", "totalUncompressedBytes", "archiveSha256", "checkerType", "status", "createdBy", "createdAt", "manifests"]
+      required: ["id", "versionNum", "caseCount", "totalUncompressedBytes", "archiveSha256", "checkerType", "checkerConfig", "status", "createdBy", "createdAt", "manifests"]
       properties:
         id:
           type: "string"
@@ -2206,6 +2511,8 @@ components:
           type: "string"
         checkerType:
           type: "string"
+        checkerConfig:
+          "$ref": "#/components/schemas/CheckerConfig"
         status:
           "$ref": "#/components/schemas/TestSetStatus"
         createdBy:
@@ -2349,6 +2656,10 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/UploadInlineTestCase"
+        checkerType:
+          "$ref": "#/components/schemas/CheckerType"
+        checkerConfig:
+          "$ref": "#/components/schemas/CheckerConfig"
     ActivateTestSetRequest:
       type: "object"
       additionalProperties: false
@@ -2362,6 +2673,10 @@ components:
           items:
             type: "integer"
             format: "int32"
+        checkerType:
+          "$ref": "#/components/schemas/CheckerType"
+        checkerConfig:
+          "$ref": "#/components/schemas/CheckerConfig"
     VerifySolutionRequest:
       type: "object"
       additionalProperties: false
@@ -2473,3 +2788,224 @@ components:
       properties:
         name:
           type: "string"
+    QueuePriority:
+      type: "string"
+      enum: ["contest", "realtime", "rejudge"]
+    AttemptTriggerReason:
+      type: "string"
+      enum: ["INITIAL", "LEASE_RECOVERY", "ADMIN_REJUDGE"]
+    RejudgeBatchStatus:
+      type: "string"
+      enum: ["PENDING", "RUNNING", "FINISHED", "CANCELLED"]
+    RejudgeSubmissionResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["submissionId", "status", "queuePriority", "attemptSeq"]
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+        queuePriority:
+          "$ref": "#/components/schemas/QueuePriority"
+        attemptSeq:
+          type: "integer"
+          format: "int32"
+    CancelSubmissionResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "status"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+    JudgeAttempt:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "submissionId", "attemptNo", "triggerReason", "rejudgeBatchId", "testsetId", "workerId", "verdict", "passedCount", "totalCount", "timeMs", "memoryKb", "compileLog", "judgeEnvVersion", "checkerType", "checkerConfig", "testResults", "startedAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        submissionId:
+          type: "string"
+          format: "uuid"
+        attemptNo:
+          type: "integer"
+          format: "int32"
+        triggerReason:
+          "$ref": "#/components/schemas/AttemptTriggerReason"
+        rejudgeBatchId:
+          type: ["string", "null"]
+          format: "uuid"
+        testsetId:
+          type: ["string", "null"]
+          format: "uuid"
+        workerId:
+          type: "string"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        passedCount:
+          type: "integer"
+          format: "int32"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        timeMs:
+          type: ["integer", "null"]
+          format: "int32"
+        memoryKb:
+          type: ["integer", "null"]
+          format: "int32"
+        compileLog:
+          type: ["string", "null"]
+        judgeEnvVersion:
+          type: ["string", "null"]
+        checkerType:
+          "$ref": "#/components/schemas/CheckerType"
+        checkerConfig:
+          "$ref": "#/components/schemas/CheckerConfig"
+        testResults:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubmissionTestResult"
+        startedAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    JudgeAttemptListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["submissionId", "items"]
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/JudgeAttempt"
+    RejudgeBatch:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "problemId", "problemCode", "problemTitle", "testsetId", "requestedBy", "totalCount", "completedCount", "status", "createdAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        problemId:
+          type: ["integer", "null"]
+          format: "int64"
+        problemCode:
+          type: "string"
+        problemTitle:
+          type: "string"
+        testsetId:
+          type: ["string", "null"]
+          format: "uuid"
+        requestedBy:
+          type: "string"
+          format: "uuid"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        completedCount:
+          type: "integer"
+          format: "int32"
+        status:
+          "$ref": "#/components/schemas/RejudgeBatchStatus"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    RejudgeBatchListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/RejudgeBatch"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+    QueueStatusCounts:
+      type: "object"
+      additionalProperties: false
+      required: ["pending", "compiling", "running", "judging", "finished", "cancelled"]
+      properties:
+        pending:
+          type: "integer"
+        compiling:
+          type: "integer"
+        running:
+          type: "integer"
+        judging:
+          type: "integer"
+        finished:
+          type: "integer"
+        cancelled:
+          type: "integer"
+    QueuePriorityCounts:
+      type: "object"
+      additionalProperties: false
+      required: ["contest", "realtime", "rejudge"]
+      properties:
+        contest:
+          type: "integer"
+        realtime:
+          type: "integer"
+        rejudge:
+          type: "integer"
+    StreamQueueStats:
+      type: "object"
+      additionalProperties: false
+      required: ["stream", "length", "pending"]
+      properties:
+        stream:
+          type: "string"
+        length:
+          type: "integer"
+        pending:
+          type: "integer"
+    QueueOverviewResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["outboxUnpublished", "expiredLeases", "redisAvailable", "statusCounts", "priorityCounts", "streams", "recentBatches", "sampledAt"]
+      properties:
+        outboxUnpublished:
+          type: "integer"
+        expiredLeases:
+          type: "integer"
+        redisAvailable:
+          type: "boolean"
+        statusCounts:
+          "$ref": "#/components/schemas/QueueStatusCounts"
+        priorityCounts:
+          "$ref": "#/components/schemas/QueuePriorityCounts"
+        streams:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/StreamQueueStats"
+        recentBatches:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/RejudgeBatch"
+        sampledAt:
+          type: "string"
+          format: "date-time"

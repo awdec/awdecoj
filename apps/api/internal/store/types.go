@@ -16,6 +16,7 @@ import (
 var ErrNotFound = errors.New("store: not found")
 
 var (
+	ErrConflict              = errors.New("store: conflict")
 	ErrUsernameTaken         = errors.New("store: username already taken")
 	ErrEmailTaken            = errors.New("store: email already taken")
 	ErrInvitationUnavailable = errors.New("store: invitation code unavailable")
@@ -362,13 +363,21 @@ type Store interface {
 	UpdateAdminProblem(ctx context.Context, params UpdateAdminProblemParams) (AdminProblemDetail, error)
 	PublishAdminProblem(ctx context.Context, id int64, visibility string) (AdminProblemDetail, error)
 	ArchiveAdminProblem(ctx context.Context, id int64) (AdminProblemDetail, error)
-	UploadAdminProblemTestSetZIP(ctx context.Context, problemID int64, userID uuid.UUID, archive io.Reader, sampleOrdinals []int32) (AdminTestSet, error)
-	UploadAdminProblemTestSetCases(ctx context.Context, problemID int64, userID uuid.UUID, cases []testset.Case) (AdminTestSet, error)
-	ActivateAdminProblemTestSet(ctx context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32) (AdminProblemDetail, error)
+	UploadAdminProblemTestSetZIP(ctx context.Context, problemID int64, userID uuid.UUID, archive io.Reader, sampleOrdinals []int32, checker *TestSetCheckerOptions) (AdminTestSet, error)
+	UploadAdminProblemTestSetCases(ctx context.Context, problemID int64, userID uuid.UUID, cases []testset.Case, checker *TestSetCheckerOptions) (AdminTestSet, error)
+	ActivateAdminProblemTestSet(ctx context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32, checker *TestSetCheckerOptions) (AdminProblemDetail, error)
 	CreateSolutionVerification(ctx context.Context, params CreateSolutionVerificationParams) (SolutionVerification, error)
 	GetSolutionVerification(ctx context.Context, problemID int64, verificationID uuid.UUID) (SolutionVerification, error)
 	ListAdminTags(ctx context.Context) ([]AdminTag, error)
 	CreateAdminTag(ctx context.Context, name string, createdBy uuid.UUID) (AdminTag, error)
+
+	RejudgeSubmission(ctx context.Context, submissionID uuid.UUID) (RejudgeSubmissionResult, error)
+	CancelSubmission(ctx context.Context, submissionID uuid.UUID) (CancelSubmissionResult, error)
+	ListSubmissionAttempts(ctx context.Context, submissionID uuid.UUID) ([]JudgeAttempt, error)
+	RejudgeProblem(ctx context.Context, problemID int64, actorID uuid.UUID) (RejudgeBatch, error)
+	GetRejudgeBatch(ctx context.Context, batchID uuid.UUID) (RejudgeBatch, error)
+	ListRejudgeBatches(ctx context.Context, page, pageSize int) (ListRejudgeBatchesResult, error)
+	GetQueueOverviewDB(ctx context.Context) (QueueOverviewDB, error)
 }
 
 type ListAdminProblemsParams struct {
@@ -420,6 +429,16 @@ type AdminTestCaseManifest struct {
 	OutputSHA256 string
 }
 
+type CheckerConfig struct {
+	AbsEps float64 `json:"absEps"`
+	RelEps float64 `json:"relEps"`
+}
+
+type TestSetCheckerOptions struct {
+	CheckerType   string
+	CheckerConfig *CheckerConfig
+}
+
 type AdminTestSet struct {
 	ID                     uuid.UUID
 	VersionNum             int32
@@ -427,6 +446,7 @@ type AdminTestSet struct {
 	TotalUncompressedBytes int64
 	ArchiveSHA256          string
 	CheckerType            string
+	CheckerConfig          CheckerConfig
 	Status                 string
 	CreatedBy              uuid.UUID
 	CreatedAt              time.Time
@@ -516,4 +536,87 @@ type AdminTag struct {
 	Name         string
 	ProblemCount int
 	CreatedAt    time.Time
+}
+
+type OutboxEvent struct {
+	ID        int64
+	Topic     string
+	Payload   []byte
+	CreatedAt time.Time
+}
+
+type RejudgeSubmissionResult struct {
+	SubmissionID  uuid.UUID
+	Status        string
+	QueuePriority string
+	AttemptSeq    int32
+}
+
+type CancelSubmissionResult struct {
+	ID     uuid.UUID
+	Status string
+}
+
+type JudgeAttempt struct {
+	ID              uuid.UUID
+	SubmissionID    uuid.UUID
+	AttemptNo       int32
+	TriggerReason   string
+	RejudgeBatchID  *uuid.UUID
+	TestSetID       *uuid.UUID
+	WorkerID        string
+	Verdict         *string
+	PassedCount     int32
+	TotalCount      int32
+	TimeMs          *int32
+	MemoryKb        *int32
+	CompileLog      *string
+	JudgeEnvVersion *string
+	// CheckerType and CheckerConfig are the comparer snapshot taken when the attempt was claimed.
+	CheckerType   string
+	CheckerConfig CheckerConfig
+	TestResults   []SubmissionTestResult
+	StartedAt     time.Time
+	FinishedAt    *time.Time
+}
+
+type RejudgeBatch struct {
+	ID             uuid.UUID
+	ProblemID      *int64
+	ProblemCode    string
+	ProblemTitle   string
+	TestSetID      *uuid.UUID
+	RequestedBy    uuid.UUID
+	TotalCount     int32
+	CompletedCount int32
+	Status         string
+	CreatedAt      time.Time
+	FinishedAt     *time.Time
+}
+
+type ListRejudgeBatchesResult struct {
+	Items []RejudgeBatch
+	Total int
+}
+
+type QueueStatusCounts struct {
+	Pending   int64 `json:"pending"`
+	Compiling int64 `json:"compiling"`
+	Running   int64 `json:"running"`
+	Judging   int64 `json:"judging"`
+	Finished  int64 `json:"finished"`
+	Cancelled int64 `json:"cancelled"`
+}
+
+type QueuePriorityCounts struct {
+	Contest  int64 `json:"contest"`
+	Realtime int64 `json:"realtime"`
+	Rejudge  int64 `json:"rejudge"`
+}
+
+type QueueOverviewDB struct {
+	OutboxUnpublished int64
+	ExpiredLeases     int64
+	StatusCounts      QueueStatusCounts
+	PriorityCounts    QueuePriorityCounts
 }

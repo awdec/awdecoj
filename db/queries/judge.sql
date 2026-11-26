@@ -1,23 +1,34 @@
--- name: MarkExhaustedSubmissions :execrows
-UPDATE submissions
+-- name: MarkExhaustedSubmissions :many
+WITH exhausted AS (
+    SELECT id, rejudge_batch_id
+    FROM submissions
+    WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
+      AND lease_until < now()
+      AND attempt_count >= sqlc.arg(max_attempts)::int
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE submissions s
 SET status = 'FINISHED',
     verdict = 'SE',
     finished_at = now(),
     lease_until = NULL
-WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
-  AND lease_until < now()
-  AND attempt_count >= sqlc.arg(max_attempts)::int;
+FROM exhausted e
+WHERE s.id = e.id
+RETURNING s.id, s.rejudge_batch_id;
 
 -- name: ClaimSubmission :one
 WITH candidate AS (
     SELECT
         s.id,
         s.problem_id,
+        (s.status <> 'PENDING')::bool AS was_recovery,
         COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
         (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
         ts.id AS testset_id,
         ts.archive_sha256,
-        ts.storage_key
+        ts.storage_key,
+        ts.checker_type,
+        ts.checker_config
     FROM submissions s
     JOIN problems p ON p.id = s.problem_id
     LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
@@ -25,7 +36,14 @@ WITH candidate AS (
         AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < sqlc.arg(max_attempts)::int
-    ORDER BY s.created_at
+    ORDER BY
+        (s.status <> 'PENDING') DESC,
+        CASE s.queue_priority
+            WHEN 'contest' THEN 1
+            WHEN 'realtime' THEN 2
+            ELSE 3
+        END,
+        s.created_at
     FOR UPDATE OF s SKIP LOCKED
     LIMIT 1
 )
@@ -34,7 +52,8 @@ SET status = 'COMPILING',
     current_case = 0,
     claim_token = gen_random_uuid(),
     lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
-    attempt_count = s.attempt_count + 1
+    attempt_count = s.attempt_count + 1,
+    judge_attempt_seq = s.judge_attempt_seq + 1
 FROM candidate c
 WHERE s.id = c.id
 RETURNING
@@ -44,12 +63,146 @@ RETURNING
     s.source_code,
     s.total_count,
     s.attempt_count,
+    s.judge_attempt_seq,
+    s.queue_priority,
+    s.rejudge_batch_id,
     s.claim_token,
+    c.was_recovery,
     c.time_limit_ms,
     c.memory_limit_mb,
     c.testset_id,
     c.archive_sha256,
-    c.storage_key;
+    c.storage_key,
+    c.checker_type,
+    c.checker_config;
+
+-- name: ClaimSubmissionByID :one
+WITH candidate AS (
+    SELECT
+        s.id,
+        s.problem_id,
+        (s.status <> 'PENDING')::bool AS was_recovery,
+        COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+        (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+        ts.id AS testset_id,
+        ts.archive_sha256,
+        ts.storage_key,
+        ts.checker_type,
+        ts.checker_config
+    FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
+    JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
+        AND ts.status = 'READY'
+    WHERE s.id = sqlc.arg(id)
+      AND (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
+      AND s.attempt_count < sqlc.arg(max_attempts)::int
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE submissions s
+SET status = 'COMPILING',
+    current_case = 0,
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
+    attempt_count = s.attempt_count + 1,
+    judge_attempt_seq = s.judge_attempt_seq + 1
+FROM candidate c
+WHERE s.id = c.id
+RETURNING
+    s.id,
+    s.problem_id,
+    s.language,
+    s.source_code,
+    s.total_count,
+    s.attempt_count,
+    s.judge_attempt_seq,
+    s.queue_priority,
+    s.rejudge_batch_id,
+    s.claim_token,
+    c.was_recovery,
+    c.time_limit_ms,
+    c.memory_limit_mb,
+    c.testset_id,
+    c.archive_sha256,
+    c.storage_key,
+    c.checker_type,
+    c.checker_config;
+
+-- name: CloseOpenJudgeAttempts :exec
+-- A NULL verdict keeps the interrupted attempt unjudged (admin cancellation); otherwise it is recorded
+-- as the given system-error verdict.
+UPDATE judge_attempts
+SET verdict = COALESCE(verdict, sqlc.narg(verdict)::text),
+    finished_at = COALESCE(finished_at, now())
+WHERE submission_id = sqlc.arg(submission_id)
+  AND finished_at IS NULL;
+
+-- name: InsertJudgeAttempt :exec
+INSERT INTO judge_attempts (
+    submission_id,
+    attempt_no,
+    trigger_reason,
+    rejudge_batch_id,
+    testset_id,
+    worker_id,
+    checker_type,
+    checker_config
+)
+VALUES (
+    sqlc.arg(submission_id),
+    sqlc.arg(attempt_no),
+    sqlc.arg(trigger_reason),
+    sqlc.narg(rejudge_batch_id),
+    sqlc.narg(testset_id),
+    sqlc.arg(worker_id),
+    sqlc.arg(checker_type),
+    sqlc.arg(checker_config)::jsonb
+)
+ON CONFLICT (submission_id, attempt_no) DO NOTHING;
+
+-- name: FinishJudgeAttempt :exec
+UPDATE judge_attempts
+SET verdict = sqlc.arg(verdict),
+    passed_count = sqlc.arg(passed_count),
+    total_count = sqlc.arg(total_count),
+    time_ms = sqlc.narg(time_ms),
+    memory_kb = sqlc.narg(memory_kb),
+    compile_log = sqlc.narg(compile_log),
+    judge_env_version = sqlc.narg(judge_env_version),
+    results_json = sqlc.arg(results_json),
+    finished_at = now()
+WHERE submission_id = sqlc.arg(submission_id)
+  AND attempt_no = (SELECT judge_attempt_seq FROM submissions WHERE id = sqlc.arg(submission_id));
+
+-- name: GetSubmissionBatchID :one
+SELECT rejudge_batch_id
+FROM submissions
+WHERE id = sqlc.arg(id);
+
+-- name: RefreshRejudgeBatchProgress :exec
+-- Terminal states never regress. A submission that is rejudged individually is detached from its
+-- batch by DetachSubmissionFromRejudgeBatch, which keeps total_count consistent with the rows left.
+UPDATE rejudge_batches rb
+SET completed_count = LEAST(stats.done_count, rb.total_count),
+    status = CASE
+        WHEN rb.status IN ('CANCELLED', 'FINISHED') THEN rb.status
+        WHEN stats.done_count >= rb.total_count THEN 'FINISHED'
+        WHEN stats.started_count > 0 THEN 'RUNNING'
+        ELSE rb.status
+    END,
+    finished_at = CASE
+        WHEN rb.status IN ('CANCELLED', 'FINISHED') THEN COALESCE(rb.finished_at, now())
+        WHEN stats.done_count >= rb.total_count THEN COALESCE(rb.finished_at, now())
+        ELSE NULL
+    END
+FROM (
+    SELECT
+        count(*) FILTER (WHERE s.status IN ('FINISHED', 'CANCELLED'))::int AS done_count,
+        count(*) FILTER (WHERE s.status <> 'PENDING')::int AS started_count
+    FROM submissions s
+    WHERE s.rejudge_batch_id = sqlc.arg(batch_id)
+) stats
+WHERE rb.id = sqlc.arg(batch_id);
 
 -- name: UpdateSubmissionStage :execrows
 UPDATE submissions
@@ -142,7 +295,7 @@ RETURNING
     p.memory_limit_mb;
 
 -- name: GetActiveTestSetForJudge :one
-SELECT ts.id, ts.archive_sha256, ts.storage_key
+SELECT ts.id, ts.archive_sha256, ts.storage_key, ts.checker_type, ts.checker_config
 FROM problems p
 JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
 WHERE p.id = sqlc.arg(problem_id);
@@ -161,7 +314,7 @@ WHERE id = sqlc.arg(id)
 
 -- name: ClaimSolutionVerification :one
 WITH candidate AS (
-    SELECT sv.id, ts.archive_sha256, ts.storage_key
+    SELECT sv.id, ts.archive_sha256, ts.storage_key, ts.checker_type, ts.checker_config
     FROM solution_verifications sv
     JOIN test_sets ts ON ts.id = sv.testset_id AND ts.status = 'READY'
     WHERE sv.status = 'PENDING'
@@ -186,7 +339,9 @@ RETURNING
     sv.memory_limit_mb,
     sv.claim_token,
     c.archive_sha256,
-    c.storage_key;
+    c.storage_key,
+    c.checker_type,
+    c.checker_config;
 
 -- name: ExtendSolutionVerificationLease :execrows
 UPDATE solution_verifications

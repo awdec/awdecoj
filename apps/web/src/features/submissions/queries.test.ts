@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiRequestError } from "@/lib/api";
-import { getSubmissionRefetchInterval } from "./queries";
+import { getSubmissionRefetchInterval, isTerminalSubmissionStatus } from "./queries";
 
 describe("submission polling and SSE fallback", () => {
   it("keeps polling while a submission is unfinished and SSE is inactive", () => {
@@ -44,5 +44,16 @@ describe("submission polling and SSE fallback", () => {
         error: new ApiRequestError("not found", 404),
       }),
     ).toBe(false);
+  });
+
+  it("treats CANCELLED as terminal so list pages stop polling cancelled rows", () => {
+    expect(getSubmissionRefetchInterval({ status: "success", data: { status: "CANCELLED" } })).toBe(
+      false,
+    );
+    expect(isTerminalSubmissionStatus("CANCELLED")).toBe(true);
+    expect(isTerminalSubmissionStatus("FINISHED")).toBe(true);
+    expect(isTerminalSubmissionStatus("PENDING")).toBe(false);
+    expect(isTerminalSubmissionStatus("RUNNING")).toBe(false);
+    expect(isTerminalSubmissionStatus(undefined)).toBe(false);
   });
 });

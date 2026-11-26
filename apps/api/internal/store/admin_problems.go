@@ -264,6 +264,7 @@ func (p *Postgres) GetAdminProblem(ctx context.Context, id int64) (AdminProblemD
 			TotalUncompressedBytes: ts.TotalUncompressedBytes,
 			ArchiveSHA256:          ts.ArchiveSha256,
 			CheckerType:            ts.CheckerType,
+			CheckerConfig:          decodeCheckerConfig(ts.CheckerType, ts.CheckerConfig),
 			Status:                 ts.Status,
 			CreatedBy:              ts.CreatedBy,
 			CreatedAt:              ts.CreatedAt.Time,
@@ -424,9 +425,18 @@ func (p *Postgres) ArchiveAdminProblem(ctx context.Context, id int64) (AdminProb
 	return p.GetAdminProblem(ctx, id)
 }
 
-func (p *Postgres) UploadAdminProblemTestSetZIP(ctx context.Context, problemID int64, userID uuid.UUID, archive io.Reader, sampleOrdinals []int32) (AdminTestSet, error) {
+func (p *Postgres) UploadAdminProblemTestSetZIP(ctx context.Context, problemID int64, userID uuid.UUID, archive io.Reader, sampleOrdinals []int32, checker *TestSetCheckerOptions) (AdminTestSet, error) {
 	if p.objects == nil {
 		return AdminTestSet{}, fmt.Errorf("object store is not configured")
+	}
+	var checkerType string
+	var checkerCfgRaw []byte
+	if checker != nil {
+		var err error
+		checkerType, checkerCfgRaw, _, err = NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return AdminTestSet{}, fmt.Errorf("%w: %v", ErrInvalidTestSet, err)
+		}
 	}
 	if _, err := p.q.GetAdminProblemByID(ctx, problemID); errors.Is(err, pgx.ErrNoRows) {
 		return AdminTestSet{}, ErrNotFound
@@ -443,9 +453,24 @@ func (p *Postgres) UploadAdminProblemTestSetZIP(ctx context.Context, problemID i
 		return AdminTestSet{}, fmt.Errorf("%w: %v", ErrInvalidTestSet, err)
 	}
 
-	if len(sampleOrdinals) > 0 {
+	if len(sampleOrdinals) > 0 || checker != nil {
 		if err := p.inTx(ctx, func(q *sqldb.Queries) error {
-			return applySampleOrdinalsTx(ctx, q, problemID, result.TestSetID, sampleOrdinals)
+			if len(sampleOrdinals) > 0 {
+				if err := applySampleOrdinalsTx(ctx, q, problemID, result.TestSetID, sampleOrdinals); err != nil {
+					return err
+				}
+			}
+			if checker != nil {
+				if err := q.SetTestSetChecker(ctx, sqldb.SetTestSetCheckerParams{
+					ID:            result.TestSetID,
+					ProblemID:     problemID,
+					CheckerType:   checkerType,
+					CheckerConfig: checkerCfgRaw,
+				}); err != nil {
+					return fmt.Errorf("set test set checker: %w", err)
+				}
+			}
+			return nil
 		}); err != nil {
 			return AdminTestSet{}, err
 		}
@@ -453,9 +478,18 @@ func (p *Postgres) UploadAdminProblemTestSetZIP(ctx context.Context, problemID i
 	return p.loadAdminTestSet(ctx, problemID, result.TestSetID)
 }
 
-func (p *Postgres) UploadAdminProblemTestSetCases(ctx context.Context, problemID int64, userID uuid.UUID, cases []testset.Case) (AdminTestSet, error) {
+func (p *Postgres) UploadAdminProblemTestSetCases(ctx context.Context, problemID int64, userID uuid.UUID, cases []testset.Case, checker *TestSetCheckerOptions) (AdminTestSet, error) {
 	if p.objects == nil {
 		return AdminTestSet{}, fmt.Errorf("object store is not configured")
+	}
+	var checkerType string
+	var checkerCfgRaw []byte
+	if checker != nil {
+		var err error
+		checkerType, checkerCfgRaw, _, err = NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return AdminTestSet{}, fmt.Errorf("%w: %v", ErrInvalidTestSet, err)
+		}
 	}
 	if _, err := p.q.GetAdminProblemByID(ctx, problemID); errors.Is(err, pgx.ErrNoRows) {
 		return AdminTestSet{}, ErrNotFound
@@ -470,6 +504,21 @@ func (p *Postgres) UploadAdminProblemTestSetCases(ctx context.Context, problemID
 	})
 	if err != nil {
 		return AdminTestSet{}, fmt.Errorf("%w: %v", ErrInvalidTestSet, err)
+	}
+	if checker != nil {
+		if err := p.inTx(ctx, func(q *sqldb.Queries) error {
+			if err := q.SetTestSetChecker(ctx, sqldb.SetTestSetCheckerParams{
+				ID:            result.TestSetID,
+				ProblemID:     problemID,
+				CheckerType:   checkerType,
+				CheckerConfig: checkerCfgRaw,
+			}); err != nil {
+				return fmt.Errorf("set inline test set checker: %w", err)
+			}
+			return nil
+		}); err != nil {
+			return AdminTestSet{}, err
+		}
 	}
 	return p.loadAdminTestSet(ctx, problemID, result.TestSetID)
 }
@@ -504,6 +553,7 @@ func (p *Postgres) loadAdminTestSet(ctx context.Context, problemID int64, testSe
 		TotalUncompressedBytes: ts.TotalUncompressedBytes,
 		ArchiveSHA256:          ts.ArchiveSha256,
 		CheckerType:            ts.CheckerType,
+		CheckerConfig:          decodeCheckerConfig(ts.CheckerType, ts.CheckerConfig),
 		Status:                 ts.Status,
 		CreatedBy:              ts.CreatedBy,
 		CreatedAt:              ts.CreatedAt.Time,
@@ -511,7 +561,16 @@ func (p *Postgres) loadAdminTestSet(ctx context.Context, problemID int64, testSe
 	}, nil
 }
 
-func (p *Postgres) ActivateAdminProblemTestSet(ctx context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32) (AdminProblemDetail, error) {
+func (p *Postgres) ActivateAdminProblemTestSet(ctx context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32, checker *TestSetCheckerOptions) (AdminProblemDetail, error) {
+	var checkerType string
+	var checkerCfgRaw []byte
+	if checker != nil {
+		var err error
+		checkerType, checkerCfgRaw, _, err = NormalizeTestSetChecker(checker.CheckerType, checker.CheckerConfig)
+		if err != nil {
+			return AdminProblemDetail{}, fmt.Errorf("%w: %v", ErrInvalidTestSet, err)
+		}
+	}
 	err := p.inTx(ctx, func(q *sqldb.Queries) error {
 		if _, err := q.LockAdminProblem(ctx, problemID); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -534,6 +593,16 @@ func (p *Postgres) ActivateAdminProblemTestSet(ctx context.Context, problemID in
 		if sampleOrdinals != nil {
 			if err := applySampleOrdinalsTx(ctx, q, problemID, testSetID, *sampleOrdinals); err != nil {
 				return err
+			}
+		}
+		if checker != nil {
+			if err := q.SetTestSetChecker(ctx, sqldb.SetTestSetCheckerParams{
+				ID:            testSetID,
+				ProblemID:     problemID,
+				CheckerType:   checkerType,
+				CheckerConfig: checkerCfgRaw,
+			}); err != nil {
+				return fmt.Errorf("update test set checker on activate: %w", err)
 			}
 		}
 		if err := q.ActivateProblemTestSet(ctx, sqldb.ActivateProblemTestSetParams{

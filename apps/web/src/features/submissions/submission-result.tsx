@@ -37,6 +37,7 @@ const statusMeta: Record<
   RUNNING: { label: "运行中", variant: "default", icon: LoaderCircle },
   JUDGING: { label: "判题中", variant: "default", icon: LoaderCircle },
   FINISHED: { label: "已完成", variant: "outline", icon: CheckCircle2 },
+  CANCELLED: { label: "已取消", variant: "secondary", icon: TriangleAlert },
 };
 
 function isActiveJudging(status: SubmissionStatus): boolean {
@@ -213,20 +214,24 @@ export function SubmissionResult({
           <CardTitle className="text-sm font-medium">
             {submission.status === "FINISHED"
               ? "本次判题已完成"
-              : submission.status === "COMPILING"
-                ? "正在沙箱中编译 / 语法检查"
-                : submission.status === "RUNNING"
-                  ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
-                  : active
-                    ? "判题进行中"
-                    : "已进入判题队列"}
+              : submission.status === "CANCELLED"
+                ? "本次提交已由管理员取消"
+                : submission.status === "COMPILING"
+                  ? "正在沙箱中编译 / 语法检查"
+                  : submission.status === "RUNNING"
+                    ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
+                    : active
+                      ? "判题进行中"
+                      : "已进入判题队列"}
           </CardTitle>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {submission.status === "PENDING"
               ? "提交已持久化到 PostgreSQL，正在等待 Judge Worker 认领。"
-              : active
-                ? "Worker 正在受限 go-judge 沙箱中编译代码并逐个运行测试点。"
-                : "结果与脱敏测试点摘要已写入数据库，刷新页面或稍后重新打开仍可查看。"}
+              : submission.status === "CANCELLED"
+                ? "该任务已移出判题队列；如需重新评测，可由管理员触发单条重判。"
+                : active
+                  ? "Worker 正在受限 go-judge 沙箱中编译代码并逐个运行测试点。"
+                  : "结果与脱敏测试点摘要已写入数据库，刷新页面或稍后重新打开仍可查看。"}
           </p>
         </CardHeader>
 
@@ -302,6 +307,8 @@ function Timeline({
   currentCase: number;
   totalCount: number;
 }) {
+  const isCancelled = status === "CANCELLED";
+  // A cancelled run has no meaningful stage: every step stays neutral and the last one explains why.
   const steps = [
     { key: "QUEUED", label: "已排队", hint: "任务已入库" },
     { key: "COMPILING", label: "编译预检", hint: "隔离沙箱编译" },
@@ -311,8 +318,10 @@ function Timeline({
       hint:
         status === "RUNNING" && totalCount > 0 ? `第 ${currentCase}/${totalCount} 点` : "逐点核验",
     },
-    { key: "FINISHED", label: "已完成", hint: "结果已落库" },
-  ] as const;
+    isCancelled
+      ? { key: "CANCELLED", label: "已取消", hint: "管理员已将任务移出队列" }
+      : { key: "FINISHED", label: "已完成", hint: "结果已落库" },
+  ];
 
   const activeStageIndex =
     status === "PENDING"
@@ -327,8 +336,9 @@ function Timeline({
     <ol className="grid gap-2 sm:grid-cols-4">
       {steps.map((step, index) => {
         const isFinished = status === "FINISHED";
-        const done = index < activeStageIndex || (isFinished && index === activeStageIndex);
-        const active = index === activeStageIndex && !isFinished;
+        const done =
+          !isCancelled && (index < activeStageIndex || (isFinished && index === activeStageIndex));
+        const active = !isCancelled && index === activeStageIndex && !isFinished;
         return (
           <li
             key={step.key}
@@ -337,6 +347,7 @@ function Timeline({
               active && "border-primary/35 bg-primary/5",
               done && "border-success/25 bg-success/5",
               !done && !active && "border-border/70 bg-muted/15",
+              isCancelled && index === activeStageIndex && "border-destructive/35 bg-destructive/5",
             )}
           >
             <div className="flex items-center gap-2">

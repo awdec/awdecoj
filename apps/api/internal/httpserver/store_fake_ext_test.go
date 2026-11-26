@@ -168,15 +168,15 @@ func (f *fakeStore) ArchiveAdminProblem(_ context.Context, _ int64) (store.Admin
 	return store.AdminProblemDetail{}, store.ErrNotFound
 }
 
-func (f *fakeStore) UploadAdminProblemTestSetZIP(_ context.Context, _ int64, _ uuid.UUID, _ io.Reader, _ []int32) (store.AdminTestSet, error) {
+func (f *fakeStore) UploadAdminProblemTestSetZIP(_ context.Context, _ int64, _ uuid.UUID, _ io.Reader, _ []int32, _ *store.TestSetCheckerOptions) (store.AdminTestSet, error) {
 	return store.AdminTestSet{}, store.ErrNotFound
 }
 
-func (f *fakeStore) UploadAdminProblemTestSetCases(_ context.Context, _ int64, _ uuid.UUID, _ []testset.Case) (store.AdminTestSet, error) {
+func (f *fakeStore) UploadAdminProblemTestSetCases(_ context.Context, _ int64, _ uuid.UUID, _ []testset.Case, _ *store.TestSetCheckerOptions) (store.AdminTestSet, error) {
 	return store.AdminTestSet{}, store.ErrNotFound
 }
 
-func (f *fakeStore) ActivateAdminProblemTestSet(_ context.Context, _ int64, _ uuid.UUID, _ *[]int32) (store.AdminProblemDetail, error) {
+func (f *fakeStore) ActivateAdminProblemTestSet(_ context.Context, _ int64, _ uuid.UUID, _ *[]int32, _ *store.TestSetCheckerOptions) (store.AdminProblemDetail, error) {
 	return store.AdminProblemDetail{}, store.ErrNotFound
 }
 
@@ -194,4 +194,32 @@ func (f *fakeStore) ListAdminTags(_ context.Context) ([]store.AdminTag, error) {
 
 func (f *fakeStore) CreateAdminTag(_ context.Context, _ string, _ uuid.UUID) (store.AdminTag, error) {
 	return store.AdminTag{}, nil
+}
+
+func (f *fakeStore) RejudgeSubmission(_ context.Context, _ uuid.UUID) (store.RejudgeSubmissionResult, error) {
+	return store.RejudgeSubmissionResult{}, store.ErrNotFound
+}
+
+func (f *fakeStore) CancelSubmission(_ context.Context, _ uuid.UUID) (store.CancelSubmissionResult, error) {
+	return store.CancelSubmissionResult{}, store.ErrNotFound
+}
+
+func (f *fakeStore) ListSubmissionAttempts(_ context.Context, _ uuid.UUID) ([]store.JudgeAttempt, error) {
+	return nil, store.ErrNotFound
+}
+
+func (f *fakeStore) RejudgeProblem(_ context.Context, _ int64, _ uuid.UUID) (store.RejudgeBatch, error) {
+	return store.RejudgeBatch{}, store.ErrNotFound
+}
+
+func (f *fakeStore) GetRejudgeBatch(_ context.Context, _ uuid.UUID) (store.RejudgeBatch, error) {
+	return store.RejudgeBatch{}, store.ErrNotFound
+}
+
+func (f *fakeStore) ListRejudgeBatches(_ context.Context, _, _ int) (store.ListRejudgeBatchesResult, error) {
+	return store.ListRejudgeBatchesResult{Items: []store.RejudgeBatch{}}, nil
+}
+
+func (f *fakeStore) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB, error) {
+	return store.QueueOverviewDB{}, nil
 }

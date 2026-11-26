@@ -25,13 +25,28 @@ const (
 
 // Postgres implements Store on top of a pgx connection pool and sqlc queries.
 type Postgres struct {
-	pool    *pgxpool.Pool
-	q       *sqldb.Queries
-	objects objstore.Store
+	pool          *pgxpool.Pool
+	q             *sqldb.Queries
+	objects       objstore.Store
+	outboxRelay   *OutboxRelay
+	outboxEnabled bool
 }
 
 func (p *Postgres) SetObjectStore(objects objstore.Store) {
 	p.objects = objects
+}
+
+// SetOutboxRelay attaches the background relay and enables outbox writes. It must be called before
+// the store serves requests; without it judge requests are only discoverable by DB polling.
+func (p *Postgres) SetOutboxRelay(relay *OutboxRelay) {
+	p.outboxRelay = relay
+	p.outboxEnabled = relay != nil
+}
+
+func (p *Postgres) notifyOutbox() {
+	if p.outboxRelay != nil {
+		p.outboxRelay.Notify()
+	}
 }
 
 func NewPostgres(ctx context.Context, databaseURL string) (*Postgres, error) {
@@ -1068,24 +1083,36 @@ func (p *Postgres) GetSampleRunForUser(ctx context.Context, id, userID uuid.UUID
 }
 
 func (p *Postgres) CreateSubmissionForUser(ctx context.Context, params CreateSubmissionForUserParams) (Submission, error) {
-	row, err := p.q.CreateSubmissionForUser(ctx, sqldb.CreateSubmissionForUserParams{
-		ProblemID:  params.ProblemID,
-		Language:   params.Language,
-		SourceCode: params.SourceCode,
-		UserID:     params.UserID,
+	var created Submission
+	err := p.inTx(ctx, func(q *sqldb.Queries) error {
+		row, err := q.CreateSubmissionForUser(ctx, sqldb.CreateSubmissionForUserParams{
+			ProblemID:  params.ProblemID,
+			Language:   params.Language,
+			SourceCode: params.SourceCode,
+			UserID:     params.UserID,
+		})
+		if err != nil {
+			return fmt.Errorf("create submission for user: %w", err)
+		}
+		if err := p.enqueueJudgeTx(ctx, q, row.ID, "realtime"); err != nil {
+			return err
+		}
+		created = Submission{
+			ID:         row.ID,
+			ProblemID:  params.ProblemID,
+			Language:   params.Language,
+			SourceCode: params.SourceCode,
+			Status:     row.Status,
+			TotalCount: row.TotalCount,
+			CreatedAt:  row.CreatedAt.Time,
+		}
+		return nil
 	})
 	if err != nil {
-		return Submission{}, fmt.Errorf("create submission for user: %w", err)
+		return Submission{}, err
 	}
-	return Submission{
-		ID:         row.ID,
-		ProblemID:  params.ProblemID,
-		Language:   params.Language,
-		SourceCode: params.SourceCode,
-		Status:     row.Status,
-		TotalCount: row.TotalCount,
-		CreatedAt:  row.CreatedAt.Time,
-	}, nil
+	p.notifyOutbox()
+	return created, nil
 }
 
 func (p *Postgres) CreateSampleRunForUser(ctx context.Context, params CreateSampleRunForUserParams) (SampleRun, error) {

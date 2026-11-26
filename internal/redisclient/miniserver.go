@@ -21,13 +21,14 @@ type keyRecord struct {
 // PEXPIRE, PTTL, PUBLISH and SUBSCRIBE for multi-instance integration tests
 // and offline local development when Docker Hub is unreachable.
 type MiniServer struct {
-	ln     net.Listener
-	mu     sync.Mutex
-	keys   map[string]keyRecord
-	subs   map[string]map[net.Conn]struct{}
-	stopCh chan struct{}
-	once   sync.Once
-	wg     sync.WaitGroup
+	ln      net.Listener
+	mu      sync.Mutex
+	keys    map[string]keyRecord
+	subs    map[string]map[net.Conn]struct{}
+	streams map[string]*miniStream
+	stopCh  chan struct{}
+	once    sync.Once
+	wg      sync.WaitGroup
 }
 
 // StartMiniServer starts a loopback RESP2 server on an ephemeral port.
@@ -42,10 +43,11 @@ func StartMiniServerOnAddr(addr string) (*MiniServer, error) {
 		return nil, err
 	}
 	srv := &MiniServer{
-		ln:     ln,
-		keys:   make(map[string]keyRecord),
-		subs:   make(map[string]map[net.Conn]struct{}),
-		stopCh: make(chan struct{}),
+		ln:      ln,
+		keys:    make(map[string]keyRecord),
+		subs:    make(map[string]map[net.Conn]struct{}),
+		streams: make(map[string]*miniStream),
+		stopCh:  make(chan struct{}),
 	}
 	srv.wg.Add(2)
 	go srv.acceptLoop()
@@ -230,6 +232,8 @@ func (s *MiniServer) handleConn(conn net.Conn) {
 				_, _ = io.WriteString(subConn, frameOut)
 			}
 			_, _ = fmt.Fprintf(conn, ":%d\r\n", len(listeners))
+		case "XADD", "XGROUP", "XREADGROUP", "XAUTOCLAIM", "XACK", "XLEN", "XPENDING":
+			s.handleStreamCommand(conn, cmd, args)
 		default:
 			_, _ = io.WriteString(conn, "-ERR unsupported\r\n")
 		}

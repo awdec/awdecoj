@@ -323,7 +323,7 @@ func (q *Queries) GetNextProblemVersionNum(ctx context.Context, problemID int64)
 }
 
 const getProblemTestSetByID = `-- name: GetProblemTestSetByID :one
-SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, status, created_by, created_at
+SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, checker_config, status, created_by, created_at
 FROM test_sets
 WHERE id = $1
   AND problem_id = $2
@@ -334,23 +334,9 @@ type GetProblemTestSetByIDParams struct {
 	ProblemID int64     `json:"problem_id"`
 }
 
-type GetProblemTestSetByIDRow struct {
-	ID                     uuid.UUID          `json:"id"`
-	ProblemID              int64              `json:"problem_id"`
-	VersionNum             int32              `json:"version_num"`
-	StorageKey             string             `json:"storage_key"`
-	ArchiveSha256          string             `json:"archive_sha256"`
-	CaseCount              int32              `json:"case_count"`
-	TotalUncompressedBytes int64              `json:"total_uncompressed_bytes"`
-	CheckerType            string             `json:"checker_type"`
-	Status                 string             `json:"status"`
-	CreatedBy              uuid.UUID          `json:"created_by"`
-	CreatedAt              pgtype.Timestamptz `json:"created_at"`
-}
-
-func (q *Queries) GetProblemTestSetByID(ctx context.Context, arg GetProblemTestSetByIDParams) (GetProblemTestSetByIDRow, error) {
+func (q *Queries) GetProblemTestSetByID(ctx context.Context, arg GetProblemTestSetByIDParams) (TestSet, error) {
 	row := q.db.QueryRow(ctx, getProblemTestSetByID, arg.ID, arg.ProblemID)
-	var i GetProblemTestSetByIDRow
+	var i TestSet
 	err := row.Scan(
 		&i.ID,
 		&i.ProblemID,
@@ -360,6 +346,7 @@ func (q *Queries) GetProblemTestSetByID(ctx context.Context, arg GetProblemTestS
 		&i.CaseCount,
 		&i.TotalUncompressedBytes,
 		&i.CheckerType,
+		&i.CheckerConfig,
 		&i.Status,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -618,35 +605,21 @@ func (q *Queries) ListAdminTags(ctx context.Context) ([]ListAdminTagsRow, error)
 }
 
 const listProblemTestSets = `-- name: ListProblemTestSets :many
-SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, status, created_by, created_at
+SELECT id, problem_id, version_num, storage_key, archive_sha256, case_count, total_uncompressed_bytes, checker_type, checker_config, status, created_by, created_at
 FROM test_sets
 WHERE problem_id = $1
 ORDER BY version_num DESC
 `
 
-type ListProblemTestSetsRow struct {
-	ID                     uuid.UUID          `json:"id"`
-	ProblemID              int64              `json:"problem_id"`
-	VersionNum             int32              `json:"version_num"`
-	StorageKey             string             `json:"storage_key"`
-	ArchiveSha256          string             `json:"archive_sha256"`
-	CaseCount              int32              `json:"case_count"`
-	TotalUncompressedBytes int64              `json:"total_uncompressed_bytes"`
-	CheckerType            string             `json:"checker_type"`
-	Status                 string             `json:"status"`
-	CreatedBy              uuid.UUID          `json:"created_by"`
-	CreatedAt              pgtype.Timestamptz `json:"created_at"`
-}
-
-func (q *Queries) ListProblemTestSets(ctx context.Context, problemID int64) ([]ListProblemTestSetsRow, error) {
+func (q *Queries) ListProblemTestSets(ctx context.Context, problemID int64) ([]TestSet, error) {
 	rows, err := q.db.Query(ctx, listProblemTestSets, problemID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListProblemTestSetsRow{}
+	items := []TestSet{}
 	for rows.Next() {
-		var i ListProblemTestSetsRow
+		var i TestSet
 		if err := rows.Scan(
 			&i.ID,
 			&i.ProblemID,
@@ -656,6 +629,7 @@ func (q *Queries) ListProblemTestSets(ctx context.Context, problemID int64) ([]L
 			&i.CaseCount,
 			&i.TotalUncompressedBytes,
 			&i.CheckerType,
+			&i.CheckerConfig,
 			&i.Status,
 			&i.CreatedBy,
 			&i.CreatedAt,
@@ -882,6 +856,31 @@ type SetAdminProblemVisibilityParams struct {
 
 func (q *Queries) SetAdminProblemVisibility(ctx context.Context, arg SetAdminProblemVisibilityParams) error {
 	_, err := q.db.Exec(ctx, setAdminProblemVisibility, arg.Visibility, arg.ID)
+	return err
+}
+
+const setTestSetChecker = `-- name: SetTestSetChecker :exec
+UPDATE test_sets
+SET checker_type = $1,
+    checker_config = $2
+WHERE id = $3
+  AND problem_id = $4
+`
+
+type SetTestSetCheckerParams struct {
+	CheckerType   string    `json:"checker_type"`
+	CheckerConfig []byte    `json:"checker_config"`
+	ID            uuid.UUID `json:"id"`
+	ProblemID     int64     `json:"problem_id"`
+}
+
+func (q *Queries) SetTestSetChecker(ctx context.Context, arg SetTestSetCheckerParams) error {
+	_, err := q.db.Exec(ctx, setTestSetChecker,
+		arg.CheckerType,
+		arg.CheckerConfig,
+		arg.ID,
+		arg.ProblemID,
+	)
 	return err
 }
 

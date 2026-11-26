@@ -11,6 +11,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/use-auth";
 import { listSubmissions } from "@/features/submissions/api";
+import { isTerminalSubmissionStatus } from "@/features/submissions/queries";
 import { languageLabels, type Language, type Verdict } from "@/features/submissions/types";
 import { VerdictBadge } from "@/features/submissions/verdict-badge";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -48,7 +49,7 @@ function SubmissionsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: (q) => {
       const items = q.state.data?.items ?? [];
-      return items.some((item) => item.status !== "FINISHED") ? 1200 : false;
+      return items.some((item) => !isTerminalSubmissionStatus(item.status)) ? 1200 : false;
     },
   });
 

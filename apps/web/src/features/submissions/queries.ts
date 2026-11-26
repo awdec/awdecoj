@@ -22,11 +22,17 @@ interface SubmissionStatusEventPayload {
   memoryKb: number | null;
 }
 
+// FINISHED and CANCELLED are the terminal submission states: nothing more will arrive, so polling
+// and SSE subscriptions must stop for both.
+export function isTerminalSubmissionStatus(status: SubmissionStatus | undefined): boolean {
+  return status === "FINISHED" || status === "CANCELLED";
+}
+
 export function getSubmissionRefetchInterval(
   state: SubmissionQueryState,
   sseConnected = false,
 ): number | false {
-  if (state.data?.status === "FINISHED") {
+  if (isTerminalSubmissionStatus(state.data?.status)) {
     return false;
   }
   if (state.error instanceof ApiRequestError && state.error.status === 404) {
@@ -50,7 +56,7 @@ export function useSubmissionQuery(id: string | null | undefined) {
     refetchInterval: (q) => getSubmissionRefetchInterval(q.state, sseConnected),
   });
 
-  const finished = query.data?.status === "FINISHED";
+  const finished = isTerminalSubmissionStatus(query.data?.status);
   const notFound = query.error instanceof ApiRequestError && query.error.status === 404;
 
   useEffect(() => {
@@ -84,7 +90,7 @@ export function useSubmissionQuery(id: string | null | undefined) {
             memoryKb: payload.memoryKb,
           };
         });
-        if (payload.status === "FINISHED") {
+        if (isTerminalSubmissionStatus(payload.status)) {
           setSseConnected(false);
           source.close();
           void queryClient.invalidateQueries({ queryKey: ["submission", id] });
