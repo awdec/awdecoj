@@ -19,8 +19,7 @@ import (
 )
 
 const (
-	maxCases             = 400
-	maxUncompressedBytes = 256 << 20
+	maxCases = 400
 )
 
 type Case struct {
@@ -74,8 +73,8 @@ func BuildArchive(input []Case) (Archive, error) {
 		item.InputSHA256 = bytesSHA256(item.Input)
 		item.OutputSHA256 = bytesSHA256(item.Output)
 		totalBytes += int64(len(item.Input)) + int64(len(item.Output))
-		if totalBytes > maxUncompressedBytes {
-			return Archive{}, fmt.Errorf("test set exceeds %d uncompressed bytes", maxUncompressedBytes)
+		if totalBytes > MaxUncompressedBytes {
+			return Archive{}, fmt.Errorf("test set exceeds %d uncompressed bytes", MaxUncompressedBytes)
 		}
 		name := fmt.Sprintf("%04d", item.Ordinal)
 		if err := writeZipFile(zipWriter, name+".in", item.Input); err != nil {

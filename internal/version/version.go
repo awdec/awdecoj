@@ -2,7 +2,7 @@
 package version
 
 // Version is overridden at build time with -ldflags "-X .../internal/version.Version=...".
-var Version = "0.4.0-g0"
+var Version = "0.4.0-g1"
 
 // API identifies the HTTP service in logs and health responses.
 const API = "modern-oj-api"

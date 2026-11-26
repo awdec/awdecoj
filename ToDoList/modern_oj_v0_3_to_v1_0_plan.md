@@ -1,6 +1,6 @@
 # Modern OJ — V0.3 至 V1.0 小版本规划任务书（附 V1.1 比赛衔接契约）
 
-> 状态：V0.3（F0–F4）已验收 · V0.4 G0 已完成 · 下一任务 G1
+> 状态：V0.3（F0–F4）已验收 · V0.4 G0/G1 已完成 · 下一任务 G2
 > 制定日期：2026-11-26
 > 已完成基线：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)（D0–D4） · [`modern_oj_v0_2_spec.md`](./modern_oj_v0_2_spec.md)（E0–E4，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
 > 上位路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
@@ -106,7 +106,7 @@ flowchart LR
 
 ### 2.3 子任务拆解
 - **`G0` 对象存储抽象与版本化迁移（已完成）**：实现 `internal/objstore`（S3/MinIO + 本地 `file://` 目录双驱动）；完成 `00007` 迁移与 `P1001`–`P1008` 种子归档。验收记录见 `../report/2026-11-26/v0_4_g0_report.md`。
-- **`G1` ZIP 测试包安全解析管线**：拒绝 `..` 路径穿越、绝对路径与符号链接，限制压缩包体积 `≤ 64 MiB`、解压总体积 `≤ 256 MiB`、文件数 `≤ 400`，自动配对 `*.in`/`*.out`（兼容 `.ans`）、规范化换行符并写入私有存储。
+- **`G1` ZIP 测试包安全解析管线（已完成）**：拒绝 `..` 路径穿越、绝对路径与符号链接，限制压缩包体积 `≤ 64 MiB`、解压总体积 `≤ 256 MiB`、文件数 `≤ 400`，自动配对 `*.in`/`*.out`（兼容 `.ans`）、规范化换行符并写入私有存储。验收记录见 `../report/2026-11-26/v0_4_g1_report.md`。
 - **`G2` Judge Worker 本地 CAS 缓存**：按 `testset_id + archive_sha256` 缓存在受限本地目录（`0700`），`singleflight` 防并发重复下载，支持磁盘上限 LRU 自动清理。
 - **`G3` 管理端题库 API 与标程验题**：实现草稿创建、版本保存、普通用户可见性隔离（严格仅暴露 `PUBLIC`）、标程沙箱验题与审计日志。
 - **`G4` 出题工作台 `/admin/problems`**：实现管理端导航与角色守卫、Markdown + KaTeX 双栏实时预览、样例编辑、ZIP 拖拽上传清单检视、标程一键验题及 Playwright E2E。

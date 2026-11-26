@@ -11,6 +11,119 @@ import (
 	"github.com/google/uuid"
 )
 
+const getNextTestSetVersion = `-- name: GetNextTestSetVersion :one
+SELECT (COALESCE(MAX(version_num), 0) + 1)::int AS version_num
+FROM test_sets
+WHERE problem_id = $1
+`
+
+func (q *Queries) GetNextTestSetVersion(ctx context.Context, problemID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, getNextTestSetVersion, problemID)
+	var version_num int32
+	err := row.Scan(&version_num)
+	return version_num, err
+}
+
+const insertTestCaseManifest = `-- name: InsertTestCaseManifest :exec
+INSERT INTO test_case_manifests (
+    testset_id,
+    ordinal,
+    is_sample,
+    input_object_key,
+    output_object_key,
+    input_sha256,
+    output_sha256,
+    input_bytes,
+    output_bytes
+)
+VALUES (
+    $1,
+    $2::int,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7,
+    $8::bigint,
+    $9::bigint
+)
+`
+
+type InsertTestCaseManifestParams struct {
+	TestsetID       uuid.UUID `json:"testset_id"`
+	Ordinal         int32     `json:"ordinal"`
+	IsSample        bool      `json:"is_sample"`
+	InputObjectKey  string    `json:"input_object_key"`
+	OutputObjectKey string    `json:"output_object_key"`
+	InputSha256     string    `json:"input_sha256"`
+	OutputSha256    string    `json:"output_sha256"`
+	InputBytes      int64     `json:"input_bytes"`
+	OutputBytes     int64     `json:"output_bytes"`
+}
+
+func (q *Queries) InsertTestCaseManifest(ctx context.Context, arg InsertTestCaseManifestParams) error {
+	_, err := q.db.Exec(ctx, insertTestCaseManifest,
+		arg.TestsetID,
+		arg.Ordinal,
+		arg.IsSample,
+		arg.InputObjectKey,
+		arg.OutputObjectKey,
+		arg.InputSha256,
+		arg.OutputSha256,
+		arg.InputBytes,
+		arg.OutputBytes,
+	)
+	return err
+}
+
+const insertTestSet = `-- name: InsertTestSet :exec
+INSERT INTO test_sets (
+    id,
+    problem_id,
+    version_num,
+    storage_key,
+    archive_sha256,
+    case_count,
+    total_uncompressed_bytes,
+    created_by
+)
+VALUES (
+    $1,
+    $2,
+    $3::int,
+    $4,
+    $5,
+    $6::int,
+    $7::bigint,
+    $8
+)
+`
+
+type InsertTestSetParams struct {
+	ID                     uuid.UUID `json:"id"`
+	ProblemID              int64     `json:"problem_id"`
+	VersionNum             int32     `json:"version_num"`
+	StorageKey             string    `json:"storage_key"`
+	ArchiveSha256          string    `json:"archive_sha256"`
+	CaseCount              int32     `json:"case_count"`
+	TotalUncompressedBytes int64     `json:"total_uncompressed_bytes"`
+	CreatedBy              uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertTestSet(ctx context.Context, arg InsertTestSetParams) error {
+	_, err := q.db.Exec(ctx, insertTestSet,
+		arg.ID,
+		arg.ProblemID,
+		arg.VersionNum,
+		arg.StorageKey,
+		arg.ArchiveSha256,
+		arg.CaseCount,
+		arg.TotalUncompressedBytes,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const listLegacyCasesForArchive = `-- name: ListLegacyCasesForArchive :many
 SELECT
     ordinal,
@@ -106,6 +219,8 @@ const listTestSetsPendingArchive = `-- name: ListTestSetsPendingArchive :many
 SELECT id, problem_id, storage_key
 FROM test_sets
 WHERE status = 'VALIDATING'
+  AND archive_sha256 = ''
+  AND storage_key LIKE 'testsets/%'
 ORDER BY problem_id, version_num
 `
 
@@ -133,6 +248,32 @@ func (q *Queries) ListTestSetsPendingArchive(ctx context.Context) ([]ListTestSet
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockProblemForTestSetImport = `-- name: LockProblemForTestSetImport :one
+SELECT id
+FROM problems
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockProblemForTestSetImport(ctx context.Context, problemID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockProblemForTestSetImport, problemID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const markTestSetFailed = `-- name: MarkTestSetFailed :exec
+UPDATE test_sets
+SET status = 'FAILED'
+WHERE id = $1
+  AND status = 'VALIDATING'
+`
+
+func (q *Queries) MarkTestSetFailed(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markTestSetFailed, id)
+	return err
 }
 
 const markTestSetReady = `-- name: MarkTestSetReady :execrows
