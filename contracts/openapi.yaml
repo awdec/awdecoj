@@ -1280,6 +1280,26 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/ReadyResponse"
+  "/api/v1/stats/judge-activity":
+    get:
+      operationId: "getJudgeActivity"
+      summary: "近 24 小时全站判题吞吐（训练总览首页）"
+      description: "返回按小时对齐、含 0 值桶的判题完成数与 AC 数，以及当前排队中的提交数。"
+      security:
+        - userSession: []
+      responses:
+        "200":
+          description: "判题吞吐统计"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/JudgeActivityResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/api/v1/problems":
     get:
       operationId: "listProblems"
@@ -2478,6 +2498,38 @@ components:
           type: "string"
         outputSha256:
           type: "string"
+    JudgeActivityBucket:
+      type: "object"
+      additionalProperties: false
+      required: ["hour", "finished", "accepted"]
+      properties:
+        hour:
+          type: "string"
+          format: "date-time"
+        finished:
+          type: "integer"
+          format: "int64"
+        accepted:
+          type: "integer"
+          format: "int64"
+    JudgeActivityResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["windowHours", "queued", "generatedAt", "buckets"]
+      properties:
+        windowHours:
+          type: "integer"
+          format: "int32"
+        queued:
+          type: "integer"
+          format: "int64"
+        generatedAt:
+          type: "string"
+          format: "date-time"
+        buckets:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/JudgeActivityBucket"
     CheckerType:
       type: "string"
       enum: ["standard", "float_eps"]

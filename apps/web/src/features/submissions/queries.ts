@@ -94,6 +94,7 @@ export function useSubmissionQuery(id: string | null | undefined) {
           setSseConnected(false);
           source.close();
           void queryClient.invalidateQueries({ queryKey: ["submission", id] });
+          void queryClient.invalidateQueries({ queryKey: ["admin-submission-attempts", id] });
         }
       } catch {
         // Ignore malformed event frames; short polling will recover if needed.

@@ -23,16 +23,24 @@ export interface AttemptsDrawerProps {
   submissionId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Keep polling while the parent submission is still queued or running (before a new attempt row exists). */
+  isJudging?: boolean;
 }
 
-export function AttemptsDrawer({ submissionId, open, onOpenChange }: AttemptsDrawerProps) {
+export function AttemptsDrawer({
+  submissionId,
+  open,
+  onOpenChange,
+  isJudging = false,
+}: AttemptsDrawerProps) {
   const attemptsQuery = useQuery({
     queryKey: ["admin-submission-attempts", submissionId],
     queryFn: ({ signal }) => listAdminSubmissionAttempts(submissionId ?? "", signal),
     enabled: open && Boolean(submissionId),
-    // Poll only while an attempt is still open; a settled history never changes on its own.
+    // Poll while judging is active or an attempt is open; a settled history never changes on its own.
     refetchInterval: (query) => {
       if (!open) return false;
+      if (isJudging) return 1000;
       const items = query.state.data?.items ?? [];
       return items.length === 0 || items.some((item) => item.finishedAt === null) ? 1000 : false;
     },

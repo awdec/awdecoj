@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 
 import { SiteHeader } from "@/components/site-header";
+import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/features/auth/auth-context";
@@ -30,6 +31,7 @@ function RootLayout() {
             className="ambient-glow pointer-events-none fixed inset-x-0 top-0 h-[420px]"
           />
           <SiteHeader />
+          <CommandPalette />
           <main
             id="main-content"
             className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14"
@@ -40,7 +42,7 @@ function RootLayout() {
           </main>
           <footer className="relative z-10 border-t border-border/60">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <span>Modern OJ · V0.3 · 登录门禁与邀请码注册</span>
+              <span>Modern OJ · V1.0 · 训练总览与命令面板</span>
               <span className="font-mono tracking-tight">
                 React · Go · PostgreSQL · Redis · go-judge
               </span>

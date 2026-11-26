@@ -1124,6 +1124,19 @@ func (m *Memory) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB, e
 	return store.QueueOverviewDB{}, nil
 }
 
+// JudgeActivity reports an empty pulse: the in-memory store keeps no historical submissions.
+func (m *Memory) JudgeActivity(_ context.Context, windowHours int) (store.JudgeActivityStats, error) {
+	if windowHours <= 0 {
+		windowHours = 24
+	}
+	start := time.Now().Truncate(time.Hour)
+	buckets := make([]store.JudgeActivityBucket, 0, windowHours)
+	for i := range windowHours {
+		buckets = append(buckets, store.JudgeActivityBucket{Hour: start.Add(-time.Duration(windowHours-1-i) * time.Hour)})
+	}
+	return store.JudgeActivityStats{WindowHours: windowHours, Buckets: buckets}, nil
+}
+
 func cloneAdminProblemDetail(d store.AdminProblemDetail) store.AdminProblemDetail {
 	d.Tags = slices.Clone(d.Tags)
 	d.Versions = slices.Clone(d.Versions)

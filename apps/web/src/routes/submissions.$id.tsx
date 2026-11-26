@@ -23,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cancelAdminSubmission, rejudgeAdminSubmission } from "@/features/admin-problems/api";
 import { AttemptsDrawer } from "@/features/admin-problems/attempts-drawer";
 import { useAuth } from "@/features/auth/use-auth";
-import { useSubmissionQuery } from "@/features/submissions/queries";
+import { isTerminalSubmissionStatus, useSubmissionQuery } from "@/features/submissions/queries";
 import { SubmissionResult } from "@/features/submissions/submission-result";
 import { ApiRequestError } from "@/lib/api";
 
@@ -202,6 +202,7 @@ function SubmissionPage() {
         submissionId={submission.id}
         open={attemptsOpen}
         onOpenChange={setAttemptsOpen}
+        isJudging={rejudgeMutation.isPending || !isTerminalSubmissionStatus(submission.status)}
       />
 
       <SubmissionResult submission={submission} />

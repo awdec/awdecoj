@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 			r.Patch("/me", s.handleUpdateMe)
 			r.Post("/me/sessions/revoke-others", s.handleRevokeOtherSessions)
 			r.Get("/users/{username}/profile", s.handleGetUserProfile)
+			r.Get("/stats/judge-activity", s.handleGetJudgeActivity)
 
 			r.Get("/problems", s.handleListProblems)
 			r.Get("/problems/{slug}", s.handleGetProblem)

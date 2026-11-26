@@ -1,18 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-const testUsername = process.env.OJ_TEST_USERNAME ?? "admin";
-const testPassword = process.env.OJ_TEST_PASSWORD ?? "admin_dev_password";
+import { getAdminCookies } from "./admin-session";
 
 test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue overview", async ({
   page,
+  context,
+  browser,
 }) => {
-  await page.goto("/login");
-  await page.getByLabel("用户名").fill(testUsername);
-  await page.getByLabel("密码").fill(testPassword);
-  await page
-    .locator("#main-content")
-    .getByRole("button", { name: "登录", exact: true })
-    .click();
+  await context.addCookies(await getAdminCookies(browser));
+  await page.goto("/problems");
   await expect(page).toHaveURL(/\/problems/);
 
   // Create a floating-point problem in admin workbench.
@@ -114,4 +110,15 @@ test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue
   ).toBeVisible();
   await expect(page.getByText("judge.realtime")).toBeVisible();
   await expect(page.getByText("judge.rejudge")).toBeVisible();
+
+  // Archive the temporary problem so repeated runs do not pollute /problems.
+  await page.goto("/admin/problems");
+  await page.getByLabel("搜索后台题目").fill(code);
+  const targetRow = page
+    .getByTestId("admin-problem-row")
+    .filter({ hasText: code });
+  await expect(targetRow).toBeVisible();
+  await targetRow.click();
+  await page.getByRole("button", { name: "归档下线" }).click();
+  await expect(page.getByText("已归档 ARCHIVED")).toBeVisible();
 });

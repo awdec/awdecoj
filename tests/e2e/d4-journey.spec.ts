@@ -3,30 +3,16 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { getAdminCookies } from "./admin-session";
+
 const here = __dirname;
 const fixture = (name: string) =>
   readFileSync(resolve(here, "../judge-fixtures", name), "utf8");
 
-const testUsername = process.env.OJ_TEST_USERNAME ?? "admin";
-const testPassword = process.env.OJ_TEST_PASSWORD ?? "admin_dev_password";
-
-let adminCookies: Awaited<
-  ReturnType<import("@playwright/test").BrowserContext["cookies"]>
-> = [];
+let adminCookies: Awaited<ReturnType<typeof getAdminCookies>> = [];
 
 test.beforeAll(async ({ browser }) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto("/login");
-  await page.getByLabel("用户名").fill(testUsername);
-  await page.getByLabel("密码").fill(testPassword);
-  await page
-    .locator("#main-content")
-    .getByRole("button", { name: "登录", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/problems/);
-  adminCookies = await context.cookies();
-  await context.close();
+  adminCookies = await getAdminCookies(browser);
 });
 
 test.beforeEach(async ({ context }) => {
@@ -56,11 +42,10 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await expect(
     page.getByRole("button", { name: "第 2 页", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.locator('a[href^="/problems/"]')).toHaveCount(2);
-  await expect(page.locator('a[href^="/problems/"]')).toContainText([
-    "P1007",
-    "P1008",
-  ]);
+  // Seeds P1007/P1008 lead page 2 (ordered by id); VF001 from verify-judge may follow.
+  const page2Cards = page.locator('a[href^="/problems/"]');
+  await expect(page2Cards.nth(0)).toContainText("P1007");
+  await expect(page2Cards.nth(1)).toContainText("P1008");
   await page.getByRole("button", { name: "第 1 页", exact: true }).click();
   await expect(page.locator('a[href^="/problems/"]')).toHaveCount(6);
 

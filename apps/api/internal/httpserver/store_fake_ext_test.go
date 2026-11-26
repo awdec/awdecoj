@@ -223,3 +223,7 @@ func (f *fakeStore) ListRejudgeBatches(_ context.Context, _, _ int) (store.ListR
 func (f *fakeStore) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB, error) {
 	return store.QueueOverviewDB{}, nil
 }
+
+func (f *fakeStore) JudgeActivity(_ context.Context, windowHours int) (store.JudgeActivityStats, error) {
+	return store.JudgeActivityStats{WindowHours: windowHours}, nil
+}

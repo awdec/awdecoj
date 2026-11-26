@@ -111,6 +111,7 @@ test-db:
 
 build:
 	$(PNPM) --dir apps/web build
+	$(PNPM) --dir apps/web bundle:budget
 	$(GO) build -o bin/api ./apps/api/cmd/api
 	$(GO) build -o bin/judge-worker ./services/judge-worker/cmd/worker
 	$(GO) build -o bin/admin-bootstrap ./apps/api/cmd/admin-bootstrap

@@ -1,16 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-const testUsername = process.env.OJ_TEST_USERNAME ?? "admin";
-const testPassword = process.env.OJ_TEST_PASSWORD ?? "admin_dev_password";
+import { getAdminCookies } from "./admin-session";
 
 test("admin creates draft problem with KaTeX preview, uploads cases, verifies solution, publishes and archives", async ({
   page,
+  context,
   browser,
 }) => {
-  await page.goto("/login");
-  await page.getByLabel("用户名").fill(testUsername);
-  await page.getByLabel("密码").fill(testPassword);
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await context.addCookies(await getAdminCookies(browser));
+  await page.goto("/problems");
   await expect(page).toHaveURL(/\/problems/);
 
   // Navigate to admin problem workbench.

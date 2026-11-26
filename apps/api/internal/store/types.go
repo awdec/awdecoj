@@ -378,6 +378,8 @@ type Store interface {
 	GetRejudgeBatch(ctx context.Context, batchID uuid.UUID) (RejudgeBatch, error)
 	ListRejudgeBatches(ctx context.Context, page, pageSize int) (ListRejudgeBatchesResult, error)
 	GetQueueOverviewDB(ctx context.Context) (QueueOverviewDB, error)
+	// JudgeActivity returns site-wide judging throughput for the last windowHours hours.
+	JudgeActivity(ctx context.Context, windowHours int) (JudgeActivityStats, error)
 }
 
 type ListAdminProblemsParams struct {

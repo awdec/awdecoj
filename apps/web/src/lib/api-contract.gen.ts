@@ -321,6 +321,17 @@ export interface components {
       inputSha256: string;
       outputSha256: string;
     };
+    JudgeActivityBucket: {
+      hour: string;
+      finished: number;
+      accepted: number;
+    };
+    JudgeActivityResponse: {
+      windowHours: number;
+      queued: number;
+      generatedAt: string;
+      buckets: components["schemas"]["JudgeActivityBucket"][];
+    };
     CheckerType: "standard" | "float_eps";
     CheckerConfig: {
       absEps: number;

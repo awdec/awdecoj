@@ -29,7 +29,8 @@ make test-e2e
 - CE 编译日志及 16 KiB 截断；
 - 移动端题面/代码 Tab；
 - 题库页不加载 CodeMirror / KaTeX；
-- `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）。
+- `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
+- 训练总览首页四块内容与判题脉搏、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，角色用例需设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）。
 
 浏览器可用 `PLAYWRIGHT_CHROMIUM_PATH` 指定；不设置时使用 Playwright 自带的 Chromium。
 

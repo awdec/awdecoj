@@ -1,7 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Braces, LogOut, User } from "lucide-react";
+import { Braces, LogOut, Search, User } from "lucide-react";
 
 import { ApiStatus } from "@/components/api-status";
+import { openCommandPalette } from "@/components/command-palette-items";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-4 sm:gap-8">
-          <Link to="/problems" className="group flex items-center gap-2.5">
+          <Link to="/" className="group flex items-center gap-2.5">
             <span className="flex size-9 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary shadow-[0_0_28px_-10px_var(--primary)] transition-colors group-hover:bg-primary/15">
               <Braces className="size-5" aria-hidden="true" />
             </span>
@@ -33,6 +34,13 @@ export function SiteHeader() {
 
           {user && (
             <nav className="flex items-center gap-1" aria-label="主导航">
+              <Link
+                to="/"
+                className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
+                activeProps={{ className: "bg-accent text-foreground" }}
+              >
+                首页
+              </Link>
               <Link
                 to="/problems"
                 className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
@@ -86,6 +94,22 @@ export function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-2">
+          {user && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 font-normal text-muted-foreground"
+              onClick={openCommandPalette}
+              aria-label="打开命令面板"
+              title="搜索与跳转（Ctrl/Cmd + K）"
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">搜索…</span>
+              <kbd className="hidden rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] md:inline">
+                Ctrl K
+              </kbd>
+            </Button>
+          )}
           <ApiStatus />
           <ThemeToggle />
           {user ? (
