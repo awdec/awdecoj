@@ -1,8 +1,8 @@
 openapi: "3.1.0"
 info:
   title: "Modern OJ Public API"
-  version: "0.3.0"
-  description: "Modern OJ 公开 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.3 起全站登录门禁。"
+  version: "0.4.0-g0"
+  description: "Modern OJ 公开 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.3 起全站登录门禁；V0.4 G0 无公开端点变更。"
 servers:
   -
     url: "http://127.0.0.1:8080"

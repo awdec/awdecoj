@@ -318,6 +318,8 @@ INSERT INTO submissions (
     source_code,
     user_id,
     session_token_hash,
+    problem_version_id,
+    testset_id,
     status,
     total_count
 )
@@ -327,6 +329,8 @@ VALUES (
     sqlc.arg(source_code),
     sqlc.arg(user_id),
     '',
+    (SELECT active_version_id FROM problems WHERE id = sqlc.arg(problem_id)),
+    (SELECT active_testset_id FROM problems WHERE id = sqlc.arg(problem_id)),
     'PENDING',
     (SELECT count(*)::int FROM test_cases WHERE problem_id = sqlc.arg(problem_id))
 )

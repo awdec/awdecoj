@@ -2,7 +2,7 @@
 
 现代化在线判题系统，已打通 **题库 → 登录 → 代码编辑 → 提交 → 真实沙箱判题 → SSE 状态推送 → 结果与个人统计** 完整链路。
 
-- 当前基线：**V0.3（F0–F4）已完成验收**，下一版本为 **V0.4（G0–G4）私有对象存储、题目版本化与出题后台**。
+- 当前基线：**V0.3（F0–F4）已验收，V0.4 G0 对象存储与版本化迁移已完成**，下一任务为 **G1 ZIP 测试包安全解析管线**。
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
 - V0.2 规格与验收：[`modern_oj_v0_2_spec.md`](./ToDoList/modern_oj_v0_2_spec.md) · [`RELEASE_V0_2.md`](./docs/RELEASE_V0_2.md) · [`ADR-0001`](./docs/adr/0001-queue-and-realtime-in-v0-2.md)
 - V0.1 规格与记录：[`modern_oj_demo_v0_1_spec.md`](./ToDoList/modern_oj_demo_v0_1_spec.md) · [`DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
@@ -20,6 +20,7 @@
 - **真实判题**：独立 Worker 原子认领、租约续期与故障恢复，通过 go-judge 编译运行，支持 AC/WA/TLE/MLE/RE/OLE/CE/SE 与脱敏测试点明细。
 - **提交与自测**：提交历史、筛选、代码回填、公开样例与自定义短输入沙箱自测；SSE 实时状态推送，断连自动降级轮询。
 - **基础设施**：PostgreSQL 权威状态、Redis 共享限流与事件广播、全链路 `X-Request-ID`、内网 Prometheus 指标、生产双层 Compose 拓扑。
+- **V0.4 G0**：本地 `file://` 与 S3/MinIO 私有对象存储双驱动、题目/测试集版本、56 点幂等归档、确定性 ZIP 与提交版本绑定；Worker CAS 切换将在 G2 完成。
 
 历史匿名提交与自测已在 V0.3 迁移中统一归档至内置 `admin` 账号。
 
@@ -88,7 +89,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/healthz
 curl -fsS http://127.0.0.1:8080/api/v1/readyz
 ```
 
-健康检查当前返回版本 `0.3.0`。按 `Ctrl-C` 停止 Worker/API/Web，`make dev-down` 停止数据库与 Redis。若未安装 go-judge，启动脚本会跳过 Worker，提交将保持 PENDING。
+健康检查当前返回版本 `0.4.0-g0`。按 `Ctrl-C` 停止 Worker/API/Web，`make dev-down` 停止数据库与 Redis。若未安装 go-judge，启动脚本会跳过 Worker，提交将保持 PENDING。
 
 ### 核心 API
 
@@ -118,6 +119,8 @@ cp .env.example .env
 
 `make` 会加载 `.env` 并导出给子进程，Compose 也会读取它。环境变量说明见 `.env.example`。
 
+对象存储默认使用 `OBJSTORE_DRIVER=file` 与 `OBJSTORE_FILE_ROOT=.data/objstore`，适合离线开发。S3/MinIO 部署需配置 `OBJSTORE_DRIVER=s3`、endpoint、region、bucket、凭据与 `OBJSTORE_S3_PATH_STYLE`；本地对象目录和凭据均不得提交。
+
 ### 常用命令
 
 | 命令 | 作用 |
@@ -131,10 +134,10 @@ cp .env.example .env
 | `make verify-concurrency` | 10 个并发 AC 提交，验证不丢单 |
 | `make test-db` | PostgreSQL 事务、并发与故障恢复测试 |
 | `make dev-db` / `make dev-api` / `make dev-web` | 单独启动某一项 |
-| `make migrate` / `make migrate-status` | 应用或查看 goose 迁移 |
+| `make migrate` / `make migrate-status` | 应用 goose 迁移并幂等归档测试集 / 查看迁移状态 |
 | `make contract-gen` / `make contract-check` | 生成或校验 OpenAPI 前端类型 |
 | `make check` | 全量 lint、格式、类型、测试与构建门禁 |
-| `make build` | 构建 Web、API、Worker 与 admin-bootstrap |
+| `make build` | 构建 Web、API、Worker、admin-bootstrap 与 testset-archive |
 | `make format` | Prettier + `go fmt` |
 | `make dev-down` / `make db-logs` | 停止依赖容器 / 查看 PostgreSQL 日志 |
 
@@ -155,7 +158,7 @@ cp .env.example .env
 | V0.1（D0–D4） | 最小真实 C++20 判题闭环 | 已完成 |
 | V0.2（E0–E4） | Python 3、测试点明细、提交历史、自测、SSE、Redis 与生产拓扑 | 已完成 |
 | V0.3（F0–F4） | 登录门禁、邀请码、会话、RBAC、审计与个人主页 | 已完成 |
-| V0.4（G0–G4） | 私有对象存储、题目版本化、ZIP 上传、CAS 与出题后台 | 下一版本 |
+| V0.4（G0–G4） | 私有对象存储、题目版本化、ZIP 上传、CAS 与出题后台 | G0 已完成，G1 下一任务 |
 | V0.5（H0–H4） | Outbox + Redis Streams、重判与 `float_eps` | 未开始 |
 | V1.0（R0–R4） | 总览首页、命令面板、公网安全与正式发布 | 未开始 |
 

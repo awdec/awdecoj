@@ -73,7 +73,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: go vet ./...
-      - run: go run ./apps/api/cmd/migrate
+      - run: make migrate
       - run: go run ./apps/api/cmd/migrate -status
       - run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
       - run: sqlc generate && git diff --exit-code internal/store/db

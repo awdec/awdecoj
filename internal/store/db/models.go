@@ -33,17 +33,32 @@ type InvitationCode struct {
 }
 
 type Problem struct {
-	ID            int64              `json:"id"`
-	Code          string             `json:"code"`
-	Slug          string             `json:"slug"`
-	Title         string             `json:"title"`
-	Difficulty    string             `json:"difficulty"`
-	Tags          []string           `json:"tags"`
-	StatementMd   string             `json:"statement_md"`
-	TimeLimitMs   int32              `json:"time_limit_ms"`
-	MemoryLimitMb int32              `json:"memory_limit_mb"`
-	Published     bool               `json:"published"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID              int64              `json:"id"`
+	Code            string             `json:"code"`
+	Slug            string             `json:"slug"`
+	Title           string             `json:"title"`
+	Difficulty      string             `json:"difficulty"`
+	Tags            []string           `json:"tags"`
+	StatementMd     string             `json:"statement_md"`
+	TimeLimitMs     int32              `json:"time_limit_ms"`
+	MemoryLimitMb   int32              `json:"memory_limit_mb"`
+	Published       bool               `json:"published"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	Visibility      string             `json:"visibility"`
+	ActiveVersionID pgtype.UUID        `json:"active_version_id"`
+	ActiveTestsetID pgtype.UUID        `json:"active_testset_id"`
+}
+
+type ProblemVersion struct {
+	ID                uuid.UUID          `json:"id"`
+	ProblemID         int64              `json:"problem_id"`
+	VersionNum        int32              `json:"version_num"`
+	StatementMd       string             `json:"statement_md"`
+	TimeLimitMs       int32              `json:"time_limit_ms"`
+	MemoryLimitKb     int32              `json:"memory_limit_kb"`
+	LanguageOverrides []byte             `json:"language_overrides"`
+	CreatedBy         uuid.UUID          `json:"created_by"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 }
 
 type SampleRun struct {
@@ -87,6 +102,8 @@ type Submission struct {
 	JudgeEnvVersion  *string            `json:"judge_env_version"`
 	UserID           uuid.UUID          `json:"user_id"`
 	IsLegacyAnon     bool               `json:"is_legacy_anon"`
+	ProblemVersionID pgtype.UUID        `json:"problem_version_id"`
+	TestsetID        pgtype.UUID        `json:"testset_id"`
 }
 
 type SubmissionTestResult struct {
@@ -105,6 +122,33 @@ type TestCase struct {
 	InputText          string `json:"input_text"`
 	ExpectedOutputText string `json:"expected_output_text"`
 	IsSample           bool   `json:"is_sample"`
+}
+
+type TestCaseManifest struct {
+	TestsetID       uuid.UUID `json:"testset_id"`
+	Ordinal         int32     `json:"ordinal"`
+	IsSample        bool      `json:"is_sample"`
+	InputObjectKey  string    `json:"input_object_key"`
+	OutputObjectKey string    `json:"output_object_key"`
+	InputSha256     string    `json:"input_sha256"`
+	OutputSha256    string    `json:"output_sha256"`
+	InputBytes      int64     `json:"input_bytes"`
+	OutputBytes     int64     `json:"output_bytes"`
+}
+
+type TestSet struct {
+	ID                     uuid.UUID          `json:"id"`
+	ProblemID              int64              `json:"problem_id"`
+	VersionNum             int32              `json:"version_num"`
+	StorageKey             string             `json:"storage_key"`
+	ArchiveSha256          string             `json:"archive_sha256"`
+	CaseCount              int32              `json:"case_count"`
+	TotalUncompressedBytes int64              `json:"total_uncompressed_bytes"`
+	CheckerType            string             `json:"checker_type"`
+	CheckerConfig          []byte             `json:"checker_config"`
+	Status                 string             `json:"status"`
+	CreatedBy              uuid.UUID          `json:"created_by"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {

@@ -85,7 +85,7 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 	parsedURL.RawQuery = q.Encode()
 	scopedDB := parsedURL.String()
 
-	// 1. Migration Up -> DownTo(3) rollback drill -> Up(6) re-apply.
+	// 1. Migration Up -> DownTo(3) rollback drill -> Up(7) re-apply.
 	sqlDB, err := sql.Open("pgx", scopedDB)
 	if err != nil {
 		t.Fatalf("open sql.DB: %v", err)
@@ -103,7 +103,7 @@ func TestLiveV02FullEndToEndAndRollbackDrill(t *testing.T) {
 		t.Fatalf("re-apply migrations.Up: %v", err)
 	}
 	_ = sqlDB.Close()
-	t.Log("PASS: migration rollback drill (v6 -> v3 -> v6) succeeded")
+	t.Log("PASS: migration rollback drill (v7 -> v3 -> v7) succeeded")
 
 	// 2. Start embedded Redis server, build & launch API + Judge Worker.
 	miniRedis, err := redisclient.StartMiniServer()

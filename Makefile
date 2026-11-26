@@ -26,7 +26,7 @@ help:
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
 		'make dev-down   停止本地依赖容器' \
-		'make migrate    应用 goose 迁移与种子数据' \
+		'make migrate    应用 goose 迁移、种子数据与 legacy 测试集归档' \
 		'make migrate-status 查看迁移状态' \
 		'make check      lint + contract-check + typecheck + test + build' \
 		'make build      构建 Web 与 Go 二进制到 bin/' \
@@ -79,6 +79,7 @@ db-logs:
 
 migrate:
 	$(GO) run ./apps/api/cmd/migrate
+	$(GO) run ./apps/api/cmd/testset-archive
 
 migrate-status:
 	$(GO) run ./apps/api/cmd/migrate -status
@@ -102,13 +103,14 @@ test:
 	$(GO) test ./...
 
 test-db:
-	CGO_ENABLED=1 REQUIRE_DB_TESTS=1 TEST_DATABASE_URL="$${TEST_DATABASE_URL:-$${DATABASE_URL:-postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable}}" $(GO) test -race ./apps/api/internal/store/... ./services/judge-worker/internal/store/...
+	CGO_ENABLED=1 REQUIRE_DB_TESTS=1 TEST_DATABASE_URL="$${TEST_DATABASE_URL:-$${DATABASE_URL:-postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable}}" $(GO) test -race ./apps/api/internal/store/... ./services/judge-worker/internal/store/... ./internal/testset/...
 
 build:
 	$(PNPM) --dir apps/web build
 	$(GO) build -o bin/api ./apps/api/cmd/api
 	$(GO) build -o bin/judge-worker ./services/judge-worker/cmd/worker
 	$(GO) build -o bin/admin-bootstrap ./apps/api/cmd/admin-bootstrap
+	$(GO) build -o bin/testset-archive ./apps/api/cmd/testset-archive
 
 check: check-tools lint typecheck test build
 

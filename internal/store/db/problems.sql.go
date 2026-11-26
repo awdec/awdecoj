@@ -13,6 +13,7 @@ const countProblems = `-- name: CountProblems :one
 SELECT count(*)::int
 FROM problems p
 WHERE p.published = TRUE
+  AND p.visibility = 'PUBLIC'
   AND (
     $1::text = ''
     OR p.code ILIKE '%' || $1::text || '%' ESCAPE '\'
@@ -44,6 +45,7 @@ const countProblemsByDifficulty = `-- name: CountProblemsByDifficulty :many
 SELECT difficulty, count(*)::int AS count
 FROM problems
 WHERE published = TRUE
+  AND visibility = 'PUBLIC'
 GROUP BY difficulty
 `
 
@@ -88,7 +90,9 @@ func (q *Queries) CountTestCases(ctx context.Context, problemID int64) (int32, e
 const getPublishedProblemByID = `-- name: GetPublishedProblemByID :one
 SELECT id, code, slug, title
 FROM problems
-WHERE id = $1 AND published = TRUE
+WHERE id = $1
+  AND published = TRUE
+  AND visibility = 'PUBLIC'
 `
 
 type GetPublishedProblemByIDRow struct {
@@ -122,7 +126,9 @@ SELECT
     time_limit_ms,
     memory_limit_mb
 FROM problems
-WHERE slug = $1 AND published = TRUE
+WHERE slug = $1
+  AND published = TRUE
+  AND visibility = 'PUBLIC'
 `
 
 type GetPublishedProblemBySlugRow struct {
@@ -192,6 +198,7 @@ const listProblemTags = `-- name: ListProblemTags :many
 SELECT tag::text AS tag
 FROM problems p, unnest(p.tags) AS tag
 WHERE p.published = TRUE
+  AND p.visibility = 'PUBLIC'
 GROUP BY tag
 ORDER BY count(*) DESC, tag ASC
 `
@@ -229,6 +236,7 @@ SELECT
     (SELECT count(*)::int FROM test_cases tc WHERE tc.problem_id = p.id AND tc.is_sample) AS sample_count
 FROM problems p
 WHERE p.published = TRUE
+  AND p.visibility = 'PUBLIC'
   AND (
     $1::text = ''
     OR p.code ILIKE '%' || $1::text || '%' ESCAPE '\'

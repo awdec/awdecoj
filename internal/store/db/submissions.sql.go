@@ -69,6 +69,8 @@ INSERT INTO submissions (
     language,
     source_code,
     session_token_hash,
+    problem_version_id,
+    testset_id,
     status,
     total_count
 )
@@ -77,6 +79,8 @@ VALUES (
     $2,
     $3,
     $4,
+    (SELECT active_version_id FROM problems WHERE id = $1),
+    (SELECT active_testset_id FROM problems WHERE id = $1),
     'PENDING',
     (SELECT count(*)::int FROM test_cases WHERE problem_id = $1)
 )

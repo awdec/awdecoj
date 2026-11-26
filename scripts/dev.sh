@@ -61,8 +61,8 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
-echo "==> 应用数据库迁移"
-go run ./apps/api/cmd/migrate
+echo "==> 应用数据库迁移并归档 legacy 测试集"
+make migrate
 
 echo "==> 幂等引导开发态 admin 与邀请码"
 OJ_ADMIN_PASSWORD="${OJ_ADMIN_PASSWORD:-admin_dev_password}" \
