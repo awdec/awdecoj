@@ -1,6 +1,34 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium,firefox,webkit")
+  .split(",")
+  .map((item) => item.trim().toLowerCase())
+  .filter(Boolean);
+
+const allProjects = [
+  {
+    name: "chromium",
+    use: {
+      ...devices["Desktop Chrome"],
+      launchOptions: executablePath
+        ? { executablePath, args: ["--no-sandbox", "--disable-gpu"] }
+        : undefined,
+    },
+  },
+  {
+    name: "firefox",
+    use: {
+      ...devices["Desktop Firefox"],
+    },
+  },
+  {
+    name: "webkit",
+    use: {
+      ...devices["Desktop Safari"],
+    },
+  },
+];
 
 export default defineConfig({
   testDir: "../../tests/e2e",
@@ -14,16 +42,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
-    launchOptions: executablePath
-      ? { executablePath, args: ["--no-sandbox", "--disable-gpu"] }
-      : undefined,
   },
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-    },
-  ],
+  projects: allProjects.filter((project) => requestedBrowsers.includes(project.name)),
   webServer: {
     command: "make -C ../.. dev",
     // The Vite proxy path proves both the Web listener and API are ready.

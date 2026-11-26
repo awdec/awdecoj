@@ -55,6 +55,7 @@ test("user profile page displays stats", async ({ page }) => {
   await page.getByLabel("密码").fill(testPassword);
   await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/problems/);
+  await page.waitForLoadState("networkidle");
 
   await page.goto(`/users/${testUsername}`);
   await expect(page.getByText(`@${testUsername}`)).toBeVisible();
@@ -72,6 +73,7 @@ test("admin creates invitation, new user registers, sees 403 on admin and update
   await page.getByLabel("密码").fill(testPassword);
   await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/problems/);
+  await page.waitForLoadState("networkidle");
 
   await page.goto("/admin/invitations");
   await expect(page.getByRole("heading", { name: "邀请码管理" })).toBeVisible();
@@ -97,6 +99,7 @@ test("admin creates invitation, new user registers, sees 403 on admin and update
   await userPage.getByLabel("密码").fill("register_pass_123");
   await userPage.getByRole("button", { name: "注册", exact: true }).click();
   await expect(userPage).toHaveURL(/\/problems/);
+  await userPage.waitForLoadState("networkidle");
 
   // Regular user cannot access admin invitations page.
   await userPage.goto("/admin/invitations");

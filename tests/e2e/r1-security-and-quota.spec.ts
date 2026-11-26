@@ -23,6 +23,7 @@ test("v1.0 R1: XSS payload in bio does not execute on user profile", async ({
   await page.getByLabel("密码").fill("r1_test_pass_123");
   await page.getByRole("button", { name: "注册", exact: true }).click();
   await expect(page).toHaveURL(/\/problems/);
+  await page.waitForLoadState("networkidle");
 
   // Inject XSS payload into bio via the profile settings form.
   await page.goto(`/users/${username}`);

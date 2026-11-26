@@ -74,4 +74,4 @@ V0.5 遗留的两项不在本计划范围内重复展开，但会影响 R4 签�
 - [x] R1 已完成验收（2026-11-26，Go 单元/实库集成测试、`make test-e2e` 15 passed / 1 skipped、`make verify-concurrency` `CONCURRENCY_PASS`）——详情见 `report/2026-11-26/v1_0_r1_report.md`
 - [x] R2 已完成验收（2026-11-26，PostgreSQL 三角色最小权限迁移与实库 `oj_worker`/`oj_app` 权限断言测试、`go-judge` 沙箱红队回归通过）——详情见 `report/2026-11-26/v1_0_r2_report.md`
 - [x] R3 已完成验收（2026-11-26，联合备份恢复脚本、跨介质 SHA-256 对账、Prometheus 告警规则与宿主机 `make backup-drill` `BACKUP_DRILL_PASS`）——详情见 `report/2026-11-26/v1_0_r3_report.md`
-- [ ] R4
+- [x] R4 已完成验收（2026-11-26，`make check` 全绿、混合+SSE 压测达标、Chromium/Firefox/WebKit 回归 `48 passed / 3 skipped` 与 CWV 实测全部达标，版本号升至 `1.0.0`）——详情见 `report/2026-11-26/v1_0_r4_report.md`与 `docs/RELEASE_V1_0.md`

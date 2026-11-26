@@ -1,6 +1,6 @@
 {
   "name": "@modern-oj/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.23.0",
@@ -20,7 +20,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:chromium": "E2E_BROWSERS=chromium playwright test"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
