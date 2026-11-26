@@ -1,0 +1,104 @@
+name: modern-oj-app
+
+# 生产层 1：应用节点（Web Nginx HTTPS + Go API + PostgreSQL + Redis）。
+# 注意：本节点不包含 go-judge，API 容器没有任何运行用户源码或访问沙箱的路径。
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${TLS_CERT_DIR:-./certs}:/etc/nginx/certs:ro
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - edge
+      - app_internal
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    entrypoint: ["/usr/local/bin/migrate"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      APP_ENV: production
+      API_ADDR: 0.0.0.0:8080
+      API_METRICS_ADDR: 127.0.0.1:9090
+      COOKIE_SECURE: "true"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: redis://redis:6379/0
+      SUBMIT_RATE_IP_PER_MIN: ${SUBMIT_RATE_IP_PER_MIN:-30}
+      SUBMIT_RATE_SESSION_PER_MIN: ${SUBMIT_RATE_SESSION_PER_MIN:-10}
+      SAMPLE_RATE_IP_PER_MIN: ${SAMPLE_RATE_IP_PER_MIN:-15}
+      SAMPLE_RATE_SESSION_PER_MIN: ${SAMPLE_RATE_SESSION_PER_MIN:-5}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks:
+      - app_internal
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-modern_oj}
+    ports:
+      # 仅绑定内网私网网卡供独立 Judge 节点的 judge-worker 连接，禁止绑定 0.0.0.0 公网接口
+      - "${INTERNAL_BIND_IP:-127.0.0.1}:5432:5432"
+    volumes:
+      - postgres-prod-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - app_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    ports:
+      - "${INTERNAL_BIND_IP:-127.0.0.1}:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - app_internal
+
+networks:
+  edge:
+  app_internal:
+    internal: true
+
+volumes:
+  postgres-prod-data:

@@ -13,6 +13,7 @@ export const verdictMeta: Record<
   TLE: { label: "Time Limit Exceeded", description: "运行超时", variant: "warning" },
   MLE: { label: "Memory Limit Exceeded", description: "内存超限", variant: "warning" },
   RE: { label: "Runtime Error", description: "运行错误", variant: "destructive" },
+  OLE: { label: "Output Limit Exceeded", description: "输出超限", variant: "warning" },
   CE: { label: "Compile Error", description: "编译错误", variant: "warning" },
   SE: { label: "System Error", description: "系统错误", variant: "secondary" },
 };

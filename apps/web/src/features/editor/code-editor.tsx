@@ -1,11 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { cpp } from "@codemirror/lang-cpp";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 
 import { useTheme } from "@/components/theme-provider";
+import type { Language } from "@/features/submissions/types";
 
 const editorTheme = EditorView.theme({
   "&": {
@@ -52,19 +52,40 @@ const editorTheme = EditorView.theme({
   },
 });
 
+async function loadLanguageExtension(language: Language): Promise<Extension> {
+  if (language === "python3") {
+    const mod = await import("./python-language");
+    return mod.pythonLanguageSupport();
+  }
+  const mod = await import("@codemirror/lang-cpp");
+  return mod.cpp();
+}
+
 export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   fontSize: number;
+  language?: Language;
   ariaLabel?: string;
+  onSubmitShortcut?: () => void;
 }
 
-export default function CodeEditor({ value, onChange, fontSize, ariaLabel }: CodeEditorProps) {
+export default function CodeEditor({
+  value,
+  onChange,
+  fontSize,
+  language = "cpp20",
+  ariaLabel,
+  onSubmitShortcut,
+}: CodeEditorProps) {
   const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onSubmitShortcutRef = useRef(onSubmitShortcut);
   const themeCompartmentRef = useRef(new Compartment());
+  const languageCompartmentRef = useRef(new Compartment());
+  const ariaCompartmentRef = useRef(new Compartment());
   const initialValueRef = useRef(value);
   const initialThemeRef = useRef(theme);
   const initialAriaLabelRef = useRef(ariaLabel);
@@ -72,6 +93,10 @@ export default function CodeEditor({ value, onChange, fontSize, ariaLabel }: Cod
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    onSubmitShortcutRef.current = onSubmitShortcut;
+  }, [onSubmitShortcut]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -83,16 +108,27 @@ export default function CodeEditor({ value, onChange, fontSize, ariaLabel }: Cod
       doc: initialValueRef.current,
       extensions: [
         basicSetup,
-        cpp(),
+        languageCompartmentRef.current.of([]),
         EditorState.tabSize.of(4),
         themeCompartmentRef.current.of(initialThemeRef.current === "dark" ? oneDark : []),
         editorTheme,
-        EditorView.contentAttributes.of({
-          "aria-label": initialAriaLabelRef.current ?? "C++ 代码编辑器",
-          spellcheck: "false",
-          autocapitalize: "off",
-          autocomplete: "off",
-        }),
+        keymap.of([
+          {
+            key: "Mod-Enter",
+            run: () => {
+              onSubmitShortcutRef.current?.();
+              return true;
+            },
+          },
+        ]),
+        ariaCompartmentRef.current.of(
+          EditorView.contentAttributes.of({
+            "aria-label": initialAriaLabelRef.current ?? "代码编辑器",
+            spellcheck: "false",
+            autocapitalize: "off",
+            autocomplete: "off",
+          }),
+        ),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -109,6 +145,38 @@ export default function CodeEditor({ value, onChange, fontSize, ariaLabel }: Cod
       viewRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadLanguageExtension(language).then((extension) => {
+      if (cancelled || !viewRef.current) {
+        return;
+      }
+      viewRef.current.dispatch({
+        effects: languageCompartmentRef.current.reconfigure(extension),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [language]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: ariaCompartmentRef.current.reconfigure(
+        EditorView.contentAttributes.of({
+          "aria-label": ariaLabel ?? "代码编辑器",
+          spellcheck: "false",
+          autocapitalize: "off",
+          autocomplete: "off",
+        }),
+      ),
+    });
+  }, [ariaLabel]);
 
   useEffect(() => {
     const view = viewRef.current;

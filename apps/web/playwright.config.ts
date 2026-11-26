@@ -26,7 +26,8 @@ export default defineConfig({
   ],
   webServer: {
     command: "make -C ../.. dev",
-    url: "http://127.0.0.1:8080/api/v1/readyz",
+    // The Vite proxy path proves both the Web listener and API are ready.
+    url: "http://127.0.0.1:5173/api/v1/readyz",
     reuseExistingServer: true,
     timeout: 180_000,
   },

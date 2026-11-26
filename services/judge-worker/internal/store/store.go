@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -20,6 +21,7 @@ type ClaimedSubmission struct {
 	ProblemID     int64
 	Language      string
 	SourceCode    string
+	TotalCount    int32
 	AttemptCount  int32
 	ClaimToken    pgtype.UUID
 	TimeLimitMs   int32
@@ -27,20 +29,50 @@ type ClaimedSubmission struct {
 }
 
 type TestCase struct {
-	Ordinal int32
-	Input   string
-	Output  string
+	Ordinal  int32
+	IsSample bool
+	Input    string
+	Output   string
+}
+
+type TestResult struct {
+	Ordinal  int32
+	IsSample bool
+	Verdict  string
+	TimeMs   int32
+	MemoryKb int32
 }
 
 type FinishParams struct {
-	ID          uuid.UUID
-	ClaimToken  pgtype.UUID
-	Verdict     string
-	PassedCount int32
-	TotalCount  int32
-	TimeMs      *int32
-	MemoryKb    *int32
-	CompileLog  *string
+	ID              uuid.UUID
+	ClaimToken      pgtype.UUID
+	Verdict         string
+	PassedCount     int32
+	TotalCount      int32
+	TimeMs          *int32
+	MemoryKb        *int32
+	CompileLog      *string
+	JudgeEnvVersion *string
+	TestResults     []TestResult
+}
+
+type ClaimedSampleRun struct {
+	ID            uuid.UUID
+	ProblemID     int64
+	Language      string
+	SourceCode    string
+	CustomInput   *string
+	ClaimToken    pgtype.UUID
+	TimeLimitMs   int32
+	MemoryLimitMb int32
+}
+
+type FinishSampleRunParams struct {
+	ID         uuid.UUID
+	ClaimToken pgtype.UUID
+	Verdict    string
+	CompileLog *string
+	Cases      any
 }
 
 type Store struct {
@@ -81,7 +113,7 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
-// Claim atomically takes one PENDING submission, or an expired JUDGING one.
+// Claim atomically takes one PENDING submission, or an expired active one.
 // Exhausted expired tasks are marked SE before the next candidate is selected.
 func (s *Store) Claim(
 	ctx context.Context,
@@ -125,6 +157,7 @@ func (s *Store) Claim(
 		ProblemID:     row.ProblemID,
 		Language:      row.Language,
 		SourceCode:    row.SourceCode,
+		TotalCount:    row.TotalCount,
 		AttemptCount:  row.AttemptCount,
 		ClaimToken:    row.ClaimToken,
 		TimeLimitMs:   row.TimeLimitMs,
@@ -141,12 +174,32 @@ func (s *Store) TestCases(ctx context.Context, problemID int64) ([]TestCase, err
 	cases := make([]TestCase, 0, len(rows))
 	for _, row := range rows {
 		cases = append(cases, TestCase{
-			Ordinal: row.Ordinal,
-			Input:   row.InputText,
-			Output:  row.ExpectedOutputText,
+			Ordinal:  row.Ordinal,
+			IsSample: row.IsSample,
+			Input:    row.InputText,
+			Output:   row.ExpectedOutputText,
 		})
 	}
 	return cases, nil
+}
+
+func (s *Store) UpdateStage(
+	ctx context.Context,
+	id uuid.UUID,
+	claimToken pgtype.UUID,
+	status string,
+	currentCase int32,
+) (bool, error) {
+	affected, err := s.q.UpdateSubmissionStage(ctx, sqldb.UpdateSubmissionStageParams{
+		Status:      status,
+		CurrentCase: currentCase,
+		ID:          id,
+		ClaimToken:  claimToken,
+	})
+	if err != nil {
+		return false, fmt.Errorf("update submission stage: %w", err)
+	}
+	return affected == 1, nil
 }
 
 func (s *Store) ExtendLease(
@@ -166,19 +219,146 @@ func (s *Store) ExtendLease(
 	return affected == 1, nil
 }
 
+// Finish atomically writes the final submission verdict and sanitized per-case
+// summaries inside a single transaction guarded by claim_token.
 func (s *Store) Finish(ctx context.Context, params FinishParams) (bool, error) {
-	affected, err := s.q.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
-		ID:          params.ID,
-		ClaimToken:  params.ClaimToken,
-		Verdict:     &params.Verdict,
-		PassedCount: params.PassedCount,
-		TotalCount:  params.TotalCount,
-		TimeMs:      params.TimeMs,
-		MemoryKb:    params.MemoryKb,
-		CompileLog:  params.CompileLog,
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin finish transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(context.Background())
+	}()
+
+	qtx := s.q.WithTx(tx)
+
+	affected, err := qtx.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
+		ID:              params.ID,
+		ClaimToken:      params.ClaimToken,
+		Verdict:         &params.Verdict,
+		PassedCount:     params.PassedCount,
+		TotalCount:      params.TotalCount,
+		TimeMs:          params.TimeMs,
+		MemoryKb:        params.MemoryKb,
+		CompileLog:      params.CompileLog,
+		JudgeEnvVersion: params.JudgeEnvVersion,
 	})
 	if err != nil {
 		return false, fmt.Errorf("finish submission: %w", err)
+	}
+	if affected != 1 {
+		return false, nil
+	}
+
+	if err := qtx.DeleteSubmissionTestResults(ctx, params.ID); err != nil {
+		return false, fmt.Errorf("clear prior test results: %w", err)
+	}
+	for _, item := range params.TestResults {
+		if err := qtx.InsertSubmissionTestResult(ctx, sqldb.InsertSubmissionTestResultParams{
+			SubmissionID: params.ID,
+			Ordinal:      item.Ordinal,
+			IsSample:     item.IsSample,
+			Verdict:      item.Verdict,
+			TimeMs:       item.TimeMs,
+			MemoryKb:     item.MemoryKb,
+		}); err != nil {
+			return false, fmt.Errorf("insert test result %d: %w", item.Ordinal, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit finish transaction: %w", err)
+	}
+	return true, nil
+}
+
+// CountByStatus returns submission counts grouped by status for metrics.
+func (s *Store) CountByStatus(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.q.CountSubmissionsByStatus(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("count submissions by status: %w", err)
+	}
+	counts := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		counts[row.Status] = row.Count
+	}
+	return counts, nil
+}
+
+// ClaimSampleRun claims one pending or expired public-sample run task.
+func (s *Store) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (*ClaimedSampleRun, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin sample claim tx: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(context.Background())
+	}()
+
+	qtx := s.q.WithTx(tx)
+	if err := qtx.DeleteExpiredSampleRuns(ctx); err != nil {
+		return nil, fmt.Errorf("delete expired sample runs: %w", err)
+	}
+
+	row, err := qtx.ClaimSampleRun(ctx, leaseSeconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("commit empty sample claim: %w", err)
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("claim sample run: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit sample claim: %w", err)
+	}
+
+	return &ClaimedSampleRun{
+		ID:            row.ID,
+		ProblemID:     row.ProblemID,
+		Language:      row.Language,
+		SourceCode:    row.SourceCode,
+		CustomInput:   row.CustomInput,
+		ClaimToken:    row.ClaimToken,
+		TimeLimitMs:   row.TimeLimitMs,
+		MemoryLimitMb: row.MemoryLimitMb,
+	}, nil
+}
+
+// PublicSampleCases loads ONLY is_sample = TRUE test cases for a problem.
+func (s *Store) PublicSampleCases(ctx context.Context, problemID int64) ([]TestCase, error) {
+	rows, err := s.q.ListPublicSampleCasesForJudge(ctx, problemID)
+	if err != nil {
+		return nil, fmt.Errorf("list public sample cases: %w", err)
+	}
+	cases := make([]TestCase, 0, len(rows))
+	for _, row := range rows {
+		cases = append(cases, TestCase{
+			Ordinal:  row.Ordinal,
+			IsSample: true,
+			Input:    row.InputText,
+			Output:   row.ExpectedOutputText,
+		})
+	}
+	return cases, nil
+}
+
+// FinishSampleRun writes the sample run outcome guarded by claim_token.
+func (s *Store) FinishSampleRun(ctx context.Context, params FinishSampleRunParams) (bool, error) {
+	encoded, err := json.Marshal(params.Cases)
+	if err != nil {
+		return false, fmt.Errorf("marshal sample results: %w", err)
+	}
+	affected, err := s.q.FinishSampleRun(ctx, sqldb.FinishSampleRunParams{
+		ID:          params.ID,
+		ClaimToken:  params.ClaimToken,
+		Verdict:     &params.Verdict,
+		CompileLog:  params.CompileLog,
+		ResultsJson: encoded,
+	})
+	if err != nil {
+		return false, fmt.Errorf("finish sample run: %w", err)
 	}
 	return affected == 1, nil
 }

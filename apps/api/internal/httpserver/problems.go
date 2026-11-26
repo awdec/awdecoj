@@ -28,6 +28,7 @@ type problemListItem struct {
 	TimeLimitMs   int32    `json:"timeLimitMs"`
 	MemoryLimitMb int32    `json:"memoryLimitMb"`
 	SampleCount   int32    `json:"sampleCount"`
+	UserStatus    string   `json:"userStatus"`
 }
 
 type listProblemsResponse struct {
@@ -45,17 +46,28 @@ type sampleResponse struct {
 	Output string `json:"output"`
 }
 
+type languageOptionResponse struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+var defaultSupportedLanguages = []languageOptionResponse{
+	{ID: languageCpp20, Label: "C++20"},
+	{ID: languagePython3, Label: "Python 3"},
+}
+
 type problemDetailResponse struct {
-	ID            int64            `json:"id"`
-	Code          string           `json:"code"`
-	Slug          string           `json:"slug"`
-	Title         string           `json:"title"`
-	Difficulty    string           `json:"difficulty"`
-	Tags          []string         `json:"tags"`
-	StatementMD   string           `json:"statementMd"`
-	TimeLimitMs   int32            `json:"timeLimitMs"`
-	MemoryLimitMb int32            `json:"memoryLimitMb"`
-	Samples       []sampleResponse `json:"samples"`
+	ID                 int64                    `json:"id"`
+	Code               string                   `json:"code"`
+	Slug               string                   `json:"slug"`
+	Title              string                   `json:"title"`
+	Difficulty         string                   `json:"difficulty"`
+	Tags               []string                 `json:"tags"`
+	StatementMD        string                   `json:"statementMd"`
+	TimeLimitMs        int32                    `json:"timeLimitMs"`
+	MemoryLimitMb      int32                    `json:"memoryLimitMb"`
+	SupportedLanguages []languageOptionResponse `json:"supportedLanguages"`
+	Samples            []sampleResponse         `json:"samples"`
 }
 
 func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
@@ -90,12 +102,14 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	user, _ := UserFromContext(r.Context())
 	result, err := s.store.ListProblems(r.Context(), store.ListProblemsParams{
 		Query:      query,
 		Difficulty: difficulty,
 		Tag:        tag,
 		Page:       page,
 		PageSize:   pageSize,
+		UserID:     user.ID,
 	})
 	if err != nil {
 		s.internalError(w, r, "list problems", err)
@@ -104,6 +118,10 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]problemListItem, 0, len(result.Items))
 	for _, item := range result.Items {
+		userStatus := item.UserStatus
+		if userStatus == "" {
+			userStatus = store.UserStatusUntried
+		}
 		items = append(items, problemListItem{
 			ID:            item.ID,
 			Code:          item.Code,
@@ -114,6 +132,7 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 			TimeLimitMs:   item.TimeLimitMs,
 			MemoryLimitMb: item.MemoryLimitMb,
 			SampleCount:   item.SampleCount,
+			UserStatus:    userStatus,
 		})
 	}
 
@@ -156,16 +175,17 @@ func (s *Server) handleGetProblem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, problemDetailResponse{
-		ID:            problem.ID,
-		Code:          problem.Code,
-		Slug:          problem.Slug,
-		Title:         problem.Title,
-		Difficulty:    problem.Difficulty,
-		Tags:          problem.Tags,
-		StatementMD:   problem.StatementMD,
-		TimeLimitMs:   problem.TimeLimitMs,
-		MemoryLimitMb: problem.MemoryLimitMb,
-		Samples:       samples,
+		ID:                 problem.ID,
+		Code:               problem.Code,
+		Slug:               problem.Slug,
+		Title:              problem.Title,
+		Difficulty:         problem.Difficulty,
+		Tags:               problem.Tags,
+		StatementMD:        problem.StatementMD,
+		TimeLimitMs:        problem.TimeLimitMs,
+		MemoryLimitMb:      problem.MemoryLimitMb,
+		SupportedLanguages: defaultSupportedLanguages,
+		Samples:            samples,
 	})
 }
 

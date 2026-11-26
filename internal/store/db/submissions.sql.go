@@ -12,6 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAllSubmissions = `-- name: CountAllSubmissions :one
+SELECT count(*)::int
+FROM submissions s
+JOIN problems p ON p.id = s.problem_id
+WHERE ($1::text = '' OR p.slug = $1::text)
+  AND ($2::text = '' OR s.verdict = $2::text)
+  AND ($3::text = '' OR s.language = $3::text)
+`
+
+type CountAllSubmissionsParams struct {
+	ProblemSlug string `json:"problem_slug"`
+	Verdict     string `json:"verdict"`
+	Language    string `json:"language"`
+}
+
+func (q *Queries) CountAllSubmissions(ctx context.Context, arg CountAllSubmissionsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAllSubmissions, arg.ProblemSlug, arg.Verdict, arg.Language)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countSubmissionsForSession = `-- name: CountSubmissionsForSession :one
+SELECT count(*)::int
+FROM submissions s
+JOIN problems p ON p.id = s.problem_id
+WHERE s.session_token_hash = $1
+  AND ($2::text = '' OR p.slug = $2::text)
+  AND ($3::text = '' OR s.verdict = $3::text)
+  AND ($4::text = '' OR s.language = $4::text)
+`
+
+type CountSubmissionsForSessionParams struct {
+	SessionTokenHash string `json:"session_token_hash"`
+	ProblemSlug      string `json:"problem_slug"`
+	Verdict          string `json:"verdict"`
+	Language         string `json:"language"`
+}
+
+func (q *Queries) CountSubmissionsForSession(ctx context.Context, arg CountSubmissionsForSessionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countSubmissionsForSession,
+		arg.SessionTokenHash,
+		arg.ProblemSlug,
+		arg.Verdict,
+		arg.Language,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createSubmission = `-- name: CreateSubmission :one
 INSERT INTO submissions (
     problem_id,
@@ -63,6 +114,78 @@ func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionPara
 	return i, err
 }
 
+const getSubmissionByID = `-- name: GetSubmissionByID :one
+SELECT
+    s.id,
+    s.problem_id,
+    p.code AS problem_code,
+    p.slug AS problem_slug,
+    p.title AS problem_title,
+    s.language,
+    s.source_code,
+    s.status,
+    s.verdict,
+    s.passed_count,
+    s.total_count,
+    s.current_case,
+    s.time_ms,
+    s.memory_kb,
+    s.compile_log,
+    s.judge_env_version,
+    s.created_at,
+    s.finished_at
+FROM submissions s
+JOIN problems p ON p.id = s.problem_id
+WHERE s.id = $1
+`
+
+type GetSubmissionByIDRow struct {
+	ID              uuid.UUID          `json:"id"`
+	ProblemID       int64              `json:"problem_id"`
+	ProblemCode     string             `json:"problem_code"`
+	ProblemSlug     string             `json:"problem_slug"`
+	ProblemTitle    string             `json:"problem_title"`
+	Language        string             `json:"language"`
+	SourceCode      string             `json:"source_code"`
+	Status          string             `json:"status"`
+	Verdict         *string            `json:"verdict"`
+	PassedCount     int32              `json:"passed_count"`
+	TotalCount      int32              `json:"total_count"`
+	CurrentCase     int32              `json:"current_case"`
+	TimeMs          *int32             `json:"time_ms"`
+	MemoryKb        *int32             `json:"memory_kb"`
+	CompileLog      *string            `json:"compile_log"`
+	JudgeEnvVersion *string            `json:"judge_env_version"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
+}
+
+func (q *Queries) GetSubmissionByID(ctx context.Context, id uuid.UUID) (GetSubmissionByIDRow, error) {
+	row := q.db.QueryRow(ctx, getSubmissionByID, id)
+	var i GetSubmissionByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProblemID,
+		&i.ProblemCode,
+		&i.ProblemSlug,
+		&i.ProblemTitle,
+		&i.Language,
+		&i.SourceCode,
+		&i.Status,
+		&i.Verdict,
+		&i.PassedCount,
+		&i.TotalCount,
+		&i.CurrentCase,
+		&i.TimeMs,
+		&i.MemoryKb,
+		&i.CompileLog,
+		&i.JudgeEnvVersion,
+		&i.CreatedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const getSubmissionForSession = `-- name: GetSubmissionForSession :one
 SELECT
     s.id,
@@ -76,9 +199,11 @@ SELECT
     s.verdict,
     s.passed_count,
     s.total_count,
+    s.current_case,
     s.time_ms,
     s.memory_kb,
     s.compile_log,
+    s.judge_env_version,
     s.created_at,
     s.finished_at
 FROM submissions s
@@ -92,22 +217,24 @@ type GetSubmissionForSessionParams struct {
 }
 
 type GetSubmissionForSessionRow struct {
-	ID           uuid.UUID          `json:"id"`
-	ProblemID    int64              `json:"problem_id"`
-	ProblemCode  string             `json:"problem_code"`
-	ProblemSlug  string             `json:"problem_slug"`
-	ProblemTitle string             `json:"problem_title"`
-	Language     string             `json:"language"`
-	SourceCode   string             `json:"source_code"`
-	Status       string             `json:"status"`
-	Verdict      *string            `json:"verdict"`
-	PassedCount  int32              `json:"passed_count"`
-	TotalCount   int32              `json:"total_count"`
-	TimeMs       *int32             `json:"time_ms"`
-	MemoryKb     *int32             `json:"memory_kb"`
-	CompileLog   *string            `json:"compile_log"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	ID              uuid.UUID          `json:"id"`
+	ProblemID       int64              `json:"problem_id"`
+	ProblemCode     string             `json:"problem_code"`
+	ProblemSlug     string             `json:"problem_slug"`
+	ProblemTitle    string             `json:"problem_title"`
+	Language        string             `json:"language"`
+	SourceCode      string             `json:"source_code"`
+	Status          string             `json:"status"`
+	Verdict         *string            `json:"verdict"`
+	PassedCount     int32              `json:"passed_count"`
+	TotalCount      int32              `json:"total_count"`
+	CurrentCase     int32              `json:"current_case"`
+	TimeMs          *int32             `json:"time_ms"`
+	MemoryKb        *int32             `json:"memory_kb"`
+	CompileLog      *string            `json:"compile_log"`
+	JudgeEnvVersion *string            `json:"judge_env_version"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
 }
 
 func (q *Queries) GetSubmissionForSession(ctx context.Context, arg GetSubmissionForSessionParams) (GetSubmissionForSessionRow, error) {
@@ -125,11 +252,250 @@ func (q *Queries) GetSubmissionForSession(ctx context.Context, arg GetSubmission
 		&i.Verdict,
 		&i.PassedCount,
 		&i.TotalCount,
+		&i.CurrentCase,
 		&i.TimeMs,
 		&i.MemoryKb,
 		&i.CompileLog,
+		&i.JudgeEnvVersion,
 		&i.CreatedAt,
 		&i.FinishedAt,
 	)
 	return i, err
+}
+
+const listAllSubmissions = `-- name: ListAllSubmissions :many
+SELECT
+    s.id,
+    s.problem_id,
+    p.code AS problem_code,
+    p.slug AS problem_slug,
+    p.title AS problem_title,
+    s.language,
+    s.status,
+    s.verdict,
+    s.passed_count,
+    s.total_count,
+    s.current_case,
+    s.time_ms,
+    s.memory_kb,
+    s.created_at,
+    s.finished_at
+FROM submissions s
+JOIN problems p ON p.id = s.problem_id
+WHERE ($1::text = '' OR p.slug = $1::text)
+  AND ($2::text = '' OR s.verdict = $2::text)
+  AND ($3::text = '' OR s.language = $3::text)
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListAllSubmissionsParams struct {
+	ProblemSlug string `json:"problem_slug"`
+	Verdict     string `json:"verdict"`
+	Language    string `json:"language"`
+	PageOffset  int32  `json:"page_offset"`
+	PageSize    int32  `json:"page_size"`
+}
+
+type ListAllSubmissionsRow struct {
+	ID           uuid.UUID          `json:"id"`
+	ProblemID    int64              `json:"problem_id"`
+	ProblemCode  string             `json:"problem_code"`
+	ProblemSlug  string             `json:"problem_slug"`
+	ProblemTitle string             `json:"problem_title"`
+	Language     string             `json:"language"`
+	Status       string             `json:"status"`
+	Verdict      *string            `json:"verdict"`
+	PassedCount  int32              `json:"passed_count"`
+	TotalCount   int32              `json:"total_count"`
+	CurrentCase  int32              `json:"current_case"`
+	TimeMs       *int32             `json:"time_ms"`
+	MemoryKb     *int32             `json:"memory_kb"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
+func (q *Queries) ListAllSubmissions(ctx context.Context, arg ListAllSubmissionsParams) ([]ListAllSubmissionsRow, error) {
+	rows, err := q.db.Query(ctx, listAllSubmissions,
+		arg.ProblemSlug,
+		arg.Verdict,
+		arg.Language,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllSubmissionsRow{}
+	for rows.Next() {
+		var i ListAllSubmissionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProblemID,
+			&i.ProblemCode,
+			&i.ProblemSlug,
+			&i.ProblemTitle,
+			&i.Language,
+			&i.Status,
+			&i.Verdict,
+			&i.PassedCount,
+			&i.TotalCount,
+			&i.CurrentCase,
+			&i.TimeMs,
+			&i.MemoryKb,
+			&i.CreatedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionTestResults = `-- name: ListSubmissionTestResults :many
+SELECT
+    ordinal,
+    is_sample,
+    verdict,
+    time_ms,
+    memory_kb
+FROM submission_test_results
+WHERE submission_id = $1
+ORDER BY ordinal
+`
+
+type ListSubmissionTestResultsRow struct {
+	Ordinal  int32  `json:"ordinal"`
+	IsSample bool   `json:"is_sample"`
+	Verdict  string `json:"verdict"`
+	TimeMs   int32  `json:"time_ms"`
+	MemoryKb int32  `json:"memory_kb"`
+}
+
+func (q *Queries) ListSubmissionTestResults(ctx context.Context, submissionID uuid.UUID) ([]ListSubmissionTestResultsRow, error) {
+	rows, err := q.db.Query(ctx, listSubmissionTestResults, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSubmissionTestResultsRow{}
+	for rows.Next() {
+		var i ListSubmissionTestResultsRow
+		if err := rows.Scan(
+			&i.Ordinal,
+			&i.IsSample,
+			&i.Verdict,
+			&i.TimeMs,
+			&i.MemoryKb,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionsForSession = `-- name: ListSubmissionsForSession :many
+SELECT
+    s.id,
+    s.problem_id,
+    p.code AS problem_code,
+    p.slug AS problem_slug,
+    p.title AS problem_title,
+    s.language,
+    s.status,
+    s.verdict,
+    s.passed_count,
+    s.total_count,
+    s.current_case,
+    s.time_ms,
+    s.memory_kb,
+    s.created_at,
+    s.finished_at
+FROM submissions s
+JOIN problems p ON p.id = s.problem_id
+WHERE s.session_token_hash = $1
+  AND ($2::text = '' OR p.slug = $2::text)
+  AND ($3::text = '' OR s.verdict = $3::text)
+  AND ($4::text = '' OR s.language = $4::text)
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListSubmissionsForSessionParams struct {
+	SessionTokenHash string `json:"session_token_hash"`
+	ProblemSlug      string `json:"problem_slug"`
+	Verdict          string `json:"verdict"`
+	Language         string `json:"language"`
+	PageOffset       int32  `json:"page_offset"`
+	PageSize         int32  `json:"page_size"`
+}
+
+type ListSubmissionsForSessionRow struct {
+	ID           uuid.UUID          `json:"id"`
+	ProblemID    int64              `json:"problem_id"`
+	ProblemCode  string             `json:"problem_code"`
+	ProblemSlug  string             `json:"problem_slug"`
+	ProblemTitle string             `json:"problem_title"`
+	Language     string             `json:"language"`
+	Status       string             `json:"status"`
+	Verdict      *string            `json:"verdict"`
+	PassedCount  int32              `json:"passed_count"`
+	TotalCount   int32              `json:"total_count"`
+	CurrentCase  int32              `json:"current_case"`
+	TimeMs       *int32             `json:"time_ms"`
+	MemoryKb     *int32             `json:"memory_kb"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
+func (q *Queries) ListSubmissionsForSession(ctx context.Context, arg ListSubmissionsForSessionParams) ([]ListSubmissionsForSessionRow, error) {
+	rows, err := q.db.Query(ctx, listSubmissionsForSession,
+		arg.SessionTokenHash,
+		arg.ProblemSlug,
+		arg.Verdict,
+		arg.Language,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSubmissionsForSessionRow{}
+	for rows.Next() {
+		var i ListSubmissionsForSessionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProblemID,
+			&i.ProblemCode,
+			&i.ProblemSlug,
+			&i.ProblemTitle,
+			&i.Language,
+			&i.Status,
+			&i.Verdict,
+			&i.PassedCount,
+			&i.TotalCount,
+			&i.CurrentCase,
+			&i.TimeMs,
+			&i.MemoryKb,
+			&i.CreatedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

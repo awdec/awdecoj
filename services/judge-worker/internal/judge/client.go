@@ -11,7 +11,9 @@ import (
 	"strings"
 )
 
-const maxResponseBytes = 64 << 20
+// A run response can contain 16 MiB of stdout and 64 KiB of stderr. JSON
+// escaping can expand every collected byte to a six-byte \u00xx sequence.
+const maxResponseBytes = 6*((16<<20)+(64<<10)) + (1 << 20)
 
 // Status values returned by go-judge.
 const (
@@ -150,6 +152,42 @@ func (c *Client) DeleteFile(ctx context.Context, fileID string) error {
 		return fmt.Errorf("go-judge delete returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+type RunnerConfigInfo struct {
+	CgroupControllers      []string `json:"cgroupControllers"`
+	CgroupType             int      `json:"cgroupType"`
+	Seccomp                bool     `json:"seccomp"`
+	MemorySwapLimitEnabled bool     `json:"memorySwapLimitEnabled"`
+}
+
+type ConfigInfo struct {
+	RunnerConfig RunnerConfigInfo `json:"runnerConfig"`
+}
+
+func (c *Client) Config(ctx context.Context) (ConfigInfo, error) {
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/config", nil)
+	if err != nil {
+		return ConfigInfo{}, fmt.Errorf("create go-judge config request: %w", err)
+	}
+	if c.token != "" {
+		httpRequest.Header.Set("Authorization", "Bearer "+c.token)
+	}
+
+	response, err := c.http.Do(httpRequest)
+	if err != nil {
+		return ConfigInfo{}, fmt.Errorf("call go-judge config: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return ConfigInfo{}, fmt.Errorf("go-judge /config returned HTTP %d", response.StatusCode)
+	}
+
+	var info ConfigInfo
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&info); err != nil {
+		return ConfigInfo{}, fmt.Errorf("decode go-judge config: %w", err)
+	}
+	return info, nil
 }
 
 type VersionInfo struct {

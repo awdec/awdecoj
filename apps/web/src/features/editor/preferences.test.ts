@@ -1,12 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_FONT_SIZE,
+  DEFAULT_SPLIT_RATIO,
   MAX_FONT_SIZE,
+  MAX_SPLIT_RATIO,
   MIN_FONT_SIZE,
+  MIN_SPLIT_RATIO,
   clampFontSize,
+  clampSplitRatio,
+  loadDraftPersistenceEnabled,
   loadFontSize,
+  loadPreferredLanguage,
+  loadSplitRatio,
+  saveDraftPersistenceEnabled,
   saveFontSize,
+  savePreferredLanguage,
+  saveSplitRatio,
 } from "./preferences";
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -41,9 +51,35 @@ describe("editor font preferences", () => {
     );
   });
 
+  it("handles a throwing localStorage getter", () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+
+    expect(loadFontSize()).toBe(DEFAULT_FONT_SIZE);
+    expect(() => saveFontSize(16)).not.toThrow();
+  });
+
   it("saves a clamped value", () => {
     const storage = memoryStorage();
     saveFontSize(30, storage);
     expect(loadFontSize(storage)).toBe(MAX_FONT_SIZE);
+  });
+
+  it("persists language, split ratio and draft toggle preferences", () => {
+    const storage = memoryStorage();
+    expect(loadPreferredLanguage(storage)).toBe("cpp20");
+    savePreferredLanguage("python3", storage);
+    expect(loadPreferredLanguage(storage)).toBe("python3");
+
+    expect(loadSplitRatio(storage)).toBe(DEFAULT_SPLIT_RATIO);
+    expect(clampSplitRatio(10)).toBe(MIN_SPLIT_RATIO);
+    expect(clampSplitRatio(90)).toBe(MAX_SPLIT_RATIO);
+    saveSplitRatio(58.4, storage);
+    expect(loadSplitRatio(storage)).toBe(58.4);
+
+    expect(loadDraftPersistenceEnabled(storage)).toBe(true);
+    saveDraftPersistenceEnabled(false, storage);
+    expect(loadDraftPersistenceEnabled(storage)).toBe(false);
   });
 });

@@ -59,7 +59,7 @@ function SubmissionPage() {
               </p>
               <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
                 {notFound
-                  ? "提交只对创建它的匿名会话可见。请确认当前浏览器仍保留提交时的 Cookie。"
+                  ? "提交仅对创建该提交的账号与管理员可见。"
                   : query.error instanceof Error
                     ? query.error.message
                     : "请稍后重试。"}
@@ -94,7 +94,7 @@ function SubmissionPage() {
           </Link>
         </Button>
         <Badge variant="outline" className="border-primary/30 text-primary">
-          D3 · go-judge 真实判题
+          V0.2 · go-judge 真实判题
         </Badge>
       </div>
 
@@ -139,7 +139,7 @@ function SubmissionPage() {
           </Link>
         </Button>
         <p className="text-[10px] text-muted-foreground">
-          仅当前匿名会话可读取；源码保存在服务端，隐藏测试点不会下发。
+          仅创建者与管理员可读取；源码保存在服务端，隐藏测试点不会下发。
         </p>
       </div>
     </div>

@@ -13,7 +13,9 @@ const developmentDatabaseURL = "postgres://oj:oj_dev_password@127.0.0.1:5432/mod
 // Config is the Judge Worker runtime configuration.
 type Config struct {
 	WorkerID     string
+	MetricsAddr  string
 	DatabaseURL  string
+	RedisURL     string
 	JudgeURL     string
 	JudgeToken   string
 	PollInterval time.Duration
@@ -23,7 +25,7 @@ type Config struct {
 
 // Load reads configuration from environment variables.
 func Load() (Config, error) {
-	pollInterval := time.Second
+	pollInterval := 250 * time.Millisecond
 	if raw := os.Getenv("WORKER_POLL_INTERVAL"); raw != "" {
 		parsed, err := time.ParseDuration(raw)
 		if err != nil {
@@ -39,7 +41,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	maxAttempts, err := intEnv("WORKER_MAX_ATTEMPTS", 3, 1, 10)
+	maxAttempts, err := intEnv("WORKER_MAX_ATTEMPTS", 3, 1, 3)
 	if err != nil {
 		return Config{}, err
 	}
@@ -51,7 +53,9 @@ func Load() (Config, error) {
 
 	return Config{
 		WorkerID:     envOrDefault("WORKER_ID", "worker-1"),
+		MetricsAddr:  os.Getenv("WORKER_METRICS_ADDR"),
 		DatabaseURL:  databaseURL,
+		RedisURL:     os.Getenv("REDIS_URL"),
 		JudgeURL:     envOrDefault("JUDGE_URL", "http://127.0.0.1:5050"),
 		JudgeToken:   os.Getenv("JUDGE_TOKEN"),
 		PollInterval: pollInterval,

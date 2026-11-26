@@ -3,20 +3,34 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/awdec/modern-oj/internal/redisclient"
 	"github.com/awdec/modern-oj/internal/version"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/config"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/judge"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/runner"
 	"github.com/awdec/modern-oj/services/judge-worker/internal/store"
 )
+
+type submissionStore interface {
+	TestCases(ctx context.Context, problemID int64) ([]store.TestCase, error)
+	UpdateStage(ctx context.Context, id uuid.UUID, claimToken pgtype.UUID, status string, currentCase int32) (bool, error)
+	ExtendLease(ctx context.Context, id uuid.UUID, claimToken pgtype.UUID, leaseSeconds int32) (bool, error)
+	Finish(ctx context.Context, params store.FinishParams) (bool, error)
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -47,10 +61,43 @@ func run() error {
 	}
 	defer dataStore.Close()
 
+	var redisPub *redisclient.Client
+	if cfg.RedisURL != "" {
+		rc, redisErr := redisclient.New(cfg.RedisURL)
+		if redisErr != nil {
+			return fmt.Errorf("parse REDIS_URL: %w", redisErr)
+		}
+		redisPub = rc
+	}
+
 	judgeClient := judge.New(cfg.JudgeURL, cfg.JudgeToken)
 	judgeVersion, err := waitForJudge(ctx, judgeClient)
 	if err != nil {
 		return err
+	}
+
+	metrics := newWorkerMetrics()
+	var metricsServer *http.Server
+	if cfg.MetricsAddr != "" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /metrics", metrics.handler())
+		metricsServer = &http.Server{
+			Addr:              cfg.MetricsAddr,
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      10 * time.Second,
+		}
+		go func() {
+			logger.Info("worker metrics listening", "addr", cfg.MetricsAddr)
+			if mErr := metricsServer.ListenAndServe(); mErr != nil && !errors.Is(mErr, http.ErrServerClosed) {
+				logger.Error("worker metrics server failed", "error", mErr)
+			}
+		}()
+		defer func() {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = metricsServer.Shutdown(shutCtx)
+		}()
 	}
 
 	logger.Info("judge worker started",
@@ -64,6 +111,18 @@ func run() error {
 	for {
 		if ctx.Err() != nil {
 			break
+		}
+
+		sampleClaim, sampleErr := dataStore.ClaimSampleRun(ctx, cfg.LeaseSeconds)
+		if sampleErr != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			logger.Error("claim sample run", "error", sampleErr)
+		} else if sampleClaim != nil {
+			metrics.sampleRunsTotal.Add(1)
+			processSampleRun(ctx, logger, dataStore, judgeClient, sampleClaim)
+			continue
 		}
 
 		claimed, err := dataStore.Claim(ctx, cfg.LeaseSeconds, cfg.MaxAttempts)
@@ -80,7 +139,8 @@ func run() error {
 			continue
 		}
 
-		process(ctx, logger, cfg, dataStore, judgeClient, claimed)
+		metrics.claimedTotal.Add(1)
+		process(ctx, logger, cfg, dataStore, judgeClient, redisPub, metrics, claimed, judgeVersion.BuildVersion)
 	}
 
 	logger.Info("judge worker stopped")
@@ -91,15 +151,38 @@ func process(
 	parentCtx context.Context,
 	logger *slog.Logger,
 	cfg config.Config,
-	dataStore *store.Store,
-	judgeClient *judge.Client,
+	dataStore submissionStore,
+	judgeClient runner.Client,
+	redisPub *redisclient.Client,
+	metrics *workerMetrics,
 	claimed *store.ClaimedSubmission,
+	judgeBuildVersion string,
 ) {
+	startedAt := time.Now()
 	logger = logger.With(
 		"submission_id", claimed.ID,
 		"problem_id", claimed.ProblemID,
+		"language", claimed.Language,
 		"attempt", claimed.AttemptCount,
 	)
+
+	publishEvent := func(event redisclient.SubmissionEvent) {
+		if redisPub == nil {
+			return
+		}
+		pubCtx, cancelPub := context.WithTimeout(context.Background(), time.Second)
+		defer cancelPub()
+		if pubErr := redisclient.PublishSubmissionEvent(pubCtx, redisPub, event); pubErr != nil {
+			logger.Warn("publish submission event failed", "error", pubErr)
+		}
+	}
+
+	publishEvent(redisclient.SubmissionEvent{
+		SubmissionID: claimed.ID,
+		Status:       runner.StageCompiling,
+		TotalCount:   claimed.TotalCount,
+		CurrentCase:  0,
+	})
 
 	testCases, err := dataStore.TestCases(parentCtx, claimed.ProblemID)
 	if err != nil {
@@ -109,27 +192,57 @@ func process(
 	logger.Info("judging submission", "test_count", len(testCases))
 
 	judgeCtx, cancelJudge := context.WithCancel(parentCtx)
-	var heartbeat sync.WaitGroup
-	lostLease := make(chan struct{})
+	var (
+		heartbeat sync.WaitGroup
+		lostOnce  sync.Once
+		lostLease = make(chan struct{})
+	)
+	markLeaseLost := func() {
+		lostOnce.Do(func() {
+			close(lostLease)
+			cancelJudge()
+		})
+	}
+
 	heartbeat.Add(1)
 	go func() {
 		defer heartbeat.Done()
-		extendLease(judgeCtx, cfg, logger, dataStore, claimed, lostLease, cancelJudge)
+		extendLease(judgeCtx, cfg, logger, dataStore, claimed, markLeaseLost)
 	}()
 
-	outcome, judgeErr := runner.Run(
-		judgeCtx,
-		judgeClient,
-		claimed.SourceCode,
-		toRunnerTests(testCases),
-		claimed.TimeLimitMs,
-		claimed.MemoryLimitMb,
-	)
+	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
+		Language:      claimed.Language,
+		SourceCode:    claimed.SourceCode,
+		TestCases:     toRunnerTests(testCases),
+		TimeLimitMs:   claimed.TimeLimitMs,
+		MemoryLimitMb: claimed.MemoryLimitMb,
+		OnStage: func(stage string, currentCase int32) {
+			stageCtx, cancelStage := context.WithTimeout(judgeCtx, 3*time.Second)
+			ok, stageErr := dataStore.UpdateStage(stageCtx, claimed.ID, claimed.ClaimToken, stage, currentCase)
+			cancelStage()
+			if stageErr == nil && !ok {
+				logger.Warn("stage update detected superseded claim")
+				markLeaseLost()
+				return
+			}
+			if stageErr == nil && ok {
+				publishEvent(redisclient.SubmissionEvent{
+					SubmissionID: claimed.ID,
+					Status:       stage,
+					TotalCount:   claimed.TotalCount,
+					CurrentCase:  currentCase,
+				})
+			}
+		},
+	})
 	cancelJudge()
 	heartbeat.Wait()
 
 	select {
 	case <-lostLease:
+		if metrics != nil {
+			metrics.leaseLostTotal.Add(1)
+		}
 		logger.Warn("lease lost; discarding result")
 		return
 	default:
@@ -140,6 +253,9 @@ func process(
 		return
 	}
 	if judgeErr != nil {
+		if metrics != nil {
+			metrics.sandboxErrorsTotal.Add(1)
+		}
 		logger.Error("judge failed; lease will expire for retry", "error", judgeErr)
 		return
 	}
@@ -147,15 +263,18 @@ func process(
 	finishCtx, cancelFinish := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancelFinish()
 
+	envVersion := fmt.Sprintf("go-judge-%s/%s", judgeBuildVersion, claimed.Language)
 	finished, err := dataStore.Finish(finishCtx, store.FinishParams{
-		ID:          claimed.ID,
-		ClaimToken:  claimed.ClaimToken,
-		Verdict:     outcome.Verdict,
-		PassedCount: outcome.PassedCount,
-		TotalCount:  outcome.TotalCount,
-		TimeMs:      outcome.TimeMs,
-		MemoryKb:    outcome.MemoryKb,
-		CompileLog:  outcome.CompileLog,
+		ID:              claimed.ID,
+		ClaimToken:      claimed.ClaimToken,
+		Verdict:         outcome.Verdict,
+		PassedCount:     outcome.PassedCount,
+		TotalCount:      outcome.TotalCount,
+		TimeMs:          outcome.TimeMs,
+		MemoryKb:        outcome.MemoryKb,
+		CompileLog:      outcome.CompileLog,
+		JudgeEnvVersion: &envVersion,
+		TestResults:     toStoreTestResults(outcome.TestResults),
 	})
 	if err != nil {
 		logger.Error("write verdict", "error", err)
@@ -165,6 +284,21 @@ func process(
 		logger.Warn("claim was superseded; verdict not written")
 		return
 	}
+	if metrics != nil {
+		metrics.recordVerdict(outcome.Verdict, time.Since(startedAt))
+	}
+
+	verdictCopy := outcome.Verdict
+	publishEvent(redisclient.SubmissionEvent{
+		SubmissionID: claimed.ID,
+		Status:       "FINISHED",
+		Verdict:      &verdictCopy,
+		PassedCount:  outcome.PassedCount,
+		TotalCount:   outcome.TotalCount,
+		CurrentCase:  outcome.TotalCount,
+		TimeMs:       outcome.TimeMs,
+		MemoryKb:     outcome.MemoryKb,
+	})
 
 	logger.Info("submission finished",
 		"verdict", outcome.Verdict,
@@ -175,14 +309,77 @@ func process(
 	)
 }
 
+func processSampleRun(
+	parentCtx context.Context,
+	logger *slog.Logger,
+	dataStore *store.Store,
+	judgeClient runner.Client,
+	claimed *store.ClaimedSampleRun,
+) {
+	logger = logger.With(
+		"sample_run_id", claimed.ID,
+		"problem_id", claimed.ProblemID,
+		"language", claimed.Language,
+	)
+
+	var cases []runner.SampleInputCase
+	if claimed.CustomInput != nil {
+		cases = []runner.SampleInputCase{{
+			Ordinal:        1,
+			Input:          *claimed.CustomInput,
+			ExpectedOutput: nil,
+		}}
+	} else {
+		sampleRows, err := dataStore.PublicSampleCases(parentCtx, claimed.ProblemID)
+		if err != nil {
+			logger.Error("load public sample cases", "error", err)
+			return
+		}
+		cases = make([]runner.SampleInputCase, 0, len(sampleRows))
+		for _, row := range sampleRows {
+			expected := row.Output
+			cases = append(cases, runner.SampleInputCase{
+				Ordinal:        row.Ordinal,
+				Input:          row.Input,
+				ExpectedOutput: &expected,
+			})
+		}
+	}
+
+	outcome, err := runner.RunSamples(parentCtx, judgeClient, runner.SampleRunParams{
+		Language:      claimed.Language,
+		SourceCode:    claimed.SourceCode,
+		Cases:         cases,
+		TimeLimitMs:   claimed.TimeLimitMs,
+		MemoryLimitMb: claimed.MemoryLimitMb,
+	})
+	if err != nil {
+		logger.Error("sample run failed", "error", err)
+		return
+	}
+
+	finishCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := dataStore.FinishSampleRun(finishCtx, store.FinishSampleRunParams{
+		ID:         claimed.ID,
+		ClaimToken: claimed.ClaimToken,
+		Verdict:    outcome.Verdict,
+		CompileLog: outcome.CompileLog,
+		Cases:      outcome.Cases,
+	}); err != nil {
+		logger.Error("finish sample run", "error", err)
+		return
+	}
+	logger.Info("sample run finished", "verdict", outcome.Verdict, "cases", len(outcome.Cases))
+}
+
 func extendLease(
 	ctx context.Context,
 	cfg config.Config,
 	logger *slog.Logger,
-	dataStore *store.Store,
+	dataStore submissionStore,
 	claimed *store.ClaimedSubmission,
-	lostLease chan struct{},
-	cancelJudge context.CancelFunc,
+	onLeaseLost func(),
 ) {
 	interval := time.Duration(cfg.LeaseSeconds) * time.Second / 3
 	if interval < time.Second {
@@ -205,8 +402,7 @@ func extendLease(
 				} else {
 					logger.Warn("extend lease affected no rows")
 				}
-				close(lostLease)
-				cancelJudge()
+				onLeaseLost()
 				return
 			}
 		}
@@ -217,12 +413,46 @@ func toRunnerTests(testCases []store.TestCase) []runner.TestCase {
 	tests := make([]runner.TestCase, 0, len(testCases))
 	for _, testCase := range testCases {
 		tests = append(tests, runner.TestCase{
-			Ordinal: testCase.Ordinal,
-			Input:   testCase.Input,
-			Output:  testCase.Output,
+			Ordinal:  testCase.Ordinal,
+			IsSample: testCase.IsSample,
+			Input:    testCase.Input,
+			Output:   testCase.Output,
 		})
 	}
 	return tests
+}
+
+func toStoreTestResults(results []runner.TestResult) []store.TestResult {
+	out := make([]store.TestResult, 0, len(results))
+	for _, item := range results {
+		out = append(out, store.TestResult{
+			Ordinal:  item.Ordinal,
+			IsSample: item.IsSample,
+			Verdict:  item.Verdict,
+			TimeMs:   item.TimeMs,
+			MemoryKb: item.MemoryKb,
+		})
+	}
+	return out
+}
+
+func validateJudgeConfig(info judge.ConfigInfo) error {
+	config := info.RunnerConfig
+	if !config.Seccomp {
+		return fmt.Errorf("go-judge seccomp is disabled")
+	}
+	if config.CgroupType != 1 && config.CgroupType != 2 {
+		return fmt.Errorf("go-judge cgroup is unavailable")
+	}
+	for _, controller := range []string{"memory", "pids"} {
+		if !slices.Contains(config.CgroupControllers, controller) {
+			return fmt.Errorf("go-judge cgroup %q controller is unavailable", controller)
+		}
+	}
+	if !config.MemorySwapLimitEnabled {
+		return fmt.Errorf("go-judge memory swap limit is unavailable")
+	}
+	return nil
 }
 
 func waitForJudge(ctx context.Context, client *judge.Client) (judge.VersionInfo, error) {
@@ -233,10 +463,18 @@ func waitForJudge(ctx context.Context, client *judge.Client) (judge.VersionInfo,
 		}
 		versionCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		info, err := client.Version(versionCtx)
-		cancel()
 		if err == nil {
+			judgeConfig, configErr := client.Config(versionCtx)
+			cancel()
+			if configErr != nil {
+				return judge.VersionInfo{}, fmt.Errorf("read go-judge config: %w", configErr)
+			}
+			if configErr = validateJudgeConfig(judgeConfig); configErr != nil {
+				return judge.VersionInfo{}, configErr
+			}
 			return info, nil
 		}
+		cancel()
 		lastErr = err
 		sleep(ctx, time.Second)
 	}

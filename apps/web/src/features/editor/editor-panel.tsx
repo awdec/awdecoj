@@ -1,5 +1,14 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { Code2, LoaderCircle, Minus, Plus, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { Suspense, lazy, useState } from "react";
+import {
+  Code2,
+  LoaderCircle,
+  Minus,
+  Play,
+  Plus,
+  RotateCcw,
+  Send,
+  TriangleAlert,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/features/editor/preferences";
 import type { ProblemDetail } from "@/features/problems/types";
-import { SubmissionCard } from "@/features/submissions/submission-result";
+import { languageLabels, type Language } from "@/features/submissions/types";
 
 // CodeMirror is route-lazy and only fetched when the editor actually mounts.
 const CodeEditor = lazy(() => import("./code-editor"));
@@ -26,46 +35,47 @@ const MAX_SOURCE_BYTES = 64 * 1024;
 
 export interface EditorPanelProps {
   problem: ProblemDetail;
+  language: Language;
+  onLanguageChange: (language: Language) => void;
   source: string;
   onSourceChange: (source: string) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
+  draftEnabled?: boolean;
+  onDraftEnabledChange?: (enabled: boolean) => void;
   savedAt: number | null;
   saving: boolean;
   storageError: boolean;
   onReset: () => void;
+  onRunSamples: () => void;
+  runningSamples: boolean;
   onSubmit: () => void;
   submitting: boolean;
-  submitError: string | null;
-  submissionId: string | null;
 }
 
 export function EditorPanel({
   problem,
+  language,
+  onLanguageChange,
   source,
   onSourceChange,
   fontSize,
   onFontSizeChange,
+  draftEnabled = true,
+  onDraftEnabledChange,
   savedAt,
   saving,
   storageError,
   onReset,
+  onRunSamples,
+  runningSamples,
   onSubmit,
   submitting,
-  submitError,
-  submissionId,
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
-  const resultRef = useRef<HTMLDivElement>(null);
   const sourceBytes = new TextEncoder().encode(source).length;
   const tooLarge = sourceBytes > MAX_SOURCE_BYTES;
   const empty = source.trim().length === 0;
-
-  useEffect(() => {
-    if (submissionId) {
-      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [submissionId]);
 
   return (
     <div className="space-y-5">
@@ -75,7 +85,30 @@ export function EditorPanel({
             <span className="flex size-7 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
               <Code2 className="size-3.5" aria-hidden="true" />
             </span>
-            <span className="text-xs font-medium">C++20</span>
+            <div
+              className="inline-flex items-center rounded-lg border border-border/70 bg-background/70 p-0.5"
+              role="group"
+              aria-label="选择编程语言"
+            >
+              {(["cpp20", "python3"] as const).map((langOption) => {
+                const selected = language === langOption;
+                return (
+                  <button
+                    key={langOption}
+                    type="button"
+                    onClick={() => onLanguageChange(langOption)}
+                    aria-pressed={selected}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      selected
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {languageLabels[langOption]}
+                  </button>
+                );
+              })}
+            </div>
             <Badge variant="outline" className="hidden font-mono text-[10px] sm:inline-flex">
               CodeMirror 6
             </Badge>
@@ -176,14 +209,22 @@ export function EditorPanel({
               value={source}
               onChange={onSourceChange}
               fontSize={fontSize}
-              ariaLabel={`${problem.title} 的 C++20 代码编辑器`}
+              language={language}
+              ariaLabel={`${problem.title} 的 ${languageLabels[language]} 代码编辑器`}
+              onSubmitShortcut={() => {
+                if (!empty && !tooLarge && !submitting) {
+                  onSubmit();
+                }
+              }}
             />
           </Suspense>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-3 py-2.5">
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            {storageError ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/60 bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {!draftEnabled ? (
+              <span>公用设备模式 · 不保存草稿</span>
+            ) : storageError ? (
               <span className="inline-flex items-center gap-1.5 text-warning">
                 <TriangleAlert className="size-3" aria-hidden="true" />
                 无法保存草稿
@@ -193,21 +234,65 @@ export function EditorPanel({
             ) : savedAt ? (
               <span>草稿已保存 {formatTime(savedAt)}</span>
             ) : (
-              <span>草稿自动保存到本机浏览器</span>
+              <span>草稿自动保存到本机</span>
             )}
-            <span className="text-muted-foreground/40">·</span>
-            <span className="font-mono">
-              {sourceBytes.toLocaleString("zh-CN")} /{" "}
-              {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
-            </span>
+            {onDraftEnabledChange ? (
+              <>
+                <span className="text-border" aria-hidden="true">
+                  /
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDraftEnabledChange(!draftEnabled)}
+                  className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {draftEnabled ? "关闭保存" : "开启保存"}
+                </button>
+              </>
+            ) : null}
+          </div>
+          <span className="font-mono text-[10px] tabular-nums">
+            {sourceBytes.toLocaleString("zh-CN")} /{" "}
+            {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-4 border-t border-border/60 bg-gradient-to-br from-primary/[0.045] via-transparent to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-foreground">验证代码</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <kbd className="rounded border border-border/70 bg-background/70 px-1.5 py-0.5 font-sans text-[10px] shadow-xs">
+                Ctrl / ⌘
+              </kbd>
+              <span>+</span>
+              <kbd className="rounded border border-border/70 bg-background/70 px-1.5 py-0.5 font-sans text-[10px] shadow-xs">
+                Enter
+              </kbd>
+              <span>快速提交</span>
+            </p>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
             <Button
-              size="sm"
+              variant="outline"
+              className="h-10 rounded-lg border-border/80 bg-background/70 px-4 shadow-none hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
+              onClick={onRunSamples}
+              disabled={empty || tooLarge || runningSamples}
+              title={tooLarge ? "代码超过 64 KiB 限制" : "使用公开样例或自定义输入自测"}
+            >
+              {runningSamples ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Play aria-hidden="true" />
+              )}
+              {runningSamples ? "运行中…" : "运行样例"}
+            </Button>
+            <Button
+              className="h-10 rounded-lg px-5 shadow-[0_10px_24px_-14px_var(--primary)] hover:shadow-[0_12px_28px_-12px_var(--primary)]"
               onClick={onSubmit}
               disabled={empty || tooLarge || submitting}
-              title={tooLarge ? "代码超过 64 KiB 限制" : undefined}
+              title={tooLarge ? "代码超过 64 KiB 限制" : "快捷键 Ctrl/Cmd + Enter"}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
             >
               {submitting ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
@@ -224,27 +309,6 @@ export function EditorPanel({
             源代码超过 64 KiB 限制，请精简后再提交。
           </p>
         ) : null}
-        {submitError ? (
-          <p className="border-t border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-            {submitError}
-          </p>
-        ) : null}
-      </div>
-
-      <div ref={resultRef}>
-        {submissionId ? (
-          <SubmissionCard submissionId={submissionId} showDetailLink />
-        ) : (
-          <div className="rounded-xl border border-dashed border-border/70 bg-card/30 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <TriangleAlert className="size-3.5 text-warning" aria-hidden="true" />
-              真实判题已接入
-            </span>
-            <span className="ml-2">
-              提交后由独立 Judge Worker 在 go-judge 中编译并运行隐藏测试点，结果会自动更新。
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );

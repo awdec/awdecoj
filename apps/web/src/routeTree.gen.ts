@@ -10,13 +10,33 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as AdminInvitationsRouteImport } from './routes/admin.invitations'
 import { Route as ProblemsIndexRouteImport } from './routes/problems.index'
 import { Route as ProblemsSlugRouteImport } from './routes/problems.$slug'
+import { Route as SubmissionsIndexRouteImport } from './routes/submissions.index'
 import { Route as SubmissionsIdRouteImport } from './routes/submissions.$id'
+import { Route as UsersUsernameRouteImport } from './routes/users.$username'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminInvitationsRoute = AdminInvitationsRouteImport.update({
+  id: '/admin/invitations',
+  path: '/admin/invitations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProblemsIndexRoute = ProblemsIndexRouteImport.update({
@@ -29,44 +49,102 @@ const ProblemsSlugRoute = ProblemsSlugRouteImport.update({
   path: '/problems/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubmissionsIndexRoute = SubmissionsIndexRouteImport.update({
+  id: '/submissions/',
+  path: '/submissions/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SubmissionsIdRoute = SubmissionsIdRouteImport.update({
   id: '/submissions/$id',
   path: '/submissions/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UsersUsernameRoute = UsersUsernameRouteImport.update({
+  id: '/users/$username',
+  path: '/users/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/admin/invitations': typeof AdminInvitationsRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
+  '/users/$username': typeof UsersUsernameRoute
   '/problems/': typeof ProblemsIndexRoute
+  '/submissions/': typeof SubmissionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/admin/invitations': typeof AdminInvitationsRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
+  '/users/$username': typeof UsersUsernameRoute
   '/problems': typeof ProblemsIndexRoute
+  '/submissions': typeof SubmissionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/admin/invitations': typeof AdminInvitationsRoute
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
+  '/users/$username': typeof UsersUsernameRoute
   '/problems/': typeof ProblemsIndexRoute
+  '/submissions/': typeof SubmissionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/problems/$slug' | '/submissions/$id' | '/problems/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/admin/invitations'
+    | '/problems/$slug'
+    | '/submissions/$id'
+    | '/users/$username'
+    | '/problems/'
+    | '/submissions/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/problems/$slug' | '/submissions/$id' | '/problems'
-  id: '__root__' | '/' | '/problems/$slug' | '/submissions/$id' | '/problems/'
+  to:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/admin/invitations'
+    | '/problems/$slug'
+    | '/submissions/$id'
+    | '/users/$username'
+    | '/problems'
+    | '/submissions'
+  id:
+    | '__root__'
+    | '/'
+    | '/login'
+    | '/register'
+    | '/admin/invitations'
+    | '/problems/$slug'
+    | '/submissions/$id'
+    | '/users/$username'
+    | '/problems/'
+    | '/submissions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
+  AdminInvitationsRoute: typeof AdminInvitationsRoute
   ProblemsSlugRoute: typeof ProblemsSlugRoute
   SubmissionsIdRoute: typeof SubmissionsIdRoute
+  UsersUsernameRoute: typeof UsersUsernameRoute
   ProblemsIndexRoute: typeof ProblemsIndexRoute
+  SubmissionsIndexRoute: typeof SubmissionsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,6 +154,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/invitations': {
+      id: '/admin/invitations'
+      path: '/admin/invitations'
+      fullPath: '/admin/invitations'
+      preLoaderRoute: typeof AdminInvitationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/problems/': {
@@ -92,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProblemsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/submissions/': {
+      id: '/submissions/'
+      path: '/submissions'
+      fullPath: '/submissions/'
+      preLoaderRoute: typeof SubmissionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/submissions/$id': {
       id: '/submissions/$id'
       path: '/submissions/$id'
@@ -99,14 +205,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubmissionsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/users/$username': {
+      id: '/users/$username'
+      path: '/users/$username'
+      fullPath: '/users/$username'
+      preLoaderRoute: typeof UsersUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
+  AdminInvitationsRoute: AdminInvitationsRoute,
   ProblemsSlugRoute: ProblemsSlugRoute,
   SubmissionsIdRoute: SubmissionsIdRoute,
+  UsersUsernameRoute: UsersUsernameRoute,
   ProblemsIndexRoute: ProblemsIndexRoute,
+  SubmissionsIndexRoute: SubmissionsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

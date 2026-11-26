@@ -2,9 +2,9 @@ export type Theme = "light" | "dark";
 
 export const THEME_STORAGE_KEY = "modern-oj-theme";
 
-export function getInitialTheme(storage: Pick<Storage, "getItem"> = window.localStorage): Theme {
+export function getInitialTheme(storage?: Pick<Storage, "getItem">): Theme {
   try {
-    const stored = storage.getItem(THEME_STORAGE_KEY);
+    const stored = (storage ?? window.localStorage).getItem(THEME_STORAGE_KEY);
     if (stored === "light" || stored === "dark") {
       return stored;
     }
@@ -17,13 +17,13 @@ export function getInitialTheme(storage: Pick<Storage, "getItem"> = window.local
 export function applyTheme(
   theme: Theme,
   root: HTMLElement = document.documentElement,
-  storage: Pick<Storage, "setItem"> = window.localStorage,
+  storage?: Pick<Storage, "setItem">,
 ): void {
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
 
   try {
-    storage.setItem(THEME_STORAGE_KEY, theme);
+    (storage ?? window.localStorage).setItem(THEME_STORAGE_KEY, theme);
   } catch {
     // Persisting the preference is best-effort.
   }

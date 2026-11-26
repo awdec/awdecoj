@@ -11,6 +11,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "contract:gen": "node ../../scripts/sync-openapi-types.mjs",
+    "contract:check": "node ../../scripts/sync-openapi-types.mjs --check",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

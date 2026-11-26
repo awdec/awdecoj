@@ -1,15 +1,10 @@
-export interface HealthResponse {
-  status: string;
-  service: string;
-  version: string;
-  time: string;
-}
+import type { components } from "./api-contract.gen";
+
+export type HealthResponse = components["schemas"]["HealthResponse"];
+export type ApiErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 interface ErrorEnvelope {
-  error?: {
-    code?: string;
-    message?: string;
-  };
+  error?: Partial<components["schemas"]["ApiError"]>;
 }
 
 export class ApiRequestError extends Error {

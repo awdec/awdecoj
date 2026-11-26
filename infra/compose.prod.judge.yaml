@@ -1,0 +1,79 @@
+name: modern-oj-judge
+
+# 生产层 2：独立 Judge 主机 / 隔离 VM。
+# 安全准则：
+# 1. 不使用 --privileged；仅授予沙箱命名空间与 cgroup 所需的最小 Linux Capabilities。
+# 2. go-judge 仅挂载 judge_sandbox 内部网络（internal: true），零公网出站、零公网入站端口。
+# 3. 编译与运行时来自只读 judge-rootfs 卷，不挂载宿主机 /usr。
+services:
+  judge-rootfs-init:
+    build:
+      context: ./judge
+      dockerfile: Dockerfile.judge-rootfs
+    volumes:
+      - judge-rootfs:/target-rootfs
+    networks:
+      - judge_sandbox
+
+  go-judge:
+    image: criyle/go-judge:v1.14.1
+    restart: unless-stopped
+    command:
+      - "-no-fallback"
+      - "-file-timeout=10m"
+      - "-http-addr=0.0.0.0:5050"
+      - "-auth-token=${JUDGE_TOKEN:?JUDGE_TOKEN is required}"
+      - "-mount-conf=/etc/go-judge/mount.prod.yaml"
+    cap_drop:
+      - ALL
+    cap_add:
+      - SYS_ADMIN
+      - SETUID
+      - SETGID
+      - SYS_CHROOT
+      - KILL
+    security_opt:
+      - seccomp:unconfined
+    cgroup: private
+    volumes:
+      - judge-rootfs:/judge-rootfs:ro
+      - ./judge/mount.prod.yaml:/etc/go-judge/mount.prod.yaml:ro
+      - ./judge/containerPasswd.txt:/etc/go-judge/containerPasswd.txt:ro
+    depends_on:
+      judge-rootfs-init:
+        condition: service_completed_successfully
+    networks:
+      - judge_sandbox
+
+  judge-worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      WORKER_ID: ${WORKER_ID:-prod-worker-1}
+      WORKER_METRICS_ADDR: 127.0.0.1:9091
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      JUDGE_URL: http://go-judge:5050
+      JUDGE_TOKEN: ${JUDGE_TOKEN:?JUDGE_TOKEN is required}
+      WORKER_POLL_INTERVAL: 250ms
+      WORKER_LEASE_SECONDS: 60
+      WORKER_MAX_ATTEMPTS: 3
+    depends_on:
+      go-judge:
+        condition: service_started
+    networks:
+      - judge_sandbox
+      - app_uplink
+
+networks:
+  judge_sandbox:
+    internal: true
+  app_uplink:
+
+volumes:
+  judge-rootfs:

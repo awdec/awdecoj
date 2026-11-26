@@ -12,6 +12,14 @@ import (
 // ErrNotFound is returned when a requested row does not exist or is not visible.
 var ErrNotFound = errors.New("store: not found")
 
+var (
+	ErrUsernameTaken         = errors.New("store: username already taken")
+	ErrEmailTaken            = errors.New("store: email already taken")
+	ErrInvitationUnavailable = errors.New("store: invitation code unavailable")
+	// ErrLastAdmin is returned when a change would leave no ACTIVE admin.
+	ErrLastAdmin = errors.New("store: operation would leave no active admin")
+)
+
 type ProblemSummary struct {
 	ID            int64
 	Code          string
@@ -22,6 +30,7 @@ type ProblemSummary struct {
 	TimeLimitMs   int32
 	MemoryLimitMb int32
 	SampleCount   int32
+	UserStatus    string
 }
 
 type Sample struct {
@@ -35,12 +44,22 @@ type ProblemDetail struct {
 	Samples     []Sample
 }
 
+type SubmissionTestResult struct {
+	Ordinal  int32
+	IsSample bool
+	Verdict  string
+	TimeMs   int32
+	MemoryKb int32
+}
+
 type ListProblemsParams struct {
-	Query      string
-	Difficulty string
-	Tag        string
-	Page       int
-	PageSize   int
+	Query            string
+	Difficulty       string
+	Tag              string
+	Page             int
+	PageSize         int
+	SessionTokenHash string
+	UserID           uuid.UUID
 }
 
 type ListProblemsResult struct {
@@ -58,22 +77,227 @@ type CreateSubmissionParams struct {
 }
 
 type Submission struct {
+	ID              uuid.UUID
+	ProblemID       int64
+	ProblemCode     string
+	ProblemSlug     string
+	ProblemTitle    string
+	Language        string
+	SourceCode      string
+	Status          string
+	Verdict         *string
+	PassedCount     int32
+	TotalCount      int32
+	CurrentCase     int32
+	TimeMs          *int32
+	MemoryKb        *int32
+	CompileLog      *string
+	JudgeEnvVersion *string
+	TestResults     []SubmissionTestResult
+	CreatedAt       time.Time
+	FinishedAt      *time.Time
+}
+
+type ListSubmissionsParams struct {
+	SessionTokenHash string
+	ProblemSlug      string
+	Verdict          string
+	Language         string
+	Page             int
+	PageSize         int
+}
+
+type SubmissionListItem struct {
 	ID           uuid.UUID
 	ProblemID    int64
 	ProblemCode  string
 	ProblemSlug  string
 	ProblemTitle string
 	Language     string
-	SourceCode   string
 	Status       string
 	Verdict      *string
 	PassedCount  int32
 	TotalCount   int32
+	CurrentCase  int32
 	TimeMs       *int32
 	MemoryKb     *int32
-	CompileLog   *string
 	CreatedAt    time.Time
 	FinishedAt   *time.Time
+}
+
+type ListSubmissionsResult struct {
+	Items []SubmissionListItem
+	Total int
+}
+
+type CreateSampleRunParams struct {
+	ProblemID        int64
+	Language         string
+	SourceCode       string
+	CustomInput      *string
+	SessionTokenHash string
+}
+
+type SampleCaseResult struct {
+	Ordinal        int32   `json:"ordinal"`
+	Input          string  `json:"input"`
+	ExpectedOutput *string `json:"expectedOutput"`
+	ActualOutput   string  `json:"actualOutput"`
+	Verdict        string  `json:"verdict"`
+	TimeMs         int32   `json:"timeMs"`
+	MemoryKb       int32   `json:"memoryKb"`
+}
+
+type SampleRun struct {
+	ID         uuid.UUID
+	ProblemID  int64
+	Language   string
+	Status     string
+	Verdict    *string
+	CompileLog *string
+	Cases      []SampleCaseResult
+	CreatedAt  time.Time
+	FinishedAt *time.Time
+}
+
+type User struct {
+	ID           uuid.UUID
+	Username     string
+	Email        *string
+	DisplayName  string
+	Bio          string
+	PasswordHash string
+	Status       string
+	InviteCodeID *uuid.UUID
+	IsLegacyAnon bool
+	Roles        []string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// RegisterUserParams creates a user while atomically consuming an invitation.
+type RegisterUserParams struct {
+	InviteCode   string
+	Username     string
+	Email        *string
+	DisplayName  string
+	PasswordHash string
+}
+
+type UpdateUserProfileParams struct {
+	ID          uuid.UUID
+	DisplayName string
+	Email       *string
+	Bio         string
+	// PasswordHash, when set, is written in the same transaction and all other
+	// sessions except KeepSessionID are revoked.
+	PasswordHash  *string
+	KeepSessionID *uuid.UUID
+}
+
+// AdminUpdateUserParams applies admin-side status/role changes atomically.
+// Nil fields are left unchanged.
+type AdminUpdateUserParams struct {
+	ID     uuid.UUID
+	Status *string
+	Roles  *[]string
+}
+
+type Session struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenHash string
+	UserAgent string
+	IPPrefix  string
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	CreatedAt time.Time
+}
+
+type CreateSessionParams struct {
+	UserID    uuid.UUID
+	TokenHash string
+	UserAgent string
+	IPPrefix  string
+	ExpiresAt time.Time
+}
+
+type InvitationCode struct {
+	ID         uuid.UUID
+	Code       string
+	Note       string
+	MaxUses    int32
+	UsedCount  int32
+	ExpiresAt  *time.Time
+	DisabledAt *time.Time
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+}
+
+type CreateInvitationParams struct {
+	Code      string
+	Note      string
+	MaxUses   int32
+	ExpiresAt *time.Time
+	CreatedBy *uuid.UUID
+}
+
+type UpdateInvitationParams struct {
+	ID         uuid.UUID
+	Note       string
+	MaxUses    int32
+	ExpiresAt  *time.Time
+	DisabledAt *time.Time
+}
+
+type CreateAuditLogParams struct {
+	ActorUserID *uuid.UUID
+	Action      string
+	TargetType  string
+	TargetID    string
+	RequestID   string
+	Metadata    map[string]any
+}
+
+type UserProfileStats struct {
+	TotalSubmissions    int
+	AcceptedSubmissions int
+	SolvedProblems      int
+	AttemptedProblems   int
+}
+
+type UserLanguageStat struct {
+	Language string
+	Count    int
+}
+
+type UserHeatmapPoint struct {
+	Date  string
+	Count int
+}
+
+type ListSubmissionsForUserParams struct {
+	UserID      uuid.UUID
+	ProblemSlug string
+	Verdict     string
+	Language    string
+	Page        int
+	PageSize    int
+}
+
+type CreateSubmissionForUserParams struct {
+	ProblemID  int64
+	Language   string
+	SourceCode string
+	UserID     uuid.UUID
+}
+
+type CreateSampleRunForUserParams struct {
+	ProblemID   int64
+	Language    string
+	SourceCode  string
+	CustomInput *string
+	UserID      uuid.UUID
 }
 
 // Store is the API-facing persistence interface. Handlers depend on this
@@ -84,5 +308,42 @@ type Store interface {
 	GetProblemByID(ctx context.Context, id int64) (ProblemSummary, error)
 	CreateSubmission(ctx context.Context, params CreateSubmissionParams) (Submission, error)
 	GetSubmission(ctx context.Context, id uuid.UUID, sessionTokenHash string) (Submission, error)
+	ListSubmissions(ctx context.Context, params ListSubmissionsParams) (ListSubmissionsResult, error)
+	CreateSampleRun(ctx context.Context, params CreateSampleRunParams) (SampleRun, error)
+	GetSampleRun(ctx context.Context, id uuid.UUID, sessionTokenHash string) (SampleRun, error)
 	Ping(ctx context.Context) error
+
+	GetUserByUsername(ctx context.Context, username string) (User, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
+	RegisterUser(ctx context.Context, params RegisterUserParams) (User, error)
+	UpdateUserProfile(ctx context.Context, params UpdateUserProfileParams) (User, error)
+	AdminUpdateUser(ctx context.Context, params AdminUpdateUserParams) (User, error)
+	ListUsers(ctx context.Context, page, pageSize int) ([]User, int, error)
+
+	CreateSession(ctx context.Context, params CreateSessionParams) (Session, error)
+	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
+	ExtendSession(ctx context.Context, id uuid.UUID, expiresAt time.Time) error
+	RevokeSession(ctx context.Context, id uuid.UUID) error
+	RevokeOtherSessions(ctx context.Context, userID, currentSessionID uuid.UUID) error
+
+	GetInvitationByCode(ctx context.Context, code string) (InvitationCode, error)
+	GetInvitationByID(ctx context.Context, id uuid.UUID) (InvitationCode, error)
+	CreateInvitation(ctx context.Context, params CreateInvitationParams) (InvitationCode, error)
+	UpdateInvitation(ctx context.Context, params UpdateInvitationParams) (InvitationCode, error)
+	ListInvitations(ctx context.Context, page, pageSize int) ([]InvitationCode, int, error)
+
+	CreateAuditLog(ctx context.Context, params CreateAuditLogParams) error
+
+	GetUserProfileStats(ctx context.Context, userID uuid.UUID) (UserProfileStats, error)
+	ListUserLanguageStats(ctx context.Context, userID uuid.UUID) ([]UserLanguageStat, error)
+	ListUserHeatmap(ctx context.Context, userID uuid.UUID) ([]UserHeatmapPoint, error)
+	ListRecentSubmissionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]SubmissionListItem, error)
+	ListSubmissionsForUser(ctx context.Context, params ListSubmissionsForUserParams) (ListSubmissionsResult, error)
+	ListAllSubmissions(ctx context.Context, params ListSubmissionsParams) (ListSubmissionsResult, error)
+	GetSubmissionForUser(ctx context.Context, id, userID uuid.UUID) (Submission, error)
+	GetSubmissionByID(ctx context.Context, id uuid.UUID) (Submission, error)
+	GetSampleRunForUser(ctx context.Context, id, userID uuid.UUID) (SampleRun, error)
+	CreateSubmissionForUser(ctx context.Context, params CreateSubmissionForUserParams) (Submission, error)
+	CreateSampleRunForUser(ctx context.Context, params CreateSampleRunForUserParams) (SampleRun, error)
 }

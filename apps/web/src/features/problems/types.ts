@@ -1,44 +1,11 @@
-export type Difficulty = "easy" | "medium" | "hard";
+import type { components } from "@/lib/api-contract.gen";
 
-export interface SampleCase {
-  input: string;
-  output: string;
-}
-
-export interface ProblemSummary {
-  id: number;
-  code: string;
-  slug: string;
-  title: string;
-  difficulty: Difficulty;
-  tags: string[];
-  timeLimitMs: number;
-  memoryLimitMb: number;
-  sampleCount: number;
-}
-
-export interface ProblemDetail {
-  id: number;
-  code: string;
-  slug: string;
-  title: string;
-  difficulty: Difficulty;
-  tags: string[];
-  statementMd: string;
-  timeLimitMs: number;
-  memoryLimitMb: number;
-  samples: SampleCase[];
-}
-
-export interface ProblemListResponse {
-  items: ProblemSummary[];
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  tags: string[];
-  difficultyCounts: Record<Difficulty, number>;
-}
+export type Difficulty = components["schemas"]["Difficulty"];
+export type UserProblemStatus = components["schemas"]["UserProblemStatus"];
+export type SampleCase = components["schemas"]["SampleCase"];
+export type ProblemSummary = components["schemas"]["ProblemSummary"];
+export type ProblemDetail = components["schemas"]["ProblemDetail"];
+export type ProblemListResponse = components["schemas"]["ProblemListResponse"];
 
 export const difficultyLabels: Record<Difficulty, string> = {
   easy: "简单",

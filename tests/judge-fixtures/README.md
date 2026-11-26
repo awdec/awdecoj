@@ -1,21 +1,25 @@
-# 判题测试夹具
+# 判题诊断夹具（`tests/judge-fixtures/`）
 
-用于本地 D3 验收的诊断提交，全部提交到 P1001（A + B Problem）：
+用于 `make verify-judge` 在真实 `go-judge` 沙箱中验证 C++20 与 Python 3 的全部判题结论及安全边界（针对 `P1001 A + B Problem`）：
 
-| 文件 | 期望 verdict | 说明 |
-|---|---|---|
-| `ac.cpp` | AC | 正确求和，通过全部测试点 |
-| `wa.cpp` | WA | 正常退出但没有输出 |
-| `ce.cpp` | CE | 语法错误，展示截断后的编译日志 |
-| `tle.cpp` | TLE | 无限循环，触发 CPU/时钟限制 |
-| `mle.cpp` | MLE | 写入超过 256 MiB，触发内存限制 |
-| `re.cpp` | RE | 空指针写入，进程异常结束 |
+## C++20 夹具
+- `ac.cpp`：`AC`（6/6 通过）
+- `wa.cpp`：`WA`（输出不一致）
+- `ce.cpp`：`CE`（语法错误，验证去敏与 16 KiB 截断日志）
+- `tle.cpp`：`TLE`（死循环触发 CPU 时间限制）
+- `mle.cpp`：`MLE`（分配并写入 300 MiB 触发内存限制）
+- `re.cpp`：`RE`（空指针解引用触发信号终止）
+- `ole.cpp`：`OLE`（连续输出 20 MiB 触发 16 MiB 输出上限）
+- `large-binary.cpp`：`AC`（编译产物大于日志限制 64 KiB，验证独立可执行上限）
+- `nul-output.cpp`：`WA`（输出 12 MiB `\0` 字节，验证 `\u0000` JSON 转义解码预算）
 
-启动完整开发环境（go-judge + Worker + API）后运行：
+## Python 3 夹具
+- `ac.py`：`AC`（6/6 通过）
+- `wa.py`：`WA`（输出错误答案）
+- `ce.py`：`CE`（`py_compile` 字节码预检捕获 `SyntaxError`）
+- `tle.py`：`TLE`（死循环触发 CPU 时间限制）
+- `mle.py`：`MLE`（分配并触碰 300 MiB `bytearray` 触发内存限制）
+- `re.py`：`RE`（未捕获异常非零退出）
+- `ole.py`：`OLE`（连续输出 20 MiB 触发输出上限）
 
-```bash
-make verify-judge
-```
-
-脚本会使用同一个匿名会话创建提交并轮询到 FINISHED；只有 6 个 verdict 全部匹配才返回成功。
-这些夹具只用于本地诊断，不是练习题的一部分。
+> 安全约定：本目录仅存放公开诊断代码，严禁放入任何题目的隐藏测试点数据。

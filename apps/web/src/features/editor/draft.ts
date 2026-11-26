@@ -1,50 +1,60 @@
+import type { Language } from "@/features/submissions/types";
+
 export const LANGUAGE = "cpp20" as const;
-export type Language = typeof LANGUAGE;
+export type { Language };
 
 export interface Draft {
   source: string;
   updatedAt: number;
 }
 
-export function draftKey(problemId: number, language: Language = LANGUAGE): string {
-  return `modern-oj:draft:${problemId}:${language}`;
+export function draftKey(userId: string, slug: string, language: Language = LANGUAGE): string {
+  return `modern-oj:draft:v3:${userId}:${slug}:${language}`;
+}
+
+function parseDraftJSON(raw: string | null): Draft | null {
+  if (!raw) {
+    return null;
+  }
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null) {
+    return null;
+  }
+  const candidate = parsed as Record<string, unknown>;
+  if (typeof candidate.source !== "string" || typeof candidate.updatedAt !== "number") {
+    return null;
+  }
+  return { source: candidate.source, updatedAt: candidate.updatedAt };
 }
 
 export function loadDraft(
-  problemId: number,
-  storage: Pick<Storage, "getItem"> = window.localStorage,
+  userId: string,
+  slug: string,
+  storage?: Pick<Storage, "getItem">,
+  language: Language = LANGUAGE,
 ): Draft | null {
   try {
-    const raw = storage.getItem(draftKey(problemId));
-    if (!raw) {
-      return null;
-    }
-
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
-      return null;
-    }
-
-    const candidate = parsed as Record<string, unknown>;
-    if (typeof candidate.source !== "string" || typeof candidate.updatedAt !== "number") {
-      return null;
-    }
-
-    return { source: candidate.source, updatedAt: candidate.updatedAt };
+    const store = storage ?? window.localStorage;
+    return parseDraftJSON(store.getItem(draftKey(userId, slug, language)));
   } catch {
     return null;
   }
 }
 
 export function saveDraft(
-  problemId: number,
+  userId: string,
+  slug: string,
   source: string,
-  storage: Pick<Storage, "setItem"> = window.localStorage,
+  storage?: Pick<Storage, "setItem">,
   now: number = Date.now(),
+  language: Language = LANGUAGE,
 ): Draft | null {
   const draft: Draft = { source, updatedAt: now };
   try {
-    storage.setItem(draftKey(problemId), JSON.stringify(draft));
+    (storage ?? window.localStorage).setItem(
+      draftKey(userId, slug, language),
+      JSON.stringify(draft),
+    );
     return draft;
   } catch {
     return null;
@@ -52,11 +62,14 @@ export function saveDraft(
 }
 
 export function clearDraft(
-  problemId: number,
-  storage: Pick<Storage, "removeItem"> = window.localStorage,
+  userId: string,
+  slug: string,
+  storage?: Pick<Storage, "removeItem">,
+  language: Language = LANGUAGE,
 ): void {
   try {
-    storage.removeItem(draftKey(problemId));
+    const store = storage ?? window.localStorage;
+    store.removeItem(draftKey(userId, slug, language));
   } catch {
     // Clearing a draft is best-effort.
   }

@@ -38,6 +38,41 @@ func TestRunSendsRequestAndDecodesResults(t *testing.T) {
 	}
 }
 
+func TestRunDecodesLargeJSONEscapedOutput(t *testing.T) {
+	const outputSize = 12 << 20
+	output := strings.Repeat("\x00", outputSize)
+	payload, err := json.Marshal([]Result{{
+		Status: StatusAccepted,
+		Files:  map[string]string{"stdout": output},
+	}})
+	if err != nil {
+		t.Fatalf("marshal response: %v", err)
+	}
+	if len(payload) <= 64<<20 {
+		t.Fatalf("test response is %d bytes, want more than the old 64 MiB limit", len(payload))
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	results, err := New(server.URL, "").Run(context.Background(), Request{Cmd: []Cmd{{Args: []string{"a"}}}})
+	if err != nil {
+		t.Fatalf("run with large escaped output: %v", err)
+	}
+	if len(results) != 1 || len(results[0].Files["stdout"]) != outputSize {
+		t.Fatalf("decoded stdout size = %d, want %d", len(results[0].Files["stdout"]), outputSize)
+	}
+}
+
+func TestMaxResponseBytesCoversWorstCaseJSONEscaping(t *testing.T) {
+	const maxCollectedBytes = (16 << 20) + (64 << 10)
+	if maxResponseBytes < maxCollectedBytes*6 {
+		t.Errorf("maxResponseBytes = %d, cannot hold %d collected bytes with worst-case JSON escaping", maxResponseBytes, maxCollectedBytes)
+	}
+}
+
 func TestRunReturnsHTTPError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -62,6 +97,27 @@ func TestDeleteFile(t *testing.T) {
 
 	if err := New(server.URL, "").DeleteFile(context.Background(), "abc"); err != nil {
 		t.Fatalf("delete file: %v", err)
+	}
+}
+
+func TestConfig(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/config" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			t.Errorf("authorization header = %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"runnerConfig":{"cgroupControllers":["memory","pids"],"cgroupType":2,"seccomp":true,"memorySwapLimitEnabled":true}}`))
+	}))
+	defer server.Close()
+
+	info, err := New(server.URL, "secret").Config(context.Background())
+	if err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	if !info.RunnerConfig.Seccomp || info.RunnerConfig.CgroupType != 2 || len(info.RunnerConfig.CgroupControllers) != 2 {
+		t.Errorf("config = %+v", info)
 	}
 }
 

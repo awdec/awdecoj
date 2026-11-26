@@ -1,33 +1,21 @@
-export type Verdict = "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE" | "SE";
+import type { components } from "@/lib/api-contract.gen";
 
-export type SubmissionStatus = "PENDING" | "JUDGING" | "FINISHED";
+export type Verdict = components["schemas"]["Verdict"];
+export type SubmissionStatus = components["schemas"]["SubmissionStatus"];
+export type Language = components["schemas"]["Language"];
+export type SubmissionProblem = components["schemas"]["SubmissionProblem"];
+export type SubmissionTestResult = components["schemas"]["SubmissionTestResult"];
+export type Submission = components["schemas"]["Submission"];
+export type SubmissionListItem = components["schemas"]["SubmissionListItem"];
+export type SubmissionListResponse = components["schemas"]["SubmissionListResponse"];
+export type CreateSubmissionRequest = components["schemas"]["CreateSubmissionRequest"];
+export type CreateSubmissionResponse = components["schemas"]["CreateSubmissionResponse"];
+export type SampleRunRequest = components["schemas"]["SampleRunRequest"];
+export type SampleRunStatus = components["schemas"]["SampleRunStatus"];
+export type SampleRunCaseResult = components["schemas"]["SampleRunCaseResult"];
+export type SampleRunResponse = components["schemas"]["SampleRunResponse"];
 
-export type Language = "cpp20";
-
-export interface SubmissionProblem {
-  id: number;
-  code: string;
-  slug: string;
-  title: string;
-}
-
-export interface Submission {
-  id: string;
-  problem: SubmissionProblem;
-  language: Language;
-  sourceCode: string;
-  status: SubmissionStatus;
-  verdict: Verdict | null;
-  passedCount: number;
-  totalCount: number;
-  timeMs: number | null;
-  memoryKb: number | null;
-  compileLog: string | null;
-  createdAt: string;
-  finishedAt: string | null;
-}
-
-export interface CreateSubmissionResponse {
-  submissionId: string;
-  status: SubmissionStatus;
-}
+export const languageLabels: Record<Language, string> = {
+  cpp20: "C++20",
+  python3: "Python 3",
+};

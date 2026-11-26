@@ -16,6 +16,7 @@ import (
 	"github.com/awdec/modern-oj/apps/api/internal/httpserver"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/redisclient"
 	"github.com/awdec/modern-oj/internal/version"
 )
 
@@ -46,19 +47,55 @@ func run() error {
 	defer dataStore.Close()
 	logger.Info("database connected")
 
-	handler := httpserver.New(httpserver.Options{
+	var redisClient *redisclient.Client
+	if cfg.RedisURL != "" {
+		rc, redisErr := redisclient.New(cfg.RedisURL)
+		if redisErr != nil {
+			return fmt.Errorf("parse REDIS_URL: %w", redisErr)
+		}
+		redisClient = rc
+		logger.Info("redis configured", "addr", rc.Addr())
+	}
+
+	apiServer := httpserver.NewServer(httpserver.Options{
 		Logger:             logger,
 		Version:            version.Version,
 		Store:              dataStore,
+		Redis:              redisClient,
 		Sessions:           session.New(cfg.CookieSecure),
+		CookieSecure:       cfg.CookieSecure,
 		SubmitIPLimit:      cfg.SubmitIPLimit,
 		SubmitSessionLimit: cfg.SubmitSessionLimit,
+		SampleIPLimit:      cfg.SampleIPLimit,
+		SampleSessionLimit: cfg.SampleSessionLimit,
+		AuthIPLimit:        cfg.AuthIPLimit,
 	})
+	handler := apiServer.Handler()
+
+	var metricsServer *http.Server
+	if cfg.MetricsAddr != "" {
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /metrics", apiServer.MetricsHandler())
+		metricsServer = &http.Server{
+			Addr:              cfg.MetricsAddr,
+			Handler:           mux,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      10 * time.Second,
+		}
+		go func() {
+			logger.Info("api metrics listening", "addr", cfg.MetricsAddr)
+			if mErr := metricsServer.ListenAndServe(); mErr != nil && !errors.Is(mErr, http.ErrServerClosed) {
+				logger.Error("api metrics server failed", "error", mErr)
+			}
+		}()
+	}
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
@@ -83,6 +120,9 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	if metricsServer != nil {
+		_ = metricsServer.Shutdown(shutdownCtx)
+	}
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}

@@ -2,13 +2,20 @@
 
 本文件是 AI Agent 与人类贡献者在 Modern OJ 仓库中的协作约定。开始任何任务前，先阅读：
 
-1. `modern_oj_demo_v0_1_spec.md`（当前实施范围，冲突时以此为准）
-2. `modern_oj_roadmap_v1.md`（长期架构与冻结决策）
-3. `docs/DEMO_V0_1.md`（当前阶段状态与验收记录）
+1. `ToDoList/modern_oj_v0_3_to_v1_0_plan.md`（V0.3–V1.0 小版本规划任务书，当前演进蓝图）
+2. `ToDoList/modern_oj_v0_2_spec.md`（V0.2 实施规格，已完成）
+3. `ToDoList/modern_oj_demo_v0_1_spec.md`（Demo V0.1 基线规格，已完成）
+4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
+5. `docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
 
 ## 当前阶段
 
-Demo V0.1 核心闭环已完成（D0–D4）。后续工作集中在生产隔离、发布验收与 V1 功能；除非用户明确要求，不要提前实现账户、比赛、后台等 V1 范围。
+Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）** 与 **V0.3（F0–F4）** 均已完成验收，当前进入 **V0.4 → V1.0 小版本迭代阶段**：
+- **V0.3（F0–F4，已完成）**：全站登录门禁（未登录一律拦截至 `/login`）、邀请码注册（邮箱选填）、可吊销会话、历史匿名提交统一归档至 `admin`、RBAC + 审计日志、个人主页
+- **V0.4（G0–G4，当前版本）**：S3/MinIO 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目版本化与出题后台
+- **V0.5（H0–H4）**：Outbox + Redis Streams 分级队列、单条/整题重判、历次评测留痕、`float_eps` 比较器
+- **V1.0（R0–R4）**：品牌首页 `/`、命令面板、公网安全与防滥用门禁、PG+S3 联合备份恢复演练
+- **V1.1（后续）**：ICPC 比赛系统与封榜榜单（已确认不纳入 V1.0 阻塞范围，仅在 V0.4/V0.5 预留字段与优先级钩子）
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
 
@@ -20,7 +27,7 @@ D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行
 - API：Go + chi，模块化单体，单 Go module
 - 数据：PostgreSQL + pgx + sqlc + goose
 - 判题：独立 Go Judge Worker + criyle/go-judge
-- 本地依赖：Docker Compose；开发环境 Windows 11 + WSL2，生产 Linux
+- 本地依赖：Docker Compose；开发与生产环境统一为原生 Ubuntu / Linux（无需考虑 WSL2 兼容）
 
 未经用户书面决策，不得替换为 Next.js、Node 后端、Prisma、Redis Streams 之外的队列、Kubernetes 或微服务拆分。架构变更必须写 ADR 并获得确认。
 
@@ -44,7 +51,7 @@ D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行
 5. 编译器日志与用户输出必须去敏、截断、转义后展示。
 6. 严禁硬编码 verdict 或跳过真实判题；D2 起不得再引入 Mock verdict。
 7. 不提交真实凭据、生产密钥、宿主机路径或私有测试数据。
-8. 匿名会话 Cookie 的原始 token 不得写入数据库或日志；数据库只存 SHA-256 摘要。
+8. 会话 Cookie 的原始 token 不得写入数据库或日志；数据库只存 SHA-256 摘要。
 9. Demo 默认只允许本地/受控环境使用，正式公开前必须完成隔离与安全评审。
 
 ## 开发流程
@@ -59,6 +66,13 @@ D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行
 6. 同步文档与迁移；涉及用户流程补 E2E
 
 小步提交，不混合无关重构。不要为了“顺手”升级整个技术栈。
+
+## 工作计划与工作报告存放约定
+
+- **工作计划**（任务拆解、修复计划、实施方案等）一律放在 `ToDoList/` 下；**工作报告**（审查报告、验收记录、修复总结、测试结果等）一律放在 `report/` 下。
+- 每天产生的文件放入以**当天日期**命名的子文件夹，格式 `YYYY-MM-DD`，例如 `ToDoList/2026-11-26/v0_3_fix_plan.md`、`report/2026-11-26/v0_3_review.md`；当天文件夹不存在时先创建。
+- 文件名使用英文小写 + 下划线，内容使用中文；同一天同主题的文件追加更新，不重复新建。
+- 已有的长期规格与路线图（`ToDoList/modern_oj_*.md`）保持原位，不迁入日期目录；`docs/` 仍只放正式发布/运行手册类文档。
 
 ## 代码规范
 
@@ -86,7 +100,7 @@ make dev          # 本地联调
 - Web 改动：`pnpm --dir apps/web lint && pnpm --dir apps/web typecheck && pnpm --dir apps/web test && pnpm --dir apps/web build`
 - Go 改动：`go vet ./... && go test ./... && go build ./...`
 - 数据库改动：`make migrate` 在空库可成功执行；`sqlc generate` 无未提交差异。
-- 判题改动：启动完整 dev 环境后运行 `make verify-judge`，断言 AC/WA/CE/TLE/MLE/RE 全部为真实结果。
+- 判题改动：启动完整 dev 环境后运行 `make verify-judge`，断言 AC/WA/CE/TLE/MLE/RE 及大产物、JSON 转义输出边界全部为真实结果。
 - Web 端到端：`make test-e2e`；提交/队列改动额外运行 `make verify-concurrency`。
 - 涉及提交/判题：补集成测试与真实 verdict 验证，不得只看退出码。
 

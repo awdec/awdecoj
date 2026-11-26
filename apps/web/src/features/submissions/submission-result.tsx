@@ -13,11 +13,19 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useSubmissionQuery } from "./queries";
-import type { Submission, SubmissionStatus } from "./types";
+import { TestCasePanel } from "./test-case-panel";
+import { languageLabels, type Submission, type SubmissionStatus } from "./types";
 import { VerdictBadge } from "./verdict-badge";
 
 const statusMeta: Record<
@@ -25,22 +33,85 @@ const statusMeta: Record<
   { label: string; variant: "secondary" | "default" | "outline"; icon: typeof Clock3 }
 > = {
   PENDING: { label: "排队中", variant: "secondary", icon: Clock3 },
+  COMPILING: { label: "编译中", variant: "default", icon: LoaderCircle },
+  RUNNING: { label: "运行中", variant: "default", icon: LoaderCircle },
   JUDGING: { label: "判题中", variant: "default", icon: LoaderCircle },
   FINISHED: { label: "已完成", variant: "outline", icon: CheckCircle2 },
 };
 
+function isActiveJudging(status: SubmissionStatus): boolean {
+  return status === "COMPILING" || status === "RUNNING" || status === "JUDGING";
+}
+
+export function SubmissionDialog({
+  submissionId,
+  open,
+  onOpenChange,
+  errorMessage,
+}: {
+  submissionId: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  errorMessage: string | null;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border/60 bg-muted/10 px-5 py-4 pr-12">
+          <DialogTitle className="text-sm">提交判题结果</DialogTitle>
+          <DialogDescription className="text-[11px]">
+            判题状态将实时更新，关闭弹窗不会中断提交
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {errorMessage ? (
+            <p className="m-4 rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-3 text-xs leading-relaxed text-destructive sm:m-5">
+              {errorMessage}
+            </p>
+          ) : null}
+          {submissionId ? (
+            <SubmissionCard
+              submissionId={submissionId}
+              showDetailLink
+              className="rounded-none border-0 shadow-none"
+            />
+          ) : errorMessage ? (
+            <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+              <TriangleAlert className="size-6 text-destructive" aria-hidden="true" />
+              <p className="text-sm font-medium">提交未能创建</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                关闭弹窗后可调整代码并重试。
+              </p>
+            </div>
+          ) : (
+            <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+              <LoaderCircle className="size-6 animate-spin text-primary" aria-hidden="true" />
+              <p className="text-sm font-medium">正在创建提交</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                源代码正在安全发送至判题队列，请稍候。
+              </p>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function SubmissionCard({
   submissionId,
   showDetailLink = false,
+  className,
 }: {
   submissionId: string;
   showDetailLink?: boolean;
+  className?: string;
 }) {
   const query = useSubmissionQuery(submissionId);
 
   if (query.isPending) {
     return (
-      <Card>
+      <Card className={className}>
         <CardHeader className="gap-3">
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-4 w-64" />
@@ -56,7 +127,7 @@ export function SubmissionCard({
   if (query.isError || !query.data) {
     const notFound = query.error instanceof ApiRequestError && query.error.status === 404;
     return (
-      <Card className="border-warning/30">
+      <Card className={cn("border-warning/30", className)}>
         <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
           <span className="flex size-11 items-center justify-center rounded-full bg-warning/12 text-warning">
             <TriangleAlert className="size-5" aria-hidden="true" />
@@ -67,7 +138,7 @@ export function SubmissionCard({
             </p>
             <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
               {notFound
-                ? "提交只对创建它的匿名会话可见。如果清除了浏览器 Cookie，将无法再读取。"
+                ? "提交仅对创建该提交的账号与管理员可见。"
                 : query.error instanceof Error
                   ? query.error.message
                   : "请稍后重试。"}
@@ -84,19 +155,28 @@ export function SubmissionCard({
     );
   }
 
-  return <SubmissionResult submission={query.data} showDetailLink={showDetailLink} />;
+  return (
+    <SubmissionResult
+      submission={query.data}
+      showDetailLink={showDetailLink}
+      className={className}
+    />
+  );
 }
 
 export function SubmissionResult({
   submission,
   showDetailLink = false,
+  className,
 }: {
   submission: Submission;
   showDetailLink?: boolean;
+  className?: string;
 }) {
   const reduceMotion = useReducedMotion();
   const status = statusMeta[submission.status];
   const StatusIcon = status.icon;
+  const active = isActiveJudging(submission.status);
 
   return (
     <motion.div
@@ -107,21 +187,24 @@ export function SubmissionResult({
       <Card
         className={cn(
           "overflow-hidden",
+          className,
           submission.status === "FINISHED" && submission.verdict === "AC" && "border-success/30",
         )}
       >
         <CardHeader className="gap-3 border-b border-border/60 pb-4">
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">
             <Badge variant={status.variant} className="gap-1.5">
-              <StatusIcon
-                className={cn("size-3", submission.status === "JUDGING" && "animate-spin")}
-                aria-hidden="true"
-              />
-              {status.label}
+              <StatusIcon className={cn("size-3", active && "animate-spin")} aria-hidden="true" />
+              {submission.status === "RUNNING" && submission.totalCount > 0
+                ? `运行中 (${submission.currentCase}/${submission.totalCount})`
+                : status.label}
             </Badge>
             {submission.verdict ? <VerdictBadge verdict={submission.verdict} /> : null}
             <Badge variant="outline" className="font-mono text-[10px]">
               {submission.problem.code}
+            </Badge>
+            <Badge variant="secondary" className="font-mono text-[10px]">
+              {languageLabels[submission.language] ?? submission.language}
             </Badge>
             <span className="ml-auto font-mono text-[10px] text-muted-foreground">
               {submission.id}
@@ -130,21 +213,29 @@ export function SubmissionResult({
           <CardTitle className="text-sm font-medium">
             {submission.status === "FINISHED"
               ? "本次判题已完成"
-              : submission.status === "JUDGING"
-                ? "判题进行中"
-                : "已进入判题队列"}
+              : submission.status === "COMPILING"
+                ? "正在沙箱中编译 / 语法检查"
+                : submission.status === "RUNNING"
+                  ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
+                  : active
+                    ? "判题进行中"
+                    : "已进入判题队列"}
           </CardTitle>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {submission.status === "PENDING"
               ? "提交已持久化到 PostgreSQL，正在等待 Judge Worker 认领。"
-              : submission.status === "JUDGING"
-                ? "Worker 正在 go-judge 沙箱中编译代码并逐个运行测试点。"
-                : "结果已写入数据库，刷新页面或稍后重新打开仍可查看。"}
+              : active
+                ? "Worker 正在受限 go-judge 沙箱中编译代码并逐个运行测试点。"
+                : "结果与脱敏测试点摘要已写入数据库，刷新页面或稍后重新打开仍可查看。"}
           </p>
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
-          <Timeline status={submission.status} />
+          <Timeline
+            status={submission.status}
+            currentCase={submission.currentCase}
+            totalCount={submission.totalCount}
+          />
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Metric label="Verdict" value={submission.verdict ?? "—"} mono />
@@ -153,17 +244,19 @@ export function SubmissionResult({
               value={
                 submission.status === "FINISHED"
                   ? `${submission.passedCount}/${submission.totalCount}`
-                  : `—/${submission.totalCount}`
+                  : submission.status === "RUNNING"
+                    ? `${submission.currentCase}/${submission.totalCount}`
+                    : `—/${submission.totalCount}`
               }
               mono
             />
             <Metric
-              label="耗时"
+              label="耗时峰值"
               value={submission.timeMs === null ? "—" : `${submission.timeMs} ms`}
               mono
             />
             <Metric
-              label="内存"
+              label="内存峰值"
               value={
                 submission.memoryKb === null
                   ? "—"
@@ -182,6 +275,8 @@ export function SubmissionResult({
             </div>
           ) : null}
 
+          <TestCasePanel results={submission.testResults} />
+
           {showDetailLink ? (
             <Link
               to="/submissions/$id"
@@ -198,19 +293,42 @@ export function SubmissionResult({
   );
 }
 
-function Timeline({ status }: { status: SubmissionStatus }) {
-  const steps: { key: SubmissionStatus; label: string; hint: string }[] = [
-    { key: "PENDING", label: "已提交", hint: "任务进入队列" },
-    { key: "JUDGING", label: "判题中", hint: "编译与运行" },
-    { key: "FINISHED", label: "已完成", hint: "结果已生成" },
-  ];
-  const currentIndex = steps.findIndex((step) => step.key === status);
+function Timeline({
+  status,
+  currentCase,
+  totalCount,
+}: {
+  status: SubmissionStatus;
+  currentCase: number;
+  totalCount: number;
+}) {
+  const steps = [
+    { key: "QUEUED", label: "已排队", hint: "任务已入库" },
+    { key: "COMPILING", label: "编译预检", hint: "隔离沙箱编译" },
+    {
+      key: "RUNNING",
+      label: "运行测试",
+      hint:
+        status === "RUNNING" && totalCount > 0 ? `第 ${currentCase}/${totalCount} 点` : "逐点核验",
+    },
+    { key: "FINISHED", label: "已完成", hint: "结果已落库" },
+  ] as const;
+
+  const activeStageIndex =
+    status === "PENDING"
+      ? 0
+      : status === "COMPILING"
+        ? 1
+        : status === "RUNNING" || status === "JUDGING"
+          ? 2
+          : 3;
 
   return (
-    <ol className="grid gap-2 sm:grid-cols-3">
+    <ol className="grid gap-2 sm:grid-cols-4">
       {steps.map((step, index) => {
-        const done = index < currentIndex || (status === "FINISHED" && index === currentIndex);
-        const active = index === currentIndex && status !== "FINISHED";
+        const isFinished = status === "FINISHED";
+        const done = index < activeStageIndex || (isFinished && index === activeStageIndex);
+        const active = index === activeStageIndex && !isFinished;
         return (
           <li
             key={step.key}

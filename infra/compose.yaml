@@ -1,7 +1,7 @@
 name: modern-oj
 
-# 本地开发依赖。生产部署配置在后续阶段单独维护。
-# go-judge 不在此 Compose 中启用：D3 会以受限方式接入，且绝不暴露到公网。
+# 本地开发依赖。生产部署配置在 infra/compose.prod.yaml 单独维护。
+# PostgreSQL 与 Redis 均严格仅绑定本机回环地址 127.0.0.1。
 services:
   postgres:
     image: postgres:18-alpine
@@ -21,6 +21,18 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
 
 volumes:
   postgres-data:

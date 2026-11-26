@@ -8,7 +8,7 @@ include .env
 export
 endif
 
-.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency dev-db dev-api dev-web dev-down db-logs migrate migrate-status check lint typecheck test build format
+.PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
 
 help:
 	@printf '%s\n' \
@@ -19,20 +19,25 @@ help:
 		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具' \
 		'make test-e2e   运行 Playwright 端到端测试' \
 		'make verify-concurrency 10 个并发 AC 提交验收' \
+		'make test-db    运行 PostgreSQL 多 Worker 竞争与故障注入测试' \
+		'make contract-gen 从 contracts/openapi.yaml 生成前端契约类型' \
+		'make contract-check 校验前端契约类型与 OpenAPI 无漂移' \
 		'make dev-db     仅启动 PostgreSQL' \
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
 		'make dev-down   停止本地依赖容器' \
 		'make migrate    应用 goose 迁移与种子数据' \
 		'make migrate-status 查看迁移状态' \
-		'make check      lint + typecheck + test + build' \
+		'make check      lint + contract-check + typecheck + test + build' \
 		'make build      构建 Web 与 Go 二进制到 bin/' \
-		'make format     格式化前端与 Go 代码'
+		'make format     格式化前端与 Go 代码' \
+		'make admin-bootstrap 初始化 admin 密码并签发首批邀请码'
 
 check-tools:
 	@node -e 'const m = Number(process.versions.node.split(".")[0]); if (m < 24) { console.error("错误：需要 Node.js 24+，当前为 " + process.version); process.exit(1); }'
 	@pnpm --version >/dev/null 2>&1 || (echo "错误：未找到 pnpm，请先安装 pnpm 12+。" >&2; exit 1)
 	@go version | awk '{ v = $$3; sub(/^go/, "", v); split(v, a, "."); if (a[1] < 1 || (a[1] == 1 && a[2] < 27)) { print "错误：需要 Go 1.27+，当前为 " v; exit 1 } }'
+	@test -x /usr/bin/g++ || (echo "错误：未找到 /usr/bin/g++，Ubuntu 请安装 build-essential。" >&2; exit 1)
 
 setup: check-tools
 	$(PNPM) --dir apps/web install
@@ -78,7 +83,13 @@ migrate:
 migrate-status:
 	$(GO) run ./apps/api/cmd/migrate -status
 
-lint:
+contract-gen:
+	node scripts/sync-openapi-types.mjs
+
+contract-check:
+	node scripts/sync-openapi-types.mjs --check
+
+lint: contract-check
 	$(PNPM) --dir apps/web lint
 	$(PNPM) --dir apps/web format:check
 
@@ -90,13 +101,20 @@ test:
 	$(PNPM) --dir apps/web test
 	$(GO) test ./...
 
+test-db:
+	CGO_ENABLED=1 REQUIRE_DB_TESTS=1 TEST_DATABASE_URL="$${TEST_DATABASE_URL:-$${DATABASE_URL:-postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable}}" $(GO) test -race ./apps/api/internal/store/... ./services/judge-worker/internal/store/...
+
 build:
 	$(PNPM) --dir apps/web build
 	$(GO) build -o bin/api ./apps/api/cmd/api
 	$(GO) build -o bin/judge-worker ./services/judge-worker/cmd/worker
+	$(GO) build -o bin/admin-bootstrap ./apps/api/cmd/admin-bootstrap
 
 check: check-tools lint typecheck test build
 
 format:
 	$(PNPM) --dir apps/web format
 	$(GO) fmt ./...
+
+admin-bootstrap:
+	OJ_ADMIN_PASSWORD="$${OJ_ADMIN_PASSWORD:-admin_dev_password}" $(GO) run ./apps/api/cmd/admin-bootstrap --invites=3 --max-uses=10 --note="dev bootstrap"

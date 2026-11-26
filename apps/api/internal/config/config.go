@@ -13,12 +13,17 @@ const developmentDatabaseURL = "postgres://oj:oj_dev_password@127.0.0.1:5432/mod
 // Config is the API runtime configuration.
 type Config struct {
 	Addr               string
+	MetricsAddr        string
 	Env                string
 	LogLevel           slog.Level
 	DatabaseURL        string
+	RedisURL           string
 	CookieSecure       bool
 	SubmitIPLimit      int
 	SubmitSessionLimit int
+	SampleIPLimit      int
+	SampleSessionLimit int
+	AuthIPLimit        int
 }
 
 // Load reads configuration from environment variables and applies safe defaults.
@@ -39,6 +44,9 @@ func Load() (Config, error) {
 		if err != nil {
 			return Config{}, fmt.Errorf("parse COOKIE_SECURE: %w", err)
 		}
+		if env == "production" && !parsed {
+			return Config{}, fmt.Errorf("COOKIE_SECURE cannot be false when APP_ENV=production")
+		}
 		cookieSecure = parsed
 	}
 
@@ -50,14 +58,31 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	sampleIPLimit, err := intEnv("SAMPLE_RATE_IP_PER_MIN", 15, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
+	sampleSessionLimit, err := intEnv("SAMPLE_RATE_SESSION_PER_MIN", 5, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
+	authIPLimit, err := intEnv("AUTH_RATE_IP_PER_MIN", 10, 0, 10000)
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
-		Addr:               envOrDefault("API_ADDR", ":8080"),
+		Addr:               envOrDefault("API_ADDR", "127.0.0.1:8080"),
+		MetricsAddr:        os.Getenv("API_METRICS_ADDR"),
 		Env:                env,
 		DatabaseURL:        databaseURL,
+		RedisURL:           os.Getenv("REDIS_URL"),
 		CookieSecure:       cookieSecure,
 		SubmitIPLimit:      submitIPLimit,
 		SubmitSessionLimit: submitSessionLimit,
+		SampleIPLimit:      sampleIPLimit,
+		SampleSessionLimit: sampleSessionLimit,
+		AuthIPLimit:        authIPLimit,
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(envOrDefault("LOG_LEVEL", "info"))); err != nil {

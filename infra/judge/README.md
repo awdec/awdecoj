@@ -2,6 +2,9 @@
 
 ## 安装
 
+先安装宿主机 C++20 编译器（原生 Ubuntu：`sudo apt install build-essential`）。Worker 固定调用
+`/usr/bin/g++`，go-judge 的只读 `/usr` 挂载不会自行提供编译器。
+
 ```bash
 mkdir -p "$HOME/.local/opt/go-judge"
 cd "$HOME/.local/opt/go-judge"
@@ -17,6 +20,7 @@ tar -xzf go-judge_1.14.1_linux_amd64.tar.gz
 - 仅监听 `127.0.0.1:5050`；不向局域网或公网暴露。
 - 用户代码只进入 go-judge 沙箱；API 与 Worker 不直接执行源码。
 - 本配置复用宿主机 `/usr`、`/lib` 等只读挂载与 seccomp/cgroup；**仅适用于本地 Demo**。
+- 启动使用 `-no-fallback`，cgroup 不可用时直接失败；Worker 另核验 seccomp、memory/pids controller 与 swap 限制。缓存文件 TTL 为 10 分钟。
 - 生产环境必须使用独立 Judge 主机/VM、最小权限、网络隔离，并完成威胁建模与安全评审。
 - 不要照搬官方快速开始中的 `--privileged` 作为公开生产方案。
 

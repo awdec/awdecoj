@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Clock3, MemoryStick } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock3, CircleDot, MemoryStick } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,14 @@ export function ProblemRow({ problem }: { problem: ProblemSummary }) {
       )}
     >
       <div className="flex min-w-0 flex-1 items-start gap-4">
-        <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/25 font-mono text-[11px] font-semibold text-muted-foreground transition-colors group-hover:border-primary/25 group-hover:text-primary">
+        <span
+          className={cn(
+            "mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] font-semibold transition-colors",
+            problem.userStatus === "SOLVED"
+              ? "border-success/35 bg-success/10 text-success"
+              : "border-border/70 bg-muted/25 text-muted-foreground group-hover:border-primary/25 group-hover:text-primary",
+          )}
+        >
           {problem.code}
         </span>
         <div className="min-w-0 space-y-2">
@@ -27,6 +34,17 @@ export function ProblemRow({ problem }: { problem: ProblemSummary }) {
               {problem.title}
             </h2>
             <DifficultyBadge difficulty={problem.difficulty} />
+            {problem.userStatus === "SOLVED" ? (
+              <Badge variant="success" className="gap-1 py-0.5 text-[10px]">
+                <CheckCircle2 className="size-3" aria-hidden="true" />
+                已通过
+              </Badge>
+            ) : problem.userStatus === "ATTEMPTED" ? (
+              <Badge variant="warning" className="gap-1 py-0.5 text-[10px]">
+                <CircleDot className="size-3" aria-hidden="true" />
+                尝试中
+              </Badge>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {problem.tags.map((tag) => (

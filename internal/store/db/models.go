@@ -9,6 +9,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AuditLog struct {
+	ID          int64              `json:"id"`
+	ActorUserID pgtype.UUID        `json:"actor_user_id"`
+	Action      string             `json:"action"`
+	TargetType  string             `json:"target_type"`
+	TargetID    string             `json:"target_id"`
+	RequestID   string             `json:"request_id"`
+	Metadata    []byte             `json:"metadata"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type InvitationCode struct {
+	ID         uuid.UUID          `json:"id"`
+	Code       string             `json:"code"`
+	Note       string             `json:"note"`
+	MaxUses    int32              `json:"max_uses"`
+	UsedCount  int32              `json:"used_count"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	DisabledAt pgtype.Timestamptz `json:"disabled_at"`
+	CreatedBy  pgtype.UUID        `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type Problem struct {
 	ID            int64              `json:"id"`
 	Code          string             `json:"code"`
@@ -21,6 +44,25 @@ type Problem struct {
 	MemoryLimitMb int32              `json:"memory_limit_mb"`
 	Published     bool               `json:"published"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type SampleRun struct {
+	ID               uuid.UUID          `json:"id"`
+	ProblemID        int64              `json:"problem_id"`
+	SessionTokenHash string             `json:"session_token_hash"`
+	Language         string             `json:"language"`
+	SourceCode       string             `json:"source_code"`
+	CustomInput      *string            `json:"custom_input"`
+	Status           string             `json:"status"`
+	Verdict          *string            `json:"verdict"`
+	CompileLog       *string            `json:"compile_log"`
+	ResultsJson      []byte             `json:"results_json"`
+	ClaimToken       pgtype.UUID        `json:"claim_token"`
+	LeaseUntil       pgtype.Timestamptz `json:"lease_until"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	FinishedAt       pgtype.Timestamptz `json:"finished_at"`
+	UserID           uuid.UUID          `json:"user_id"`
+	IsLegacyAnon     bool               `json:"is_legacy_anon"`
 }
 
 type Submission struct {
@@ -41,6 +83,19 @@ type Submission struct {
 	LeaseUntil       pgtype.Timestamptz `json:"lease_until"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	FinishedAt       pgtype.Timestamptz `json:"finished_at"`
+	CurrentCase      int32              `json:"current_case"`
+	JudgeEnvVersion  *string            `json:"judge_env_version"`
+	UserID           uuid.UUID          `json:"user_id"`
+	IsLegacyAnon     bool               `json:"is_legacy_anon"`
+}
+
+type SubmissionTestResult struct {
+	SubmissionID uuid.UUID `json:"submission_id"`
+	Ordinal      int32     `json:"ordinal"`
+	IsSample     bool      `json:"is_sample"`
+	Verdict      string    `json:"verdict"`
+	TimeMs       int32     `json:"time_ms"`
+	MemoryKb     int32     `json:"memory_kb"`
 }
 
 type TestCase struct {
@@ -50,4 +105,34 @@ type TestCase struct {
 	InputText          string `json:"input_text"`
 	ExpectedOutputText string `json:"expected_output_text"`
 	IsSample           bool   `json:"is_sample"`
+}
+
+type User struct {
+	ID           uuid.UUID          `json:"id"`
+	Username     string             `json:"username"`
+	Email        *string            `json:"email"`
+	DisplayName  string             `json:"display_name"`
+	Bio          string             `json:"bio"`
+	PasswordHash string             `json:"password_hash"`
+	Status       string             `json:"status"`
+	InviteCodeID pgtype.UUID        `json:"invite_code_id"`
+	IsLegacyAnon bool               `json:"is_legacy_anon"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type UserRole struct {
+	UserID uuid.UUID `json:"user_id"`
+	Role   string    `json:"role"`
+}
+
+type UserSession struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	TokenHash string             `json:"token_hash"`
+	UserAgent string             `json:"user_agent"`
+	IpPrefix  string             `json:"ip_prefix"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }

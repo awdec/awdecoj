@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# 构建固化的编译器与 Python 3 运行时根文件系统，消除生产环境对宿主机 /usr 的直接挂载依赖。
+FROM ubuntu:24.04 AS toolchain
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      g++ \
+      libc6-dev \
+      python3-minimal \
+      libpython3-stdlib && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM busybox:1.37
+COPY --from=toolchain /bin /judge-rootfs/bin
+COPY --from=toolchain /usr /judge-rootfs/usr
+COPY --from=toolchain /lib /judge-rootfs/lib
+COPY --from=toolchain /lib64 /judge-rootfs/lib64
+COPY --from=toolchain /etc/ld.so.cache /judge-rootfs/etc/ld.so.cache
+COPY --from=toolchain /etc/alternatives /judge-rootfs/etc/alternatives
+ENTRYPOINT ["/bin/sh", "-c", "cp -a /judge-rootfs/. /target-rootfs/"]

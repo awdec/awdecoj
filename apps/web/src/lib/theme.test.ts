@@ -25,6 +25,18 @@ describe("theme", () => {
     expect(getInitialTheme(createStorage({ [THEME_STORAGE_KEY]: "sepia" }))).toBe("dark");
   });
 
+  it("handles a throwing localStorage getter", () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+    const root = document.createElement("div");
+
+    expect(getInitialTheme()).toBe("dark");
+    expect(() => applyTheme("light", root)).not.toThrow();
+    expect(root.classList.contains("dark")).toBe(false);
+    expect(root.style.colorScheme).toBe("light");
+  });
+
   it("applies the theme class and persists it", () => {
     const root = document.createElement("div");
     const setItem = vi.fn();

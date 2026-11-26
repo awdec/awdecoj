@@ -18,6 +18,7 @@ import (
 
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/redisclient"
 )
 
 type fakeStore struct {
@@ -35,7 +36,23 @@ type fakeStore struct {
 	submissionErr     error
 	submissionID      uuid.UUID
 	submissionHash    string
+	submissionsList   store.ListSubmissionsResult
+	submissionsErr    error
+	listSubParams     store.ListSubmissionsParams
+	createdSampleRun  store.SampleRun
+	createSampleErr   error
+	createSampleParam store.CreateSampleRunParams
+	sampleRun         store.SampleRun
+	sampleRunErr      error
 	pingErr           error
+
+	createSubmissionForUserParams store.CreateSubmissionForUserParams
+	createSampleRunForUserParams  store.CreateSampleRunForUserParams
+	listSubmissionsForUserParams  store.ListSubmissionsForUserParams
+	getSubmissionForUserID        uuid.UUID
+	getSubmissionForUserUserID    uuid.UUID
+	getSampleRunForUserID         uuid.UUID
+	getSampleRunForUserUserID     uuid.UUID
 }
 
 func (f *fakeStore) ListProblems(_ context.Context, params store.ListProblemsParams) (store.ListProblemsResult, error) {
@@ -62,17 +79,65 @@ func (f *fakeStore) GetSubmission(_ context.Context, id uuid.UUID, hash string) 
 	return f.submission, f.submissionErr
 }
 
+func (f *fakeStore) ListSubmissions(_ context.Context, params store.ListSubmissionsParams) (store.ListSubmissionsResult, error) {
+	f.listSubParams = params
+	return f.submissionsList, f.submissionsErr
+}
+
+func (f *fakeStore) CreateSampleRun(_ context.Context, params store.CreateSampleRunParams) (store.SampleRun, error) {
+	f.createSampleParam = params
+	return f.createdSampleRun, f.createSampleErr
+}
+
+func (f *fakeStore) GetSampleRun(_ context.Context, _ uuid.UUID, _ string) (store.SampleRun, error) {
+	return f.sampleRun, f.sampleRunErr
+}
+
 func (f *fakeStore) Ping(_ context.Context) error {
 	return f.pingErr
 }
 
+var testUser = store.User{
+	ID:          uuid.MustParse("00000000-0000-0000-0000-000000000002"),
+	Username:    "testuser",
+	DisplayName: "Test User",
+	Status:      "ACTIVE",
+	Roles:       []string{"user"},
+}
+
 func newTestServer(t *testing.T, dataStore store.Store) http.Handler {
 	t.Helper()
-	return New(Options{
-		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Version:  "test-version",
-		Store:    dataStore,
-		Sessions: session.New(false),
+	return newTestServerWithOptions(t, Options{
+		Store:             dataStore,
+		SampleWaitTimeout: -1,
+	})
+}
+
+func newTestServerWithOptions(t *testing.T, opts Options) http.Handler {
+	t.Helper()
+	if opts.Logger == nil {
+		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	if opts.Version == "" {
+		opts.Version = "test-version"
+	}
+	if opts.Sessions == nil {
+		opts.Sessions = session.New(false)
+	}
+	handler := New(opts)
+	return injectTestSessionCookie(handler)
+}
+
+func injectTestSessionCookie(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := r.Cookie(session.CookieName); err != nil {
+			token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x42}, 32))
+			r.AddCookie(&http.Cookie{
+				Name:  session.CookieName,
+				Value: token,
+			})
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -224,25 +289,11 @@ func TestCreateSubmission(t *testing.T) {
 		t.Errorf("location = %q", location)
 	}
 
-	cookies := recorder.Result().Cookies()
-	if len(cookies) != 1 {
-		t.Fatalf("cookies = %d, want 1", len(cookies))
+	if fake.createSubmissionForUserParams.UserID != testUser.ID {
+		t.Errorf("userID = %v, want %v", fake.createSubmissionForUserParams.UserID, testUser.ID)
 	}
-	cookie := cookies[0]
-	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
-		t.Errorf("cookie attributes = %+v", cookie)
-	}
-	if len(cookie.Value) != 43 {
-		t.Errorf("cookie token length = %d, want 43", len(cookie.Value))
-	}
-	if fake.createParams.SessionTokenHash != session.Hash(cookie.Value) {
-		t.Error("store must receive only the session hash")
-	}
-	if fake.createParams.SessionTokenHash == cookie.Value {
-		t.Error("store must not receive the raw session token")
-	}
-	if fake.createParams.SourceCode != "int main(){return 0;}" {
-		t.Errorf("source = %q", fake.createParams.SourceCode)
+	if fake.createSubmissionForUserParams.SourceCode != "int main(){return 0;}" {
+		t.Errorf("source = %q", fake.createSubmissionForUserParams.SourceCode)
 	}
 
 	var response createSubmissionResponse
@@ -270,7 +321,7 @@ func TestCreateSubmissionValidation(t *testing.T) {
 		{
 			name:        "invalid language",
 			contentType: "application/json",
-			body:        `{"problemId":1,"language":"python","sourceCode":"x"}`,
+			body:        `{"problemId":1,"language":"ruby","sourceCode":"x"}`,
 			wantStatus:  http.StatusBadRequest,
 		},
 		{
@@ -289,6 +340,12 @@ func TestCreateSubmissionValidation(t *testing.T) {
 			name:        "request too large",
 			contentType: "application/json",
 			body:        `{"problemId":1,"language":"cpp20","sourceCode":"` + strings.Repeat("a", maxRequestBytes) + `"}`,
+			wantStatus:  http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:        "trailing data exceeds request limit",
+			contentType: "application/json",
+			body:        `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}` + strings.Repeat(" ", maxRequestBytes),
 			wantStatus:  http.StatusRequestEntityTooLarge,
 		},
 	}
@@ -346,9 +403,16 @@ func TestGetSubmissionRequiresOwnSession(t *testing.T) {
 	t.Run("without cookie", func(t *testing.T) {
 		request := httptest.NewRequest(http.MethodGet, "/api/v1/submissions/"+submissionID.String(), nil)
 		recorder := httptest.NewRecorder()
-		newTestServer(t, fake).ServeHTTP(recorder, request)
-		if recorder.Code != http.StatusNotFound {
-			t.Fatalf("status = %d, want 404", recorder.Code)
+		handler := New(Options{
+			Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Version:           "test-version",
+			Store:             fake,
+			Sessions:          session.New(false),
+			SampleWaitTimeout: -1,
+		})
+		handler.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want 401", recorder.Code)
 		}
 	})
 
@@ -361,10 +425,10 @@ func TestGetSubmissionRequiresOwnSession(t *testing.T) {
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", recorder.Code, recorder.Body.String())
 		}
-		if fake.submissionHash != session.Hash(token) {
-			t.Error("handler must query by session hash")
+		if fake.getSubmissionForUserUserID != testUser.ID {
+			t.Error("handler must query by authenticated user id")
 		}
-		if fake.submissionID != submissionID {
+		if fake.getSubmissionForUserID != submissionID {
 			t.Error("handler must query the requested submission id")
 		}
 
@@ -417,11 +481,8 @@ func TestSubmissionIPRateLimit(t *testing.T) {
 			Status: "PENDING",
 		},
 	}
-	handler := New(Options{
-		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Version:       "test-version",
+	handler := newTestServerWithOptions(t, Options{
 		Store:         fake,
-		Sessions:      session.New(false),
 		SubmitIPLimit: 2,
 	})
 	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
@@ -459,11 +520,8 @@ func TestSubmissionSessionRateLimit(t *testing.T) {
 			Status: "PENDING",
 		},
 	}
-	handler := New(Options{
-		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Version:            "test-version",
+	handler := newTestServerWithOptions(t, Options{
 		Store:              fake,
-		Sessions:           session.New(false),
 		SubmitSessionLimit: 1,
 	})
 	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
@@ -476,25 +534,421 @@ func TestSubmissionSessionRateLimit(t *testing.T) {
 	if firstRecorder.Code != http.StatusAccepted {
 		t.Fatalf("first status = %d, want 202", firstRecorder.Code)
 	}
-	cookie := firstRecorder.Result().Cookies()[0]
 
 	second := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
 	second.Header.Set("Content-Type", "application/json")
 	second.RemoteAddr = "203.0.113.10:1234"
-	second.AddCookie(cookie)
 	secondRecorder := httptest.NewRecorder()
 	handler.ServeHTTP(secondRecorder, second)
-	if secondRecorder.Code != http.StatusAccepted {
-		t.Fatalf("second status = %d, want 202", secondRecorder.Code)
+	if secondRecorder.Code != http.StatusTooManyRequests {
+		t.Fatalf("second status = %d, want 429; first request must consume the new session quota", secondRecorder.Code)
+	}
+}
+
+func TestSubmissionRateLimitIgnoresSpoofedForwardingHeaders(t *testing.T) {
+	fake := &fakeStore{
+		problemSummary:    store.ProblemSummary{ID: 1},
+		createdSubmission: store.Submission{ID: uuid.New(), Status: "PENDING"},
+	}
+	handler := newTestServerWithOptions(t, Options{
+		Store:         fake,
+		SubmitIPLimit: 1,
+	})
+	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
+
+	for i, forwardedFor := range []string{"198.51.100.1", "198.51.100.2"} {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Forwarded-For", forwardedFor)
+		request.RemoteAddr = "203.0.113.20:1234"
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+
+		want := http.StatusAccepted
+		if i == 1 {
+			want = http.StatusTooManyRequests
+		}
+		if recorder.Code != want {
+			t.Fatalf("request %d status = %d, want %d; forwarding headers must not bypass the direct-peer limit", i+1, recorder.Code, want)
+		}
+	}
+}
+
+func TestPython3SubmissionAndSanitizedTestResults(t *testing.T) {
+	t.Run("python3 submission accepted", func(t *testing.T) {
+		fake := &fakeStore{
+			problemSummary: store.ProblemSummary{ID: 1, Code: "P1001"},
+			createdSubmission: store.Submission{
+				ID:     uuid.New(),
+				Status: "PENDING",
+			},
+		}
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v1/submissions",
+			strings.NewReader(`{"problemId":1,"language":"python3","sourceCode":"print(1+2)\n"}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		newTestServer(t, fake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("status = %d, want 202; body=%s", rec.Code, rec.Body.String())
+		}
+		if fake.createSubmissionForUserParams.Language != "python3" {
+			t.Errorf("stored language = %q, want python3", fake.createSubmissionForUserParams.Language)
+		}
+	})
+
+	t.Run("submission detail exposes per-case metrics without hidden IO", func(t *testing.T) {
+		submissionID := uuid.MustParse("9f3d53a4-0ea1-4f98-a053-99bc1e1c688f")
+		token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32))
+		verdictWA := "WA"
+		envVer := "go-judge-v1.14.1/python3"
+		fake := &fakeStore{
+			submission: store.Submission{
+				ID:              submissionID,
+				ProblemID:       1,
+				ProblemCode:     "P1001",
+				ProblemSlug:     "a-plus-b",
+				ProblemTitle:    "A + B Problem",
+				Language:        "python3",
+				SourceCode:      "print(0)",
+				Status:          "FINISHED",
+				Verdict:         &verdictWA,
+				PassedCount:     1,
+				TotalCount:      2,
+				CurrentCase:     2,
+				JudgeEnvVersion: &envVer,
+				TestResults: []store.SubmissionTestResult{
+					{Ordinal: 1, IsSample: true, Verdict: "WA", TimeMs: 8, MemoryKb: 4096},
+					{Ordinal: 2, IsSample: false, Verdict: "AC", TimeMs: 9, MemoryKb: 4120},
+				},
+				CreatedAt: time.Date(2026, 11, 26, 1, 0, 0, 0, time.UTC),
+			},
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions/"+submissionID.String(), nil)
+		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+		rec := httptest.NewRecorder()
+		newTestServer(t, fake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+
+		rawJSON := rec.Body.String()
+		for _, forbidden := range []string{"inputText", "expectedOutput", "actualOutput", "input_text", "expected_output_text"} {
+			if strings.Contains(rawJSON, forbidden) {
+				t.Fatalf("submission response leaked forbidden field %q: %s", forbidden, rawJSON)
+			}
+		}
+
+		var body submissionResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if len(body.TestResults) != 2 || body.TestResults[0].Verdict != "WA" || body.TestResults[1].Verdict != "AC" {
+			t.Fatalf("testResults = %+v", body.TestResults)
+		}
+	})
+}
+
+func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
+	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32))
+	verdictAC := "AC"
+	subID := uuid.MustParse("11111111-2222-3333-4444-555555555555")
+	sampleID := uuid.MustParse("22222222-3333-4444-5555-666666666666")
+	expectedOut := "3\n"
+
+	fake := &fakeStore{
+		problem: store.ProblemDetail{
+			ProblemSummary: store.ProblemSummary{ID: 1, Code: "P1001", Slug: "a-plus-b", Title: "A + B"},
+		},
+		submissionsList: store.ListSubmissionsResult{
+			Items: []store.SubmissionListItem{{
+				ID:           subID,
+				ProblemID:    1,
+				ProblemCode:  "P1001",
+				ProblemSlug:  "a-plus-b",
+				ProblemTitle: "A + B",
+				Language:     "python3",
+				Status:       "FINISHED",
+				Verdict:      &verdictAC,
+				PassedCount:  6,
+				TotalCount:   6,
+				CurrentCase:  6,
+				CreatedAt:    time.Date(2026, 11, 26, 2, 0, 0, 0, time.UTC),
+			}},
+			Total: 1,
+		},
+		createdSampleRun: store.SampleRun{
+			ID:        sampleID,
+			ProblemID: 1,
+			Language:  "python3",
+			Status:    "PENDING",
+			Cases:     []store.SampleCaseResult{},
+			CreatedAt: time.Date(2026, 11, 26, 2, 0, 0, 0, time.UTC),
+		},
+		sampleRun: store.SampleRun{
+			ID:        sampleID,
+			ProblemID: 1,
+			Language:  "python3",
+			Status:    "FINISHED",
+			Verdict:   &verdictAC,
+			Cases: []store.SampleCaseResult{{
+				Ordinal:        1,
+				Input:          "1 2\n",
+				ExpectedOutput: &expectedOut,
+				ActualOutput:   "3\n",
+				Verdict:        "AC",
+				TimeMs:         3,
+				MemoryKb:       2048,
+			}},
+			CreatedAt: time.Date(2026, 11, 26, 2, 0, 0, 0, time.UTC),
+		},
 	}
 
-	third := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
-	third.Header.Set("Content-Type", "application/json")
-	third.RemoteAddr = "203.0.113.10:1234"
-	third.AddCookie(cookie)
-	thirdRecorder := httptest.NewRecorder()
-	handler.ServeHTTP(thirdRecorder, third)
-	if thirdRecorder.Code != http.StatusTooManyRequests {
-		t.Fatalf("third status = %d, want 429", thirdRecorder.Code)
+	t.Run("authenticated user gets own submission list", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemSlug=a-plus-b&verdict=AC&language=python3", nil)
+		rec := httptest.NewRecorder()
+		newTestServer(t, fake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if fake.listSubmissionsForUserParams.UserID != testUser.ID {
+			t.Errorf("userID = %v, want %v", fake.listSubmissionsForUserParams.UserID, testUser.ID)
+		}
+		if fake.listSubmissionsForUserParams.ProblemSlug != "a-plus-b" || fake.listSubmissionsForUserParams.Verdict != "AC" || fake.listSubmissionsForUserParams.Language != "python3" {
+			t.Errorf("listSubmissionsForUserParams = %+v", fake.listSubmissionsForUserParams)
+		}
+		var body listSubmissionsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if body.Total != 1 || len(body.Items) != 1 {
+			t.Fatalf("expected one submission, got %+v", body)
+		}
+	})
+
+	t.Run("run-samples rejects custom input larger than 4 KiB and enforces rate limit", func(t *testing.T) {
+		handler := newTestServerWithOptions(t, Options{
+			Store:              fake,
+			SampleSessionLimit: 1,
+			SampleWaitTimeout:  -1,
+		})
+
+		tooBig := `{"language":"python3","sourceCode":"print(1)","customInput":"` + strings.Repeat("x", 4097) + `"}`
+		reqBig := httptest.NewRequest(http.MethodPost, "/api/v1/problems/a-plus-b/run-samples", strings.NewReader(tooBig))
+		reqBig.Header.Set("Content-Type", "application/json")
+		reqBig.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+		recBig := httptest.NewRecorder()
+		handler.ServeHTTP(recBig, reqBig)
+		if recBig.Code != http.StatusBadRequest {
+			t.Fatalf("oversized custom input status = %d, want 400 (note: first call also consumed session quota)", recBig.Code)
+		}
+
+		reqLimited := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v1/problems/a-plus-b/run-samples",
+			strings.NewReader(`{"language":"python3","sourceCode":"print(1)"}`),
+		)
+		reqLimited.Header.Set("Content-Type", "application/json")
+		reqLimited.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+		recLimited := httptest.NewRecorder()
+		handler.ServeHTTP(recLimited, reqLimited)
+		if recLimited.Code != http.StatusTooManyRequests {
+			t.Fatalf("second sample run status = %d, want 429", recLimited.Code)
+		}
+	})
+
+	t.Run("sample run requires authentication", func(t *testing.T) {
+		reqNoCookie := httptest.NewRequest(http.MethodGet, "/api/v1/sample-runs/"+sampleID.String(), nil)
+		recNoCookie := httptest.NewRecorder()
+		handler := New(Options{
+			Logger:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Version:           "test-version",
+			Store:             fake,
+			Sessions:          session.New(false),
+			SampleWaitTimeout: -1,
+		})
+		handler.ServeHTTP(recNoCookie, reqNoCookie)
+		if recNoCookie.Code != http.StatusUnauthorized {
+			t.Fatalf("status without cookie = %d, want 401", recNoCookie.Code)
+		}
+	})
+}
+
+func TestMultiInstanceRedisSharedRateLimitAndSSEStream(t *testing.T) {
+	miniRedis, err := redisclient.StartMiniServer()
+	if err != nil {
+		t.Fatalf("start mini redis: %v", err)
+	}
+	defer miniRedis.Close()
+
+	rc1, err := redisclient.New(miniRedis.URL())
+	if err != nil {
+		t.Fatalf("rc1: %v", err)
+	}
+	rc2, err := redisclient.New(miniRedis.URL())
+	if err != nil {
+		t.Fatalf("rc2: %v", err)
+	}
+
+	subID := uuid.MustParse("33333333-4444-5555-6666-777777777777")
+	token := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))
+
+	fake := &fakeStore{
+		problemSummary: store.ProblemSummary{ID: 1, Code: "P1001"},
+		createdSubmission: store.Submission{
+			ID:     subID,
+			Status: "PENDING",
+		},
+		submission: store.Submission{
+			ID:           subID,
+			ProblemID:    1,
+			ProblemCode:  "P1001",
+			ProblemSlug:  "a-plus-b",
+			ProblemTitle: "A + B",
+			Language:     "cpp20",
+			Status:       "PENDING",
+			TotalCount:   6,
+			CreatedAt:    time.Now().UTC(),
+		},
+	}
+
+	apiInstance1 := injectTestSessionCookie(New(Options{
+		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:            "test",
+		Store:              fake,
+		Redis:              rc1,
+		Sessions:           session.New(false),
+		SubmitSessionLimit: 1,
+	}))
+	apiInstance2 := injectTestSessionCookie(New(Options{
+		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:            "test",
+		Store:              fake,
+		Redis:              rc2,
+		Sessions:           session.New(false),
+		SubmitSessionLimit: 1,
+	}))
+
+	body := `{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	rec1 := httptest.NewRecorder()
+	apiInstance1.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusAccepted {
+		t.Fatalf("instance 1 status = %d, want 202", rec1.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(body))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	rec2 := httptest.NewRecorder()
+	apiInstance2.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("instance 2 status = %d, want 429 from shared Redis quota", rec2.Code)
+	}
+
+	// SSE request without cookie must return 401.
+	reqUnauth := httptest.NewRequest(http.MethodGet, "/api/v1/submissions/"+subID.String()+"/events", nil)
+	recUnauth := httptest.NewRecorder()
+	plainHandler := New(Options{
+		Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:  "test",
+		Store:    fake,
+		Redis:    rc1,
+		Sessions: session.New(false),
+	})
+	plainHandler.ServeHTTP(recUnauth, reqUnauth)
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated SSE status = %d, want 401", recUnauth.Code)
+	}
+
+	// Authenticated SSE receives COMPILING -> RUNNING -> FINISHED over Redis Pub/Sub.
+	srv := httptest.NewServer(apiInstance1)
+	defer srv.Close()
+
+	sseReq, err := http.NewRequest(http.MethodGet, srv.URL+"/api/v1/submissions/"+subID.String()+"/events", nil)
+	if err != nil {
+		t.Fatalf("new SSE req: %v", err)
+	}
+	sseReq.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		verdictAC := "AC"
+		_ = redisclient.PublishSubmissionEvent(context.Background(), rc2, redisclient.SubmissionEvent{
+			SubmissionID: subID,
+			Status:       "COMPILING",
+			TotalCount:   6,
+		})
+		_ = redisclient.PublishSubmissionEvent(context.Background(), rc2, redisclient.SubmissionEvent{
+			SubmissionID: subID,
+			Status:       "RUNNING",
+			CurrentCase:  3,
+			TotalCount:   6,
+		})
+		_ = redisclient.PublishSubmissionEvent(context.Background(), rc2, redisclient.SubmissionEvent{
+			SubmissionID: subID,
+			Status:       "FINISHED",
+			Verdict:      &verdictAC,
+			PassedCount:  6,
+			TotalCount:   6,
+			CurrentCase:  6,
+		})
+	}()
+
+	resp, err := srv.Client().Do(sseReq)
+	if err != nil {
+		t.Fatalf("SSE request error: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("SSE status = %d, want 200", resp.StatusCode)
+	}
+	streamBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read SSE body: %v", err)
+	}
+	streamText := string(streamBytes)
+	for _, stage := range []string{`"status":"PENDING"`, `"status":"COMPILING"`, `"status":"RUNNING"`, `"status":"FINISHED"`} {
+		if !strings.Contains(streamText, stage) {
+			t.Errorf("SSE stream missing %s; stream=\n%s", stage, streamText)
+		}
+	}
+}
+
+func TestRequestIDHeaderAndInternalMetricsHandler(t *testing.T) {
+	srvInstance := NewServer(Options{
+		Logger:             slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Version:            "test",
+		Store:              &fakeStore{},
+		Sessions:           session.New(false),
+		SubmitSessionLimit: 1,
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/healthz", nil)
+	rec := httptest.NewRecorder()
+	srvInstance.Handler().ServeHTTP(rec, req)
+	if rec.Header().Get("X-Request-ID") == "" {
+		t.Fatal("expected X-Request-ID response header")
+	}
+
+	mRec := httptest.NewRecorder()
+	srvInstance.MetricsHandler().ServeHTTP(mRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if mRec.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d, want 200", mRec.Code)
+	}
+	metricsText := mRec.Body.String()
+	for _, metricName := range []string{
+		"modern_oj_api_http_requests_total 1",
+		"modern_oj_api_submissions_created_total 0",
+		`modern_oj_api_rate_limited_total{scope="submit_session"} 0`,
+	} {
+		if !strings.Contains(metricsText, metricName) {
+			t.Errorf("metrics missing %q:\n%s", metricName, metricsText)
+		}
 	}
 }

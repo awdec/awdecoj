@@ -51,3 +51,23 @@ func TestDisabledLimiterAllowsEverything(t *testing.T) {
 		}
 	}
 }
+
+func TestLimiterRemovesExpiredEntries(t *testing.T) {
+	now := time.Date(2026, 11, 25, 4, 0, 0, 0, time.UTC)
+	limiter := New(1, time.Minute)
+	limiter.now = func() time.Time { return now }
+
+	if allowed, _ := limiter.Allow("expired"); !allowed {
+		t.Fatal("first attempt should be allowed")
+	}
+	now = now.Add(2 * time.Minute)
+	if allowed, _ := limiter.Allow("current"); !allowed {
+		t.Fatal("new key should be allowed")
+	}
+	if _, ok := limiter.entries["expired"]; ok {
+		t.Fatal("expired entry should be removed")
+	}
+	if _, ok := limiter.entries["current"]; !ok {
+		t.Fatal("current entry should be retained")
+	}
+}

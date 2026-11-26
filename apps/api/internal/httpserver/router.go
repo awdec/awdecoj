@@ -4,14 +4,17 @@ package httpserver
 import (
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/awdec/modern-oj/apps/api/internal/auth"
 	"github.com/awdec/modern-oj/apps/api/internal/ratelimit"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/redisclient"
 )
 
 // Options configures the HTTP handler.
@@ -19,45 +22,82 @@ type Options struct {
 	Logger             *slog.Logger
 	Version            string
 	Store              store.Store
+	Redis              *redisclient.Client
 	Sessions           *session.Manager
+	CookieSecure       bool
 	SubmitIPLimit      int
 	SubmitSessionLimit int
+	SampleIPLimit      int
+	SampleSessionLimit int
+	AuthIPLimit        int
+	// SampleWaitTimeout caps synchronous waiting on POST /run-samples.
+	// Zero defaults to 8s; negative disables waiting (used in fast unit tests).
+	SampleWaitTimeout time.Duration
 }
 
 type Server struct {
-	logger         *slog.Logger
-	version        string
-	store          store.Store
-	sessions       *session.Manager
-	ipLimiter      *ratelimit.Limiter
-	sessionLimiter *ratelimit.Limiter
+	logger               *slog.Logger
+	version              string
+	store                store.Store
+	redis                *redisclient.Client
+	sessions             *session.Manager
+	authService          *auth.Service
+	cookieSecure         bool
+	ipLimiter            *ratelimit.Limiter
+	sessionLimiter       *ratelimit.Limiter
+	sampleIPLimiter      *ratelimit.Limiter
+	sampleSessionLimiter *ratelimit.Limiter
+	authIPLimiter        *ratelimit.Limiter
+	sampleWaitTimeout    time.Duration
+	totalRequests        atomic.Int64
+	submissionsCreated   atomic.Int64
+	sampleRunsCreated    atomic.Int64
 }
 
 // New builds the API router. All public endpoints live under /api/v1.
 func New(opts Options) http.Handler {
+	return NewServer(opts).Handler()
+}
+
+// NewServer constructs the Server instance (allowing internal metrics inspection).
+func NewServer(opts Options) *Server {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
 	if opts.Sessions == nil {
 		opts.Sessions = session.New(false)
 	}
-
-	server := &Server{
-		logger:         opts.Logger,
-		version:        opts.Version,
-		store:          opts.Store,
-		sessions:       opts.Sessions,
-		ipLimiter:      ratelimit.New(opts.SubmitIPLimit, time.Minute),
-		sessionLimiter: ratelimit.New(opts.SubmitSessionLimit, time.Minute),
+	waitTimeout := opts.SampleWaitTimeout
+	if waitTimeout == 0 {
+		waitTimeout = 8 * time.Second
 	}
 
+	return &Server{
+		logger:               opts.Logger,
+		version:              opts.Version,
+		store:                opts.Store,
+		redis:                opts.Redis,
+		sessions:             opts.Sessions,
+		authService:          auth.NewService(opts.Store),
+		cookieSecure:         opts.CookieSecure,
+		ipLimiter:            ratelimit.NewWithRedis("oj:rl:submit:ip", opts.SubmitIPLimit, time.Minute, opts.Redis),
+		sessionLimiter:       ratelimit.NewWithRedis("oj:rl:submit:sess", opts.SubmitSessionLimit, time.Minute, opts.Redis),
+		sampleIPLimiter:      ratelimit.NewWithRedis("oj:rl:sample:ip", opts.SampleIPLimit, time.Minute, opts.Redis),
+		sampleSessionLimiter: ratelimit.NewWithRedis("oj:rl:sample:sess", opts.SampleSessionLimit, time.Minute, opts.Redis),
+		authIPLimiter:        ratelimit.NewWithRedis("oj:rl:auth:ip", opts.AuthIPLimit, time.Minute, opts.Redis),
+		sampleWaitTimeout:    waitTimeout,
+	}
+}
+
+func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	r.Use(exposeRequestID)
+	// Rate limiting keys must come from the direct peer. Forwarding headers are
+	// only trustworthy behind an explicitly configured reverse-proxy boundary.
 	r.Use(securityHeaders)
-	r.Use(requestLogger(opts.Logger))
+	r.Use(s.requestLogger())
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(15 * time.Second))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "resource not found")
@@ -67,12 +107,52 @@ func New(opts Options) http.Handler {
 	})
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Get("/healthz", healthHandler(opts.Version))
-		r.Get("/readyz", server.handleReady)
-		r.Get("/problems", server.handleListProblems)
-		r.Get("/problems/{slug}", server.handleGetProblem)
-		r.Post("/submissions", server.handleCreateSubmission)
-		r.Get("/submissions/{id}", server.handleGetSubmission)
+		// Public auth endpoints (CSRF-protected for browser requests; idempotent logout).
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(15 * time.Second))
+			r.Use(CSRFProtect)
+			r.Post("/auth/register", s.handleRegister)
+			r.Post("/auth/login", s.handleLogin)
+			r.Post("/auth/logout", s.handleLogout)
+		})
+
+		// Health probes remain public.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(15 * time.Second))
+			r.Get("/healthz", healthHandler(s.version))
+			r.Get("/readyz", s.handleReady)
+		})
+
+		// SSE endpoint must not be wrapped by http.TimeoutHandler so http.Flusher works.
+		r.With(s.RequireAuth).Get("/submissions/{id}/events", s.handleSubmissionEvents)
+
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(15 * time.Second))
+			r.Use(CSRFProtect)
+			r.Use(s.RequireAuth)
+
+			r.Get("/me", s.handleGetMe)
+			r.Patch("/me", s.handleUpdateMe)
+			r.Post("/me/sessions/revoke-others", s.handleRevokeOtherSessions)
+			r.Get("/users/{username}/profile", s.handleGetUserProfile)
+
+			r.Get("/problems", s.handleListProblems)
+			r.Get("/problems/{slug}", s.handleGetProblem)
+			r.Post("/problems/{slug}/run-samples", s.handleCreateSampleRun)
+			r.Get("/sample-runs/{id}", s.handleGetSampleRun)
+			r.Get("/submissions", s.handleListSubmissions)
+			r.Post("/submissions", s.handleCreateSubmission)
+			r.Get("/submissions/{id}", s.handleGetSubmission)
+
+			r.Route("/admin", func(r chi.Router) {
+				r.Use(s.RequireRole(auth.RoleAdmin))
+				r.Get("/invitations", s.handleListInvitations)
+				r.Post("/invitations", s.handleCreateInvitation)
+				r.Patch("/invitations/{id}", s.handleUpdateInvitation)
+				r.Get("/users", s.handleListUsers)
+				r.Patch("/users/{id}", s.handleUpdateUser)
+			})
+		})
 	})
 
 	return r
@@ -81,6 +161,15 @@ func New(opts Options) http.Handler {
 func (s *Server) internalError(w http.ResponseWriter, r *http.Request, message string, err error) {
 	s.logger.Error(message, "error", err, "request_id", middleware.GetReqID(r.Context()))
 	writeError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+}
+
+func exposeRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reqID := middleware.GetReqID(r.Context()); reqID != "" {
+			w.Header().Set("X-Request-ID", reqID)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -92,15 +181,16 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
+func (s *Server) requestLogger() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.totalRequests.Add(1)
 			started := time.Now()
 			wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
 			next.ServeHTTP(wrapped, r)
 
-			logger.Info("http request",
+			s.logger.Info("http request",
 				"request_id", middleware.GetReqID(r.Context()),
 				"method", r.Method,
 				"path", r.URL.Path,

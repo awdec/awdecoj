@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   web:
-    name: Web (lint · typecheck · test · build)
+    name: Web (contract · lint · typecheck · test · build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,14 +27,45 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm contract:check
       - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
 
   go:
-    name: Go (vet · test · build)
+    name: Go (migrate · sqlc · vet · race test · build)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: oj
+          POSTGRES_PASSWORD: oj_dev_password
+          POSTGRES_DB: modern_oj
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -U oj -d modern_oj"
+          --health-interval=2s
+          --health-timeout=3s
+          --health-retries=30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=2s
+          --health-timeout=2s
+          --health-retries=20
+    env:
+      CGO_ENABLED: "1"
+      DATABASE_URL: postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable
+      TEST_DATABASE_URL: postgres://oj:oj_dev_password@127.0.0.1:5432/modern_oj?sslmode=disable
+      REDIS_URL: redis://127.0.0.1:6379/0
+      REQUIRE_DB_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -42,12 +73,25 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: go vet ./...
-      - run: go test ./...
+      - run: go run ./apps/api/cmd/migrate
+      - run: go run ./apps/api/cmd/migrate -status
+      - run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+      - run: sqlc generate && git diff --exit-code internal/store/db
+      - run: go test -race ./...
       - run: go build ./...
 
   compose:
-    name: Compose config
+    name: Compose config (dev & prod)
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://oj:secret@postgres:5432/modern_oj
+      POSTGRES_USER: oj
+      POSTGRES_PASSWORD: secret
+      REDIS_PASSWORD: secret
+      REDIS_URL: redis://:secret@10.0.0.2:6379/0
+      JUDGE_TOKEN: secret-judge-token
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f infra/compose.yaml config --quiet
+      - run: docker compose -f infra/compose.prod.app.yaml config --quiet
+      - run: docker compose -f infra/compose.prod.judge.yaml config --quiet

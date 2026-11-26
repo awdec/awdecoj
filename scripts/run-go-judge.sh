@@ -15,6 +15,8 @@ fi
 
 cd "$ROOT/infra/judge"
 exec "$GO_JUDGE_BIN" \
+  -no-fallback \
+  -file-timeout 10m \
   -http-addr "$JUDGE_ADDR" \
   -mount-conf "$ROOT/infra/judge/mount.yaml" \
   "$@"

@@ -11,6 +11,8 @@ import urllib.error
 import urllib.request
 
 BASE_URL = os.environ.get("OJ_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
+TEST_USERNAME = os.environ.get("OJ_TEST_USERNAME", "admin")
+TEST_PASSWORD = os.environ.get("OJ_TEST_PASSWORD", "admin_dev_password")
 SOURCE = (
     pathlib.Path(__file__).resolve().parent.parent
     / "tests"
@@ -19,9 +21,32 @@ SOURCE = (
 ).read_text()
 
 
+def open_with_retry(opener, req):
+    for attempt in range(4):
+        try:
+            return opener.open(req, timeout=30)
+        except urllib.error.HTTPError as error:
+            if error.code != 429 or attempt == 3:
+                raise
+            retry_after = int(error.headers.get("Retry-After", "1"))
+            error.close()
+            time.sleep(max(1, retry_after))
+    raise RuntimeError("unreachable")
+
+
 def open_session():
     jar = http.cookiejar.CookieJar()
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    body = json.dumps({"username": TEST_USERNAME, "password": TEST_PASSWORD}).encode()
+    req = urllib.request.Request(
+        BASE_URL + "/api/v1/auth/login",
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with open_with_retry(opener, req) as response:
+        response.read()
+    return opener
 
 
 def submit_and_wait(index):
@@ -35,7 +60,7 @@ def submit_and_wait(index):
         method="POST",
         headers={"Content-Type": "application/json"},
     )
-    with opener.open(request, timeout=30) as response:
+    with open_with_retry(opener, request) as response:
         submission_id = json.load(response)["submissionId"]
 
     deadline = time.time() + 120

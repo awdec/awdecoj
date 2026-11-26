@@ -14,7 +14,8 @@ const (
 	CookieName = "modern_oj_session"
 	// A base64url-encoded 32-byte token is always 43 characters.
 	tokenLength = 43
-	MaxAge      = 365 * 24 * 60 * 60
+	// MaxAge matches the server-side 30-day session lifetime.
+	MaxAge = 30 * 24 * 60 * 60
 )
 
 type Manager struct {

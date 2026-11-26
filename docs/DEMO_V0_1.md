@@ -1,8 +1,8 @@
 # Modern OJ — Demo V0.1 实施状态与运行手册
 
-> 更新日期：2026-11-25  
-> 上位规格：[`../modern_oj_demo_v0_1_spec.md`](../modern_oj_demo_v0_1_spec.md)  
-> 总体路线：[`../modern_oj_roadmap_v1.md`](../modern_oj_roadmap_v1.md)
+> 更新日期：2026-11-26
+> 上位规格：[`../ToDoList/modern_oj_demo_v0_1_spec.md`](../ToDoList/modern_oj_demo_v0_1_spec.md)
+> 总体路线：[`../ToDoList/modern_oj_roadmap_v1.md`](../ToDoList/modern_oj_roadmap_v1.md)
 
 ## 1. 阶段状态
 
@@ -22,7 +22,7 @@
 - 匿名 HttpOnly 会话；数据库只存 SHA-256 摘要；提交只能由创建会话读取。
 - 独立 Judge Worker 原子认领 PENDING 提交、续租、调用 go-judge、写回真实 verdict。
 - 真实判定 AC/WA/TLE/MLE/RE/CE/SE，记录通过测试点数、耗时峰值与内存峰值；CE 展示截断编译日志。
-- 页面短轮询状态：排队中 → 判题中 → 已完成；刷新后结果仍在。
+- 页面短轮询状态：排队中 → 判题中 → 已完成；瞬时网络错误后自动恢复；刷新后结果仍在。
 - 过期租约自动重试；最多 3 次尝试后标记 SE；`claim_token` 防止旧 Worker 覆盖新结果。
 
 ## 3. 数据与 API（D2）
@@ -64,9 +64,9 @@
 
 - 编译与运行全部在 go-judge 沙箱内完成；API 与 Worker 都不直接 `exec` 用户源码。
 - 编译命令固定：`/usr/bin/g++ -std=c++20 -O2 -pipe -o a a.cc`。
-- 编译限制：CPU 10s、墙钟 20s、内存 512 MiB、进程数 64、输出收集 64 KiB；日志截断至 16 KiB。
+- 编译限制：CPU 10s、墙钟 20s、内存 512 MiB、进程数 64、日志收集 64 KiB；可执行文件独立上限 64 MiB；日志去敏后截断至 16 KiB（含截断标记）。
 - 执行限制：CPU = 题目时间限制、墙钟 = 2×CPU + 1s、内存 = 题目限制、进程数 64、stdout 收集 16 MiB。
-- 编译产物通过 go-judge 缓存 fileId 复用；任务结束删除缓存文件。
+- 编译产物通过 go-judge 缓存 fileId 复用；任务结束删除缓存文件，删除失败记录告警，缓存另有 10 分钟 TTL 兜底。
 - 每个测试点以 stdin 传入，收集 stdout；按**空白分词**比较，忽略多余空白。
 - verdict 映射：
   - 全部通过 → AC
@@ -81,14 +81,14 @@
 
 ### 4.3 本地 go-judge
 
-- 版本：**v1.14.1**，本地原生运行；只监听 `127.0.0.1:5050`。
+- 版本：**v1.14.1**，本地原生运行；只监听 `127.0.0.1:5050`；以 `-no-fallback` 禁止 cgroup 降级，Worker 启动时另核验 seccomp、memory/pids cgroup 与 swap 限制。
 - 仓库 `infra/judge/mount.yaml` 提供只读 `/usr`、`/lib` 等挂载与 tmpfs `/w`、`/tmp`；本地宿主使用 g++ 11.4。
 - `make judge` 启动；`make dev` 自动启动 go-judge 与 Worker。未安装时跳过 Worker 并提示。
 - **仅限本地/受控开发**：生产必须使用独立 Judge 主机/VM、最小权限、网络隔离与安全评审，不得照搬 `--privileged` 公开部署。
 
 ### 4.4 诊断夹具
 
-`tests/judge-fixtures/` 提供 6 个真实提交：
+`tests/judge-fixtures/` 提供 8 个真实提交：
 
 | 文件 | verdict |
 |---|---|
@@ -98,6 +98,8 @@
 | `tle.cpp` | TLE |
 | `mle.cpp` | MLE |
 | `re.cpp` | RE |
+| `large-binary.cpp` | AC |
+| `nul-output.cpp` | WA |
 
 完整 dev 环境运行：
 
@@ -107,8 +109,9 @@ make verify-judge
 
 ### 4.5 限流与验收（D4）
 
-- 提交接口同时执行 IP 和匿名会话双维度固定窗口限流：
+- 提交接口同时执行直连 IP 和匿名会话双维度固定窗口限流：
   - 默认 IP 30 次/分钟、会话 10 次/分钟；可通过 `SUBMIT_RATE_IP_PER_MIN` / `SUBMIT_RATE_SESSION_PER_MIN` 调整，设为 0 关闭。
+  - 不信任客户端伪造的转发头；新匿名会话从首次提交计入，过期限流桶自动清理。
   - 超限返回 `429`、`Retry-After` 与 `rate_limited` 错误码。
   - 仅对创建提交执行限流；读取题库/结果不受影响。
 - 正式 Playwright 套件位于 `tests/e2e/d4-journey.spec.ts`，覆盖：
@@ -142,7 +145,7 @@ make dev
 ```bash
 make judge          # 仅启动本地 go-judge
 make worker         # 仅启动 Judge Worker
-make verify-judge   # 提交 6 个诊断夹具并断言 verdict
+make verify-judge   # 提交 8 个诊断夹具并断言 verdict、通过数与 CE 日志上限
 make test-e2e       # Playwright 端到端（需完整 dev 环境）
 make verify-concurrency # 10 个并发提交验收
 make migrate        # 应用迁移与种子
@@ -156,7 +159,7 @@ make migrate-status # 查看迁移状态
 | 检查项 | 结果 |
 |---|---|
 | go-judge v1.14.1 启动并编译 C++20 | PASS |
-| `make verify-judge`：AC/WA/CE/TLE/MLE/RE | **6/6 PASS** |
+| `make verify-judge`：6 类 verdict + 大产物/NUL 输出边界 | **8/8 PASS** |
 | AC 结果 | PASS：P1001 6/6，3 ms / 0.8 MiB |
 | CE 结果 | PASS：编译错误写入 `compile_log`，页面展示错误行 |
 | TLE 结果 | PASS：无限循环判定 TLE，约 1102 ms |
@@ -173,16 +176,31 @@ make migrate-status # 查看迁移状态
 | 移动端 | PASS：题面/代码 Tab、编辑器与提交可用 |
 | 题库页依赖 | PASS：不加载 CodeMirror / KaTeX |
 | 浏览器 console error / pageerror | 0 |
-| `make check` | PASS（Web 27 个单测 + Go 单元测试 + 构建） |
+| `make check` | PASS（Web 35 个单测 + Go 单元测试 + 构建） |
 | 种子数据 | PASS：56/56 参考解复核 |
 | 一条命令启动 | PASS：`make dev` 启动数据库、迁移、go-judge、Worker、API、Web |
-| 提交限流 | PASS：IP/会话超限返回 429 + Retry-After（单测 + 独立 API 实测） |
+| 提交限流 | PASS：IP/会话超限返回 429 + Retry-After；伪造 X-Forwarded-For 第二次请求仍 429；新会话首次提交计入额度 |
 | Playwright 套件 | PASS：3 个用例（AC 全流程、CE、移动端） |
 | 10 个并发提交 | PASS：10 个唯一 ID，全部 AC，无丢单 |
 | Worker 停机恢复 | PASS：停机时 PENDING；启动 Worker 后 AC |
 | API 重启恢复 | PASS：重启后同一 Cookie 读取 200；无 Cookie 404 |
 
-### 6.2 包体积
+### 6.2 边界修复复测（2026-11-26）
+
+| 检查项 | 结果 |
+|---|---|
+| 大可执行文件 | PASS：模板实例化产物超过 64 KiB，真实判题 AC 6/6，不再误判 SE |
+| 高转义输出 | PASS：12 MiB NUL 输出真实判题 WA，不再发生响应解码失败 |
+| 沙箱降级防护 | PASS：`NoFallback:true`；Worker 配置核验通过；缓存 `FileTimeout:10m0s` |
+| 编译日志 | PASS：宿主敏感路径/ANSI/控制字符去敏单测；最终日志含标记仍 ≤16 KiB |
+| 限流回归 | PASS：直连 IP、新会话额度、过期桶清理及伪造代理头单测；独立 API 实测 202 → 429 |
+| 轮询与浏览器存储 | PASS：网络错误继续轮询、404 停止、localStorage getter 异常与 reduced-motion 单测 |
+| 分页 E2E | PASS：真实进入第 2 页并显示 P1007/P1008，再返回第 1 页 |
+| CE 截断 E2E | PASS：20 KiB `#error` 日志在页面显示截断标记且最终 ≤16 KiB |
+| 字面搜索 | PASS：`%`、`_`、反斜杠不再作为通配符；普通关键词搜索保持正常 |
+| Go race | PASS：API 与 Worker 内部包及 Worker 启动配置测试 |
+
+### 6.3 包体积
 
 | 产物 | 大小（gzip） | 加载时机 |
 |---|---|---|
@@ -197,7 +215,7 @@ make migrate-status # 查看迁移状态
 - Go：chi、pgx v5、sqlc、goose、google/uuid。
 - Web：React 19、TanStack Router/Query、Tailwind 4、Radix、CodeMirror 6、react-markdown/remark/rehype、KaTeX、Motion。
 - 判题：criyle/go-judge v1.14.1、宿主 g++ 11.4（C++20）。
-- 许可证均为 MIT / Apache-2.0 / ISC；完整传递依赖审查在 D4 前复核。
+- 直接依赖主要使用 MIT / Apache-2.0 / ISC；传递依赖还包含 MPL-2.0 等许可证，完整 SBOM、NOTICE 与漏洞审查仍是发布前事项。
 
 ## 8. 当前明确缺口
 
@@ -207,13 +225,15 @@ make migrate-status # 查看迁移状态
 - 本地 go-judge 复用宿主只读 `/usr` 与 cgroup；该配置不能直接作为公网方案。
 - 匿名会话清除 Cookie 后无法恢复旧提交。
 - 限流为单 API 实例内存实现；多实例部署时需要迁移到共享存储。
+- 当前 `passed_count` 是首个失败点前的连续通过数；规格若要求全量通过数，需要另行明确执行策略，不能混用两种口径。
+- 多 Worker 竞争、旧 Worker 故障写回等数据库故障注入尚未形成自动化集成测试；现有 10 并发脚本只验证客户端提交不丢单。
 
 ## 9. 安全边界
 
 - API 永不执行用户代码；Worker 只通过内网 HTTP 调用 go-judge。
 - 隐藏测试点只存在于数据库/Worker 内存，绝不下发浏览器。
 - go-judge 只监听回环地址；本地配置不等于生产安全配置。
-- 编译输出与用户输出在页面中转义展示，日志有长度上限。
+- 编译输出与用户输出在页面中转义展示，编译日志去敏且有长度上限。
 - 所有 verdict 来自真实沙箱执行；不存在 Mock verdict。
 - Demo 默认仅限本地/受控环境，正式公开前必须完成独立隔离与安全审计。
 
@@ -222,5 +242,5 @@ make migrate-status # 查看迁移状态
 1. 生产模拟部署：Nginx HTTPS、API/Worker/PostgreSQL 与独立 go-judge 的网络拓扑、备份与回滚演练。
 2. go-judge 独立 Judge 主机/VM 的最小权限、cgroup/seccomp、网络隔离与安全评审。
 3. 多实例 API 时把内存限流迁移到共享存储；补充 429/限流指标。
-4. 将 Playwright 套件接入 CI（需要可用的 go-judge 环境），并补压测/长稳测试。
+4. 将真实判题与 Playwright 套件接入 CI，补多 Worker 数据库故障注入、压测与长稳测试。
 5. 复核依赖、性能预算与跨浏览器兼容性，形成 V0.1 发布验收报告。

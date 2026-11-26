@@ -13,12 +13,12 @@ FROM problems p
 WHERE p.published = TRUE
   AND (
     sqlc.arg(query)::text = ''
-    OR p.code ILIKE '%' || sqlc.arg(query)::text || '%'
-    OR p.title ILIKE '%' || sqlc.arg(query)::text || '%'
-    OR p.slug ILIKE '%' || sqlc.arg(query)::text || '%'
+    OR p.code ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
+    OR p.title ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
+    OR p.slug ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
     OR EXISTS (
       SELECT 1 FROM unnest(p.tags) AS tag
-      WHERE tag ILIKE '%' || sqlc.arg(query)::text || '%'
+      WHERE tag ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
     )
   )
   AND (sqlc.arg(difficulty)::text = '' OR p.difficulty = sqlc.arg(difficulty)::text)
@@ -32,12 +32,12 @@ FROM problems p
 WHERE p.published = TRUE
   AND (
     sqlc.arg(query)::text = ''
-    OR p.code ILIKE '%' || sqlc.arg(query)::text || '%'
-    OR p.title ILIKE '%' || sqlc.arg(query)::text || '%'
-    OR p.slug ILIKE '%' || sqlc.arg(query)::text || '%'
+    OR p.code ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
+    OR p.title ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
+    OR p.slug ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
     OR EXISTS (
       SELECT 1 FROM unnest(p.tags) AS tag
-      WHERE tag ILIKE '%' || sqlc.arg(query)::text || '%'
+      WHERE tag ILIKE '%' || sqlc.arg(query)::text || '%' ESCAPE '\'
     )
   )
   AND (sqlc.arg(difficulty)::text = '' OR p.difficulty = sqlc.arg(difficulty)::text)
@@ -85,3 +85,11 @@ ORDER BY ordinal;
 SELECT count(*)::int
 FROM test_cases
 WHERE problem_id = sqlc.arg(problem_id);
+
+-- name: ListProblemProgressForSession :many
+SELECT
+    s.problem_id,
+    bool_or(s.status = 'FINISHED' AND s.verdict = 'AC')::bool AS solved
+FROM submissions s
+WHERE s.session_token_hash = sqlc.arg(session_token_hash)
+GROUP BY s.problem_id;

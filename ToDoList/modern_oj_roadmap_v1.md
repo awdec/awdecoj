@@ -41,7 +41,7 @@
 | 沙箱 | criyle/go-judge（独立隔离主机） | 复用成熟沙箱接口，不直接执行用户代码 |
 | 文件存储 | S3 兼容私有对象存储；开发环境可用 MinIO | 题目测试数据不进入公开 Web 路径 |
 | 部署 | Nginx + Docker Compose + Linux | 先低成本单机，后可拆分 Judge 节点 |
-| 开发环境 | Windows 11 + WSL2 Ubuntu + VS Code / AI Agent | Linux 工具链、Windows 桌面便利性 |
+| 开发环境 | 原生 Ubuntu Linux + VS Code / AI Agent | 与生产一致的原生 Linux 工具链及内核 cgroup v2 / seccomp 支持 |
 | 测试 | Vitest、Testing Library、Playwright、Go test、k6 | 覆盖单位、集成、端到端与压测 |
 | CI/CD | GitHub Actions | 格式检查、测试、构建、部署 |
 
@@ -233,7 +233,7 @@ modern-oj/
 ### M0：项目契约与技术骨架
 
 - 固定范围与 V1 验收标准；制作信息架构、关键用户流程、设计 token。
-- 初始化 Monorepo、Git、格式校验、CI、WSL2、Compose、PostgreSQL、Redis、MinIO 开发环境。
+- 初始化 Monorepo、Git、格式校验、CI、原生 Ubuntu、Compose、PostgreSQL、Redis、MinIO 开发环境。
 - 建立 Go API、OpenAPI 契约、前端路由、错误处理、日志、Health Check。
 - **验收**：一条命令启动本地依赖；Web 能获取 API 健康检查；CI 全绿。
 
@@ -264,7 +264,9 @@ modern-oj/
 - 先进行受控测试，再逐步开放更多真实用户提交。
 - **验收**：端到端功能通过；回滚/备份恢复演练通过；沙箱经过独立环境安全评审。
 
-### M5：比赛系统
+### M5：比赛系统（已于 2026-11-26 决策移至 V1.1）
+
+> **范围更新说明**：经确认，比赛系统移至 **V1.1** 实施；V0.3–V1.0 的具体小版本拆解（V0.3 账号与个人主页 → V0.4 对象存储与出题后台 → V0.5 分级队列与重判 → V1.0 品牌首页与公网准入）见 [`modern_oj_v0_3_to_v1_0_plan.md`](./modern_oj_v0_3_to_v1_0_plan.md)。
 
 - 比赛创建、报名、比赛题目版本快照、限时提交、赛时可见性规则。
 - ICPC 风格罚时排名、封榜、解封、管理端公告、赛后重判。
@@ -297,9 +299,9 @@ modern-oj/
 
 ### 本地环境
 
-Windows 11 宿主机 + WSL2 Ubuntu（代码存 `~/projects/modern-oj`）+ VS Code Remote WSL + pnpm + Go + Docker Compose。不要将 WSL/Linux 工具链的项目放在 `/mnt/c/...` 上以免文件 IO 性能下降。
+原生 Ubuntu Linux + pnpm + Go + Docker Compose（无需考虑 WSL2 兼容）。
 
-开发可使用模拟判题器和**可信样例代码**；Linux 内核沙箱限制与安全边界在专门的 Linux VM/服务器验证，不依赖 WSL2 作为最终安全依据。
+本地开发即可使用原生 Linux 内核验证 cgroup v2、seccomp 等沙箱资源限制；面向公网开放前仍需在独立隔离的 Judge 主机/VM 完成最终安全边界审计。
 
 ### 初始生产部署
 
@@ -334,7 +336,7 @@ Windows 11 宿主机 + WSL2 Ubuntu（代码存 `~/projects/modern-oj`）+ VS Cod
 
 ## 13. 决策冻结与演进边界
 
-**冻结**：React + Vite、Go 模块化单体、PostgreSQL、Redis Streams、独立 Judge Worker、CodeMirror 6、Tailwind + shadcn/ui、Windows + WSL2 开发、Linux 生产。
+**冻结**：React + Vite、Go 模块化单体、PostgreSQL、Redis Streams、独立 Judge Worker、CodeMirror 6、Tailwind + shadcn/ui、原生 Ubuntu 开发与 Linux 生产。
 
 **可替换**：CodeMirror → Monaco；MinIO → 托管 S3；Nginx → CDN；缓存策略；动画素材库；Judge Worker 的底层沙箱适配器（保持接口稳定）。
 
@@ -355,4 +357,3 @@ Windows 11 宿主机 + WSL2 Ubuntu（代码存 `~/projects/modern-oj`）+ VS Cod
 - Redis Streams: https://redis.io/docs/latest/develop/use-cases/streaming/
 - Core Web Vitals: https://web.dev/articles/vitals
 - OWASP Container Hardening: https://owasp.github.io/DevSecOpsGuideline/2-Process/2-3-Build/2-3-3-Container-Security/2-3-3-2-Container-Hardening/
-- Microsoft WSL 开发最佳实践: https://learn.microsoft.com/en-us/windows/wsl/setup/environment

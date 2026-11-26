@@ -15,12 +15,12 @@ FROM problems p
 WHERE p.published = TRUE
   AND (
     $1::text = ''
-    OR p.code ILIKE '%' || $1::text || '%'
-    OR p.title ILIKE '%' || $1::text || '%'
-    OR p.slug ILIKE '%' || $1::text || '%'
+    OR p.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR p.title ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR p.slug ILIKE '%' || $1::text || '%' ESCAPE '\'
     OR EXISTS (
       SELECT 1 FROM unnest(p.tags) AS tag
-      WHERE tag ILIKE '%' || $1::text || '%'
+      WHERE tag ILIKE '%' || $1::text || '%' ESCAPE '\'
     )
   )
   AND ($2::text = '' OR p.difficulty = $2::text)
@@ -154,6 +154,40 @@ func (q *Queries) GetPublishedProblemBySlug(ctx context.Context, slug string) (G
 	return i, err
 }
 
+const listProblemProgressForSession = `-- name: ListProblemProgressForSession :many
+SELECT
+    s.problem_id,
+    bool_or(s.status = 'FINISHED' AND s.verdict = 'AC')::bool AS solved
+FROM submissions s
+WHERE s.session_token_hash = $1
+GROUP BY s.problem_id
+`
+
+type ListProblemProgressForSessionRow struct {
+	ProblemID int64 `json:"problem_id"`
+	Solved    bool  `json:"solved"`
+}
+
+func (q *Queries) ListProblemProgressForSession(ctx context.Context, sessionTokenHash string) ([]ListProblemProgressForSessionRow, error) {
+	rows, err := q.db.Query(ctx, listProblemProgressForSession, sessionTokenHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProblemProgressForSessionRow{}
+	for rows.Next() {
+		var i ListProblemProgressForSessionRow
+		if err := rows.Scan(&i.ProblemID, &i.Solved); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProblemTags = `-- name: ListProblemTags :many
 SELECT tag::text AS tag
 FROM problems p, unnest(p.tags) AS tag
@@ -197,12 +231,12 @@ FROM problems p
 WHERE p.published = TRUE
   AND (
     $1::text = ''
-    OR p.code ILIKE '%' || $1::text || '%'
-    OR p.title ILIKE '%' || $1::text || '%'
-    OR p.slug ILIKE '%' || $1::text || '%'
+    OR p.code ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR p.title ILIKE '%' || $1::text || '%' ESCAPE '\'
+    OR p.slug ILIKE '%' || $1::text || '%' ESCAPE '\'
     OR EXISTS (
       SELECT 1 FROM unnest(p.tags) AS tag
-      WHERE tag ILIKE '%' || $1::text || '%'
+      WHERE tag ILIKE '%' || $1::text || '%' ESCAPE '\'
     )
   )
   AND ($2::text = '' OR p.difficulty = $2::text)

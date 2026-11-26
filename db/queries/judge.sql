@@ -4,7 +4,7 @@ SET status = 'FINISHED',
     verdict = 'SE',
     finished_at = now(),
     lease_until = NULL
-WHERE status = 'JUDGING'
+WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
   AND lease_until < now()
   AND attempt_count >= sqlc.arg(max_attempts)::int;
 
@@ -12,14 +12,15 @@ WHERE status = 'JUDGING'
 WITH candidate AS (
     SELECT s.id, s.problem_id
     FROM submissions s
-    WHERE (s.status = 'PENDING' OR (s.status = 'JUDGING' AND s.lease_until < now()))
+    WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < sqlc.arg(max_attempts)::int
     ORDER BY s.created_at
     FOR UPDATE SKIP LOCKED
     LIMIT 1
 )
 UPDATE submissions s
-SET status = 'JUDGING',
+SET status = 'COMPILING',
+    current_case = 0,
     claim_token = gen_random_uuid(),
     lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
     attempt_count = s.attempt_count + 1
@@ -31,23 +32,54 @@ RETURNING
     s.problem_id,
     s.language,
     s.source_code,
+    s.total_count,
     s.attempt_count,
     s.claim_token,
     p.time_limit_ms,
     p.memory_limit_mb;
 
 -- name: ListTestCasesForJudge :many
-SELECT ordinal, input_text, expected_output_text
+SELECT ordinal, input_text, expected_output_text, is_sample
 FROM test_cases
 WHERE problem_id = sqlc.arg(problem_id)
 ORDER BY ordinal;
+
+-- name: UpdateSubmissionStage :execrows
+UPDATE submissions
+SET status = sqlc.arg(status),
+    current_case = sqlc.arg(current_case)
+WHERE id = sqlc.arg(id)
+  AND claim_token = sqlc.arg(claim_token)
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING');
 
 -- name: ExtendSubmissionLease :execrows
 UPDATE submissions
 SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
 WHERE id = sqlc.arg(id)
   AND claim_token = sqlc.arg(claim_token)
-  AND status = 'JUDGING';
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING');
+
+-- name: DeleteSubmissionTestResults :exec
+DELETE FROM submission_test_results
+WHERE submission_id = sqlc.arg(submission_id);
+
+-- name: InsertSubmissionTestResult :exec
+INSERT INTO submission_test_results (
+    submission_id,
+    ordinal,
+    is_sample,
+    verdict,
+    time_ms,
+    memory_kb
+)
+VALUES (
+    sqlc.arg(submission_id),
+    sqlc.arg(ordinal),
+    sqlc.arg(is_sample),
+    sqlc.arg(verdict),
+    sqlc.arg(time_ms),
+    sqlc.arg(memory_kb)
+);
 
 -- name: FinishSubmission :execrows
 UPDATE submissions
@@ -55,11 +87,67 @@ SET status = 'FINISHED',
     verdict = sqlc.arg(verdict),
     passed_count = sqlc.arg(passed_count),
     total_count = sqlc.arg(total_count),
+    current_case = sqlc.arg(total_count),
     time_ms = sqlc.narg(time_ms),
     memory_kb = sqlc.narg(memory_kb),
     compile_log = sqlc.narg(compile_log),
+    judge_env_version = sqlc.narg(judge_env_version),
     finished_at = now(),
     lease_until = NULL
 WHERE id = sqlc.arg(id)
   AND claim_token = sqlc.arg(claim_token)
-  AND status = 'JUDGING';
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING');
+
+-- name: CountSubmissionsByStatus :many
+SELECT status, count(*)::bigint AS count
+FROM submissions
+GROUP BY status;
+
+-- name: DeleteExpiredSampleRuns :exec
+DELETE FROM sample_runs
+WHERE created_at < now() - interval '1 hour';
+
+-- name: ClaimSampleRun :one
+WITH candidate AS (
+    SELECT sr.id, sr.problem_id
+    FROM sample_runs sr
+    WHERE sr.status = 'PENDING'
+       OR (sr.status = 'RUNNING' AND sr.lease_until < now())
+    ORDER BY sr.created_at
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+)
+UPDATE sample_runs sr
+SET status = 'RUNNING',
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
+FROM candidate c
+JOIN problems p ON p.id = c.problem_id
+WHERE sr.id = c.id
+RETURNING
+    sr.id,
+    sr.problem_id,
+    sr.language,
+    sr.source_code,
+    sr.custom_input,
+    sr.claim_token,
+    p.time_limit_ms,
+    p.memory_limit_mb;
+
+-- name: ListPublicSampleCasesForJudge :many
+SELECT ordinal, input_text, expected_output_text
+FROM test_cases
+WHERE problem_id = sqlc.arg(problem_id) AND is_sample = TRUE
+ORDER BY ordinal;
+
+-- name: FinishSampleRun :execrows
+UPDATE sample_runs
+SET status = 'FINISHED',
+    verdict = sqlc.arg(verdict),
+    compile_log = sqlc.narg(compile_log),
+    results_json = sqlc.arg(results_json),
+    finished_at = now(),
+    lease_until = NULL
+WHERE id = sqlc.arg(id)
+  AND claim_token = sqlc.arg(claim_token)
+  AND status = 'RUNNING';

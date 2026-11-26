@@ -12,18 +12,74 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimSampleRun = `-- name: ClaimSampleRun :one
+WITH candidate AS (
+    SELECT sr.id, sr.problem_id
+    FROM sample_runs sr
+    WHERE sr.status = 'PENDING'
+       OR (sr.status = 'RUNNING' AND sr.lease_until < now())
+    ORDER BY sr.created_at
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+)
+UPDATE sample_runs sr
+SET status = 'RUNNING',
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => $1::int)
+FROM candidate c
+JOIN problems p ON p.id = c.problem_id
+WHERE sr.id = c.id
+RETURNING
+    sr.id,
+    sr.problem_id,
+    sr.language,
+    sr.source_code,
+    sr.custom_input,
+    sr.claim_token,
+    p.time_limit_ms,
+    p.memory_limit_mb
+`
+
+type ClaimSampleRunRow struct {
+	ID            uuid.UUID   `json:"id"`
+	ProblemID     int64       `json:"problem_id"`
+	Language      string      `json:"language"`
+	SourceCode    string      `json:"source_code"`
+	CustomInput   *string     `json:"custom_input"`
+	ClaimToken    pgtype.UUID `json:"claim_token"`
+	TimeLimitMs   int32       `json:"time_limit_ms"`
+	MemoryLimitMb int32       `json:"memory_limit_mb"`
+}
+
+func (q *Queries) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (ClaimSampleRunRow, error) {
+	row := q.db.QueryRow(ctx, claimSampleRun, leaseSeconds)
+	var i ClaimSampleRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProblemID,
+		&i.Language,
+		&i.SourceCode,
+		&i.CustomInput,
+		&i.ClaimToken,
+		&i.TimeLimitMs,
+		&i.MemoryLimitMb,
+	)
+	return i, err
+}
+
 const claimSubmission = `-- name: ClaimSubmission :one
 WITH candidate AS (
     SELECT s.id, s.problem_id
     FROM submissions s
-    WHERE (s.status = 'PENDING' OR (s.status = 'JUDGING' AND s.lease_until < now()))
+    WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
       AND s.attempt_count < $2::int
     ORDER BY s.created_at
     FOR UPDATE SKIP LOCKED
     LIMIT 1
 )
 UPDATE submissions s
-SET status = 'JUDGING',
+SET status = 'COMPILING',
+    current_case = 0,
     claim_token = gen_random_uuid(),
     lease_until = now() + make_interval(secs => $1::int),
     attempt_count = s.attempt_count + 1
@@ -35,6 +91,7 @@ RETURNING
     s.problem_id,
     s.language,
     s.source_code,
+    s.total_count,
     s.attempt_count,
     s.claim_token,
     p.time_limit_ms,
@@ -51,6 +108,7 @@ type ClaimSubmissionRow struct {
 	ProblemID     int64       `json:"problem_id"`
 	Language      string      `json:"language"`
 	SourceCode    string      `json:"source_code"`
+	TotalCount    int32       `json:"total_count"`
 	AttemptCount  int32       `json:"attempt_count"`
 	ClaimToken    pgtype.UUID `json:"claim_token"`
 	TimeLimitMs   int32       `json:"time_limit_ms"`
@@ -65,6 +123,7 @@ func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams
 		&i.ProblemID,
 		&i.Language,
 		&i.SourceCode,
+		&i.TotalCount,
 		&i.AttemptCount,
 		&i.ClaimToken,
 		&i.TimeLimitMs,
@@ -73,12 +132,63 @@ func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams
 	return i, err
 }
 
+const countSubmissionsByStatus = `-- name: CountSubmissionsByStatus :many
+SELECT status, count(*)::bigint AS count
+FROM submissions
+GROUP BY status
+`
+
+type CountSubmissionsByStatusRow struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+func (q *Queries) CountSubmissionsByStatus(ctx context.Context) ([]CountSubmissionsByStatusRow, error) {
+	rows, err := q.db.Query(ctx, countSubmissionsByStatus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountSubmissionsByStatusRow{}
+	for rows.Next() {
+		var i CountSubmissionsByStatusRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteExpiredSampleRuns = `-- name: DeleteExpiredSampleRuns :exec
+DELETE FROM sample_runs
+WHERE created_at < now() - interval '1 hour'
+`
+
+func (q *Queries) DeleteExpiredSampleRuns(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredSampleRuns)
+	return err
+}
+
+const deleteSubmissionTestResults = `-- name: DeleteSubmissionTestResults :exec
+DELETE FROM submission_test_results
+WHERE submission_id = $1
+`
+
+func (q *Queries) DeleteSubmissionTestResults(ctx context.Context, submissionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSubmissionTestResults, submissionID)
+	return err
+}
+
 const extendSubmissionLease = `-- name: ExtendSubmissionLease :execrows
 UPDATE submissions
 SET lease_until = now() + make_interval(secs => $1::int)
 WHERE id = $2
   AND claim_token = $3
-  AND status = 'JUDGING'
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING')
 `
 
 type ExtendSubmissionLeaseParams struct {
@@ -95,31 +205,69 @@ func (q *Queries) ExtendSubmissionLease(ctx context.Context, arg ExtendSubmissio
 	return result.RowsAffected(), nil
 }
 
+const finishSampleRun = `-- name: FinishSampleRun :execrows
+UPDATE sample_runs
+SET status = 'FINISHED',
+    verdict = $1,
+    compile_log = $2,
+    results_json = $3,
+    finished_at = now(),
+    lease_until = NULL
+WHERE id = $4
+  AND claim_token = $5
+  AND status = 'RUNNING'
+`
+
+type FinishSampleRunParams struct {
+	Verdict     *string     `json:"verdict"`
+	CompileLog  *string     `json:"compile_log"`
+	ResultsJson []byte      `json:"results_json"`
+	ID          uuid.UUID   `json:"id"`
+	ClaimToken  pgtype.UUID `json:"claim_token"`
+}
+
+func (q *Queries) FinishSampleRun(ctx context.Context, arg FinishSampleRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishSampleRun,
+		arg.Verdict,
+		arg.CompileLog,
+		arg.ResultsJson,
+		arg.ID,
+		arg.ClaimToken,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const finishSubmission = `-- name: FinishSubmission :execrows
 UPDATE submissions
 SET status = 'FINISHED',
     verdict = $1,
     passed_count = $2,
     total_count = $3,
+    current_case = $3,
     time_ms = $4,
     memory_kb = $5,
     compile_log = $6,
+    judge_env_version = $7,
     finished_at = now(),
     lease_until = NULL
-WHERE id = $7
-  AND claim_token = $8
-  AND status = 'JUDGING'
+WHERE id = $8
+  AND claim_token = $9
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING')
 `
 
 type FinishSubmissionParams struct {
-	Verdict     *string     `json:"verdict"`
-	PassedCount int32       `json:"passed_count"`
-	TotalCount  int32       `json:"total_count"`
-	TimeMs      *int32      `json:"time_ms"`
-	MemoryKb    *int32      `json:"memory_kb"`
-	CompileLog  *string     `json:"compile_log"`
-	ID          uuid.UUID   `json:"id"`
-	ClaimToken  pgtype.UUID `json:"claim_token"`
+	Verdict         *string     `json:"verdict"`
+	PassedCount     int32       `json:"passed_count"`
+	TotalCount      int32       `json:"total_count"`
+	TimeMs          *int32      `json:"time_ms"`
+	MemoryKb        *int32      `json:"memory_kb"`
+	CompileLog      *string     `json:"compile_log"`
+	JudgeEnvVersion *string     `json:"judge_env_version"`
+	ID              uuid.UUID   `json:"id"`
+	ClaimToken      pgtype.UUID `json:"claim_token"`
 }
 
 func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionParams) (int64, error) {
@@ -130,6 +278,7 @@ func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionPara
 		arg.TimeMs,
 		arg.MemoryKb,
 		arg.CompileLog,
+		arg.JudgeEnvVersion,
 		arg.ID,
 		arg.ClaimToken,
 	)
@@ -139,8 +288,81 @@ func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionPara
 	return result.RowsAffected(), nil
 }
 
-const listTestCasesForJudge = `-- name: ListTestCasesForJudge :many
+const insertSubmissionTestResult = `-- name: InsertSubmissionTestResult :exec
+INSERT INTO submission_test_results (
+    submission_id,
+    ordinal,
+    is_sample,
+    verdict,
+    time_ms,
+    memory_kb
+)
+VALUES (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6
+)
+`
+
+type InsertSubmissionTestResultParams struct {
+	SubmissionID uuid.UUID `json:"submission_id"`
+	Ordinal      int32     `json:"ordinal"`
+	IsSample     bool      `json:"is_sample"`
+	Verdict      string    `json:"verdict"`
+	TimeMs       int32     `json:"time_ms"`
+	MemoryKb     int32     `json:"memory_kb"`
+}
+
+func (q *Queries) InsertSubmissionTestResult(ctx context.Context, arg InsertSubmissionTestResultParams) error {
+	_, err := q.db.Exec(ctx, insertSubmissionTestResult,
+		arg.SubmissionID,
+		arg.Ordinal,
+		arg.IsSample,
+		arg.Verdict,
+		arg.TimeMs,
+		arg.MemoryKb,
+	)
+	return err
+}
+
+const listPublicSampleCasesForJudge = `-- name: ListPublicSampleCasesForJudge :many
 SELECT ordinal, input_text, expected_output_text
+FROM test_cases
+WHERE problem_id = $1 AND is_sample = TRUE
+ORDER BY ordinal
+`
+
+type ListPublicSampleCasesForJudgeRow struct {
+	Ordinal            int32  `json:"ordinal"`
+	InputText          string `json:"input_text"`
+	ExpectedOutputText string `json:"expected_output_text"`
+}
+
+func (q *Queries) ListPublicSampleCasesForJudge(ctx context.Context, problemID int64) ([]ListPublicSampleCasesForJudgeRow, error) {
+	rows, err := q.db.Query(ctx, listPublicSampleCasesForJudge, problemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicSampleCasesForJudgeRow{}
+	for rows.Next() {
+		var i ListPublicSampleCasesForJudgeRow
+		if err := rows.Scan(&i.Ordinal, &i.InputText, &i.ExpectedOutputText); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTestCasesForJudge = `-- name: ListTestCasesForJudge :many
+SELECT ordinal, input_text, expected_output_text, is_sample
 FROM test_cases
 WHERE problem_id = $1
 ORDER BY ordinal
@@ -150,6 +372,7 @@ type ListTestCasesForJudgeRow struct {
 	Ordinal            int32  `json:"ordinal"`
 	InputText          string `json:"input_text"`
 	ExpectedOutputText string `json:"expected_output_text"`
+	IsSample           bool   `json:"is_sample"`
 }
 
 func (q *Queries) ListTestCasesForJudge(ctx context.Context, problemID int64) ([]ListTestCasesForJudgeRow, error) {
@@ -161,7 +384,12 @@ func (q *Queries) ListTestCasesForJudge(ctx context.Context, problemID int64) ([
 	items := []ListTestCasesForJudgeRow{}
 	for rows.Next() {
 		var i ListTestCasesForJudgeRow
-		if err := rows.Scan(&i.Ordinal, &i.InputText, &i.ExpectedOutputText); err != nil {
+		if err := rows.Scan(
+			&i.Ordinal,
+			&i.InputText,
+			&i.ExpectedOutputText,
+			&i.IsSample,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -178,13 +406,42 @@ SET status = 'FINISHED',
     verdict = 'SE',
     finished_at = now(),
     lease_until = NULL
-WHERE status = 'JUDGING'
+WHERE status IN ('COMPILING', 'RUNNING', 'JUDGING')
   AND lease_until < now()
   AND attempt_count >= $1::int
 `
 
 func (q *Queries) MarkExhaustedSubmissions(ctx context.Context, maxAttempts int32) (int64, error) {
 	result, err := q.db.Exec(ctx, markExhaustedSubmissions, maxAttempts)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateSubmissionStage = `-- name: UpdateSubmissionStage :execrows
+UPDATE submissions
+SET status = $1,
+    current_case = $2
+WHERE id = $3
+  AND claim_token = $4
+  AND status IN ('COMPILING', 'RUNNING', 'JUDGING')
+`
+
+type UpdateSubmissionStageParams struct {
+	Status      string      `json:"status"`
+	CurrentCase int32       `json:"current_case"`
+	ID          uuid.UUID   `json:"id"`
+	ClaimToken  pgtype.UUID `json:"claim_token"`
+}
+
+func (q *Queries) UpdateSubmissionStage(ctx context.Context, arg UpdateSubmissionStageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateSubmissionStage,
+		arg.Status,
+		arg.CurrentCase,
+		arg.ID,
+		arg.ClaimToken,
+	)
 	if err != nil {
 		return 0, err
 	}

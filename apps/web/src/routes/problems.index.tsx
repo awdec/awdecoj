@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listProblems } from "@/features/problems/api";
 import { ProblemRow } from "@/features/problems/problem-row";
 import { PROBLEM_PAGE_SIZE, difficultyLabels, type Difficulty } from "@/features/problems/types";
+import { shouldAnimateLayout } from "@/lib/motion-preferences";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 
@@ -88,7 +89,7 @@ function ProblemsPage() {
         <div className="space-y-4">
           <Badge variant="outline" className="gap-2 border-primary/25 bg-primary/5 text-primary">
             <span className="size-1.5 rounded-full bg-primary" />
-            D3 · 真实沙箱判题
+            V0.2 · C++20 / Python 3 真实判题
           </Badge>
           <div className="space-y-3">
             <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
@@ -234,13 +235,13 @@ function ProblemsPage() {
         </div>
       ) : problemsQuery.data.items.length > 0 ? (
         <motion.ul
-          layout
+          layout={shouldAnimateLayout(reduceMotion)}
           className={cn("space-y-2.5", problemsQuery.isFetching && "opacity-60")}
           aria-busy={problemsQuery.isFetching}
         >
           {problemsQuery.data.items.map((problem, index) => (
             <motion.li
-              layout
+              layout={shouldAnimateLayout(reduceMotion)}
               key={problem.slug}
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}

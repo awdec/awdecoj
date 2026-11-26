@@ -1,0 +1,1525 @@
+openapi: "3.1.0"
+info:
+  title: "Modern OJ Public API"
+  version: "0.3.0"
+  description: "Modern OJ 公开 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.3 起全站登录门禁。"
+servers:
+  -
+    url: "http://127.0.0.1:8080"
+    description: "本地开发 API 服务"
+paths:
+  "/api/v1/auth/register":
+    post:
+      operationId: "register"
+      summary: "邀请码注册（邮箱选填）"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: "注册成功并自动登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AuthResponse"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "用户名或邮箱已存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "触发注册频率限制"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/auth/login":
+    post:
+      operationId: "login"
+      summary: "用户名密码登录"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: "登录成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AuthResponse"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "用户名或密码错误"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "触发登录频率限制"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/auth/logout":
+    post:
+      operationId: "logout"
+      summary: "登出并吊销当前会话（公开幂等）"
+      responses:
+        "204":
+          description: "登出成功（含会话已过期或未携带 Cookie）"
+  "/api/v1/me":
+    get:
+      operationId: "getMe"
+      summary: "获取当前登录用户信息"
+      security:
+        - userSession: []
+      responses:
+        "200":
+          description: "当前用户信息"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/MeResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    patch:
+      operationId: "updateMe"
+      summary: "修改昵称/选填邮箱/简介/密码"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: "更新成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/MeResponse"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "邮箱已被占用"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/me/sessions/revoke-others":
+    post:
+      operationId: "revokeOtherSessions"
+      summary: "吊销除当前会话外的所有会话"
+      security:
+        - userSession: []
+      responses:
+        "204":
+          description: "吊销成功"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/users/{username}/profile":
+    get:
+      operationId: "getUserProfile"
+      summary: "获取用户公开主页"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "username"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "用户公开主页"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/UserProfileResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "用户不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/invitations":
+    get:
+      operationId: "listInvitations"
+      summary: "管理员查询邀请码列表"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: "邀请码分页列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/InvitationListResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    post:
+      operationId: "createInvitation"
+      summary: "管理员创建邀请码"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CreateInvitationRequest"
+      responses:
+        "201":
+          description: "创建成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Invitation"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/invitations/{id}":
+    patch:
+      operationId: "updateInvitation"
+      summary: "管理员停用/延期/扩容邀请码"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UpdateInvitationRequest"
+      responses:
+        "200":
+          description: "更新成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Invitation"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "邀请码不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/users":
+    get:
+      operationId: "listUsers"
+      summary: "管理员查询用户列表"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: "用户分页列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminUserListResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/users/{id}":
+    patch:
+      operationId: "updateUser"
+      summary: "管理员启停账号/分配角色"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: "更新成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminUser"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "用户不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/healthz":
+    get:
+      operationId: "getHealth"
+      summary: "服务进程存活检查"
+      responses:
+        "200":
+          description: "进程存活"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/HealthResponse"
+  "/api/v1/readyz":
+    get:
+      operationId: "getReady"
+      summary: "数据库及核心依赖就绪检查"
+      responses:
+        "200":
+          description: "服务就绪"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ReadyResponse"
+        "503":
+          description: "依赖未就绪"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ReadyResponse"
+  "/api/v1/problems":
+    get:
+      operationId: "listProblems"
+      summary: "分页查询已发布题库与筛选统计（含当前登录用户完成态）"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+        -
+          name: "q"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 200
+        -
+          name: "difficulty"
+          in: "query"
+          required: false
+          schema:
+            "$ref": "#/components/schemas/Difficulty"
+        -
+          name: "tag"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 100
+      responses:
+        "200":
+          description: "分页题目列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ProblemListResponse"
+        "400":
+          description: "查询参数不合法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/problems/{slug}":
+    get:
+      operationId: "getProblem"
+      summary: "按 slug 获取已发布题目详情与公开样例"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "slug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      responses:
+        "200":
+          description: "题目详情（仅含 is_sample=true 的公开样例）"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+        "404":
+          description: "题目不存在或未发布"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/problems/{slug}/run-samples":
+    post:
+      operationId: "createSampleRun"
+      summary: "公开样例或自定义短输入（≤4 KiB）沙箱在线自测"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "slug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/SampleRunRequest"
+      responses:
+        "200":
+          description: "自测在等待窗口内已完成"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SampleRunResponse"
+        "202":
+          description: "自测已进入沙箱队列，可通过 /api/v1/sample-runs/{id} 轮询"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SampleRunResponse"
+        "400":
+          description: "参数或自定义输入校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在或未发布"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: "请求体超过上限"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: "Content-Type 不是 application/json"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "触发独立自测频率限制"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/sample-runs/{id}":
+    get:
+      operationId: "getSampleRun"
+      summary: "获取当前登录用户的样例自测结果"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "样例自测状态与输出"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SampleRunResponse"
+        "404":
+          description: "自测任务不存在或不属于当前会话"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/submissions":
+    get:
+      operationId: "listSubmissions"
+      summary: "分页查询当前登录用户的历史提交"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+        -
+          name: "problemSlug"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 100
+        -
+          name: "verdict"
+          in: "query"
+          required: false
+          schema:
+            "$ref": "#/components/schemas/Verdict"
+        -
+          name: "language"
+          in: "query"
+          required: false
+          schema:
+            "$ref": "#/components/schemas/Language"
+        -
+          name: "scope"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "mine"
+              - "all"
+            default: "mine"
+      responses:
+        "200":
+          description: "提交分页列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SubmissionListResponse"
+        "400":
+          description: "筛选参数不合法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    post:
+      operationId: "createSubmission"
+      summary: "创建代码判题提交（校验并异步入队）"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CreateSubmissionRequest"
+      responses:
+        "202":
+          description: "已接收并进入判题队列"
+          headers:
+            Location:
+              description: "新创建提交资源的查询路径"
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/CreateSubmissionResponse"
+        "400":
+          description: "请求参数或源代码校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "目标题目不存在或未发布"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: "请求体超过上限"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: "Content-Type 不是 application/json"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "触发 IP 或会话提交频率限制"
+          headers:
+            Retry-After:
+              description: "建议重试等待秒数"
+              schema:
+                type: "integer"
+                minimum: 1
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/submissions/{id}":
+    get:
+      operationId: "getSubmission"
+      summary: "获取当前登录用户创建的判题提交状态与结果"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "提交详情与汇总判题结果"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/Submission"
+        "404":
+          description: "提交不存在或无权读取"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/submissions/{id}/events":
+    get:
+      operationId: "streamSubmissionEvents"
+      summary: "当前登录用户提交判题进度 SSE 实时事件流（断线可降级短轮询）"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "SSE 事件流（event: status）"
+          content:
+            "text/event-stream":
+              schema:
+                "$ref": "#/components/schemas/SubmissionStatusEvent"
+        "404":
+          description: "提交不存在或无权读取"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+components:
+  securitySchemes:
+    userSession:
+      type: "apiKey"
+      in: "cookie"
+      name: "oj_session"
+      description: "HttpOnly 登录会话 Cookie，服务端数据库仅保存其 SHA-256 摘要。"
+  schemas:
+    HealthResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["status", "service", "version", "time"]
+      properties:
+        status:
+          type: "string"
+        service:
+          type: "string"
+        version:
+          type: "string"
+        time:
+          type: "string"
+          format: "date-time"
+    ReadyResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["status", "database"]
+      properties:
+        status:
+          type: "string"
+          enum: ["ok", "unavailable"]
+        database:
+          type: "string"
+          enum: ["up", "down", "unconfigured"]
+    ApiError:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "message"]
+      properties:
+        code:
+          type: "string"
+        message:
+          type: "string"
+    ErrorEnvelope:
+      type: "object"
+      additionalProperties: false
+      required: ["error"]
+      properties:
+        error:
+          "$ref": "#/components/schemas/ApiError"
+    UserRole:
+      type: "string"
+      enum: ["user", "problem_setter", "admin"]
+    UserStatus:
+      type: "string"
+      enum: ["PENDING_BOOTSTRAP", "ACTIVE", "DISABLED"]
+    PublicUser:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "username", "displayName", "bio", "createdAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        username:
+          type: "string"
+        displayName:
+          type: "string"
+        bio:
+          type: "string"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    AuthUser:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "username", "email", "displayName", "bio", "roles", "status", "createdAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        username:
+          type: "string"
+        email:
+          type: ["string", "null"]
+        displayName:
+          type: "string"
+        bio:
+          type: "string"
+        roles:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/UserRole"
+        status:
+          "$ref": "#/components/schemas/UserStatus"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    RegisterRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["username", "password", "inviteCode"]
+      properties:
+        username:
+          type: "string"
+          pattern: "^[a-z0-9_]{3,24}$"
+        password:
+          type: "string"
+          minLength: 8
+          maxLength: 128
+        inviteCode:
+          type: "string"
+          minLength: 1
+          maxLength: 64
+        email:
+          type: ["string", "null"]
+          maxLength: 254
+    LoginRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["username", "password"]
+      properties:
+        username:
+          type: "string"
+        password:
+          type: "string"
+    AuthResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["user"]
+      properties:
+        user:
+          "$ref": "#/components/schemas/AuthUser"
+    MeResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["user"]
+      properties:
+        user:
+          "$ref": "#/components/schemas/AuthUser"
+    UpdateMeRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        displayName:
+          type: "string"
+          maxLength: 64
+        email:
+          type: ["string", "null"]
+          maxLength: 254
+        bio:
+          type: "string"
+          maxLength: 512
+        currentPassword:
+          type: "string"
+        newPassword:
+          type: "string"
+          minLength: 8
+          maxLength: 128
+    UserProfileResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["user", "stats", "languageStats", "heatmap", "recentSubmissions"]
+      properties:
+        user:
+          "$ref": "#/components/schemas/PublicUser"
+        stats:
+          type: "object"
+          additionalProperties: false
+          required: ["totalSubmissions", "acceptedSubmissions", "solvedProblems", "attemptedProblems"]
+          properties:
+            totalSubmissions:
+              type: "integer"
+            acceptedSubmissions:
+              type: "integer"
+            solvedProblems:
+              type: "integer"
+            attemptedProblems:
+              type: "integer"
+        languageStats:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["language", "count"]
+            properties:
+              language:
+                "$ref": "#/components/schemas/Language"
+              count:
+                type: "integer"
+        heatmap:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["date", "count"]
+            properties:
+              date:
+                type: "string"
+                format: "date"
+              count:
+                type: "integer"
+        recentSubmissions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubmissionListItem"
+    Invitation:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "note", "maxUses", "usedCount", "expiresAt", "disabledAt", "createdBy", "createdAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        code:
+          type: "string"
+        note:
+          type: "string"
+        maxUses:
+          type: "integer"
+        usedCount:
+          type: "integer"
+        expiresAt:
+          type: ["string", "null"]
+          format: "date-time"
+        disabledAt:
+          type: ["string", "null"]
+          format: "date-time"
+        createdBy:
+          type: "string"
+          format: "uuid"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    InvitationListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Invitation"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+    CreateInvitationRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["maxUses"]
+      properties:
+        note:
+          type: "string"
+          maxLength: 256
+        maxUses:
+          type: "integer"
+          minimum: 0
+        expiresAt:
+          type: ["string", "null"]
+          format: "date-time"
+    UpdateInvitationRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        note:
+          type: "string"
+          maxLength: 256
+        maxUses:
+          type: "integer"
+          minimum: 0
+        expiresAt:
+          type: ["string", "null"]
+          format: "date-time"
+        disabled:
+          type: "boolean"
+    AdminUser:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "username", "email", "displayName", "bio", "roles", "status", "createdAt", "updatedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        username:
+          type: "string"
+        email:
+          type: ["string", "null"]
+        displayName:
+          type: "string"
+        bio:
+          type: "string"
+        roles:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/UserRole"
+        status:
+          "$ref": "#/components/schemas/UserStatus"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        updatedAt:
+          type: "string"
+          format: "date-time"
+    AdminUserListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminUser"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+    UpdateUserRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        status:
+          "$ref": "#/components/schemas/UserStatus"
+        roles:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/UserRole"
+    Difficulty:
+      type: "string"
+      enum: ["easy", "medium", "hard"]
+    UserProblemStatus:
+      type: "string"
+      enum: ["SOLVED", "ATTEMPTED", "UNTRIED"]
+    DifficultyCounts:
+      type: "object"
+      additionalProperties: false
+      required: ["easy", "medium", "hard"]
+      properties:
+        easy:
+          type: "integer"
+          minimum: 0
+        medium:
+          type: "integer"
+          minimum: 0
+        hard:
+          type: "integer"
+          minimum: 0
+    SampleCase:
+      type: "object"
+      additionalProperties: false
+      required: ["input", "output"]
+      properties:
+        input:
+          type: "string"
+        output:
+          type: "string"
+    ProblemSummary:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "slug", "title", "difficulty", "tags", "timeLimitMs", "memoryLimitMb", "sampleCount", "userStatus"]
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        sampleCount:
+          type: "integer"
+          format: "int32"
+        userStatus:
+          "$ref": "#/components/schemas/UserProblemStatus"
+    LanguageOption:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "label"]
+      properties:
+        id:
+          "$ref": "#/components/schemas/Language"
+        label:
+          type: "string"
+    ProblemDetail:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "slug", "title", "difficulty", "tags", "statementMd", "timeLimitMs", "memoryLimitMb", "supportedLanguages", "samples"]
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        statementMd:
+          type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        supportedLanguages:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LanguageOption"
+        samples:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SampleCase"
+    ProblemListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages", "tags", "difficultyCounts"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ProblemSummary"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        difficultyCounts:
+          "$ref": "#/components/schemas/DifficultyCounts"
+    Language:
+      type: "string"
+      enum: ["cpp20", "python3"]
+    SubmissionStatus:
+      type: "string"
+      enum: ["PENDING", "COMPILING", "RUNNING", "JUDGING", "FINISHED"]
+    Verdict:
+      type: "string"
+      enum: ["AC", "WA", "TLE", "MLE", "RE", "OLE", "CE", "SE"]
+    SubmissionTestResult:
+      type: "object"
+      additionalProperties: false
+      required: ["ordinal", "isSample", "verdict", "timeMs", "memoryKb"]
+      properties:
+        ordinal:
+          type: "integer"
+          format: "int32"
+        isSample:
+          type: "boolean"
+        verdict:
+          "$ref": "#/components/schemas/Verdict"
+        timeMs:
+          type: "integer"
+          format: "int32"
+        memoryKb:
+          type: "integer"
+          format: "int32"
+    CreateSubmissionRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["problemId", "language", "sourceCode"]
+      properties:
+        problemId:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        language:
+          "$ref": "#/components/schemas/Language"
+        sourceCode:
+          type: "string"
+          minLength: 1
+          maxLength: 65536
+    CreateSubmissionResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["submissionId", "status"]
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+    SubmissionProblem:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "slug", "title"]
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+    SubmissionListItem:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "problem", "language", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "createdAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        problem:
+          "$ref": "#/components/schemas/SubmissionProblem"
+        language:
+          "$ref": "#/components/schemas/Language"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        passedCount:
+          type: "integer"
+          format: "int32"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        currentCase:
+          type: "integer"
+          format: "int32"
+        timeMs:
+          type: ["integer", "null"]
+          format: "int32"
+        memoryKb:
+          type: ["integer", "null"]
+          format: "int32"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    SubmissionListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubmissionListItem"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+    Submission:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "problem", "language", "sourceCode", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "compileLog", "judgeEnvVersion", "testResults", "createdAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        problem:
+          "$ref": "#/components/schemas/SubmissionProblem"
+        language:
+          "$ref": "#/components/schemas/Language"
+        sourceCode:
+          type: "string"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        passedCount:
+          type: "integer"
+          format: "int32"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        currentCase:
+          type: "integer"
+          format: "int32"
+        timeMs:
+          type: ["integer", "null"]
+          format: "int32"
+        memoryKb:
+          type: ["integer", "null"]
+          format: "int32"
+        compileLog:
+          type: ["string", "null"]
+        judgeEnvVersion:
+          type: ["string", "null"]
+        testResults:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SubmissionTestResult"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    SampleRunRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["language", "sourceCode"]
+      properties:
+        language:
+          "$ref": "#/components/schemas/Language"
+        sourceCode:
+          type: "string"
+          minLength: 1
+          maxLength: 65536
+        customInput:
+          type: ["string", "null"]
+          maxLength: 4096
+    SampleRunStatus:
+      type: "string"
+      enum: ["PENDING", "RUNNING", "FINISHED"]
+    SampleRunCaseResult:
+      type: "object"
+      additionalProperties: false
+      required: ["ordinal", "input", "expectedOutput", "actualOutput", "verdict", "timeMs", "memoryKb"]
+      properties:
+        ordinal:
+          type: "integer"
+          format: "int32"
+        input:
+          type: "string"
+        expectedOutput:
+          type: ["string", "null"]
+        actualOutput:
+          type: "string"
+        verdict:
+          "$ref": "#/components/schemas/Verdict"
+        timeMs:
+          type: "integer"
+          format: "int32"
+        memoryKb:
+          type: "integer"
+          format: "int32"
+    SampleRunResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "language", "status", "verdict", "compileLog", "cases", "createdAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        language:
+          "$ref": "#/components/schemas/Language"
+        status:
+          "$ref": "#/components/schemas/SampleRunStatus"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        compileLog:
+          type: ["string", "null"]
+        cases:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SampleRunCaseResult"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    SubmissionStatusEvent:
+      type: "object"
+      additionalProperties: false
+      required: ["submissionId", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb"]
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        status:
+          "$ref": "#/components/schemas/SubmissionStatus"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        passedCount:
+          type: "integer"
+          format: "int32"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        currentCase:
+          type: "integer"
+          format: "int32"
+        timeMs:
+          type: ["integer", "null"]
+          format: "int32"
+        memoryKb:
+          type: ["integer", "null"]
+          format: "int32"
