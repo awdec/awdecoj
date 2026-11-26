@@ -56,7 +56,7 @@ services:
     environment:
       WORKER_ID: ${WORKER_ID:-prod-worker-1}
       WORKER_METRICS_ADDR: 127.0.0.1:9091
-      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_URL: ${WORKER_DATABASE_URL:?WORKER_DATABASE_URL is required}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       JUDGE_URL: http://go-judge:5050
       JUDGE_TOKEN: ${JUDGE_TOKEN:?JUDGE_TOKEN is required}

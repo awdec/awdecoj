@@ -162,7 +162,8 @@ type RunnerConfigInfo struct {
 }
 
 type ConfigInfo struct {
-	RunnerConfig RunnerConfigInfo `json:"runnerConfig"`
+	FixSymlinkEscape bool             `json:"fixSymlinkEscape"`
+	RunnerConfig     RunnerConfigInfo `json:"runnerConfig"`
 }
 
 func (c *Client) Config(ctx context.Context) (ConfigInfo, error) {
