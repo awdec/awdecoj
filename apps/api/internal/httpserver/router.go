@@ -145,13 +145,38 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/submissions/{id}", s.handleGetSubmission)
 
 			r.Route("/admin", func(r chi.Router) {
-				r.Use(s.RequireRole(auth.RoleAdmin))
-				r.Get("/invitations", s.handleListInvitations)
-				r.Post("/invitations", s.handleCreateInvitation)
-				r.Patch("/invitations/{id}", s.handleUpdateInvitation)
-				r.Get("/users", s.handleListUsers)
-				r.Patch("/users/{id}", s.handleUpdateUser)
+				r.Group(func(r chi.Router) {
+					r.Use(s.RequireRole(auth.RoleAdmin))
+					r.Get("/invitations", s.handleListInvitations)
+					r.Post("/invitations", s.handleCreateInvitation)
+					r.Patch("/invitations/{id}", s.handleUpdateInvitation)
+					r.Get("/users", s.handleListUsers)
+					r.Patch("/users/{id}", s.handleUpdateUser)
+				})
+
+				r.Group(func(r chi.Router) {
+					r.Use(s.RequireRole(auth.RoleProblemSetter, auth.RoleAdmin))
+					r.Get("/problems", s.handleListAdminProblems)
+					r.Post("/problems", s.handleCreateAdminProblem)
+					r.Get("/problems/{id}", s.handleGetAdminProblem)
+					r.Put("/problems/{id}", s.handleUpdateAdminProblem)
+					r.Post("/problems/{id}/publish", s.handlePublishAdminProblem)
+					r.Post("/problems/{id}/archive", s.handleArchiveAdminProblem)
+					r.Post("/problems/{id}/activate-testset", s.handleActivateAdminProblemTestSet)
+					r.Post("/problems/{id}/verify-solution", s.handleVerifyAdminProblemSolution)
+					r.Get("/problems/{id}/verifications/{verificationId}", s.handleGetAdminProblemVerification)
+					r.Get("/tags", s.handleListAdminTags)
+					r.Post("/tags", s.handleCreateAdminTag)
+				})
 			})
+		})
+
+		// ZIP testset upload can transfer up to 64 MiB and needs a longer timeout than 15s.
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(60 * time.Second))
+			r.Use(CSRFProtect)
+			r.Use(s.RequireRole(auth.RoleProblemSetter, auth.RoleAdmin))
+			r.Post("/admin/problems/{id}/testsets", s.handleUploadAdminProblemTestSet)
 		})
 	})
 

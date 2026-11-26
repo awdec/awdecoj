@@ -6,6 +6,7 @@ package storetest
 
 import (
 	"context"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/testset"
 )
 
 // Memory implements the user/session/invitation/audit subset of store.Store.
@@ -23,12 +25,16 @@ import (
 type Memory struct {
 	store.Store
 
-	mu          sync.Mutex
-	users       map[uuid.UUID]store.User
-	sessions    map[uuid.UUID]store.Session
-	invitations map[uuid.UUID]store.InvitationCode
-	audits      []store.CreateAuditLogParams
-	now         func() time.Time
+	mu            sync.Mutex
+	users         map[uuid.UUID]store.User
+	sessions      map[uuid.UUID]store.Session
+	invitations   map[uuid.UUID]store.InvitationCode
+	problems      map[int64]*memProblem
+	nextProblemID int64
+	tags          map[string]store.AdminTag
+	verifications map[uuid.UUID]store.SolutionVerification
+	audits        []store.CreateAuditLogParams
+	now           func() time.Time
 
 	// RegisterErr, when set, is returned by RegisterUser after validation and
 	// before any mutation, simulating a database failure mid-transaction.
@@ -37,10 +43,14 @@ type Memory struct {
 
 func NewMemory() *Memory {
 	return &Memory{
-		users:       map[uuid.UUID]store.User{},
-		sessions:    map[uuid.UUID]store.Session{},
-		invitations: map[uuid.UUID]store.InvitationCode{},
-		now:         time.Now,
+		users:         map[uuid.UUID]store.User{},
+		sessions:      map[uuid.UUID]store.Session{},
+		invitations:   map[uuid.UUID]store.InvitationCode{},
+		problems:      map[int64]*memProblem{},
+		nextProblemID: 1,
+		tags:          map[string]store.AdminTag{},
+		verifications: map[uuid.UUID]store.SolutionVerification{},
+		now:           time.Now,
 	}
 }
 
@@ -491,4 +501,549 @@ func (m *Memory) ListAllSubmissions(context.Context, store.ListSubmissionsParams
 
 func (m *Memory) GetSubmissionByID(context.Context, uuid.UUID) (store.Submission, error) {
 	return store.Submission{}, store.ErrNotFound
+}
+
+type memProblem struct {
+	detail      store.AdminProblemDetail
+	sampleCases map[uuid.UUID][]store.Sample
+}
+
+func (m *Memory) ListProblems(_ context.Context, params store.ListProblemsParams) (store.ListProblemsResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]store.ProblemSummary, 0)
+	diffCounts := map[string]int{"easy": 0, "medium": 0, "hard": 0}
+	tagSet := map[string]bool{}
+	for _, p := range m.problems {
+		if !p.detail.Published || p.detail.Visibility != "PUBLIC" {
+			continue
+		}
+		diffCounts[p.detail.Difficulty]++
+		for _, t := range p.detail.Tags {
+			tagSet[t] = true
+		}
+		if params.Difficulty != "" && p.detail.Difficulty != params.Difficulty {
+			continue
+		}
+		if params.Tag != "" && !slices.Contains(p.detail.Tags, params.Tag) {
+			continue
+		}
+		if params.Query != "" {
+			q := strings.ToLower(params.Query)
+			if !strings.Contains(strings.ToLower(p.detail.Title), q) &&
+				!strings.Contains(strings.ToLower(p.detail.Code), q) &&
+				!strings.Contains(strings.ToLower(p.detail.Slug), q) {
+				continue
+			}
+		}
+		items = append(items, store.ProblemSummary{
+			ID:            p.detail.ID,
+			Code:          p.detail.Code,
+			Slug:          p.detail.Slug,
+			Title:         p.detail.Title,
+			Difficulty:    p.detail.Difficulty,
+			Tags:          slices.Clone(p.detail.Tags),
+			TimeLimitMs:   p.detail.TimeLimitMs,
+			MemoryLimitMb: p.detail.MemoryLimitMb,
+			SampleCount:   int32(len(p.detail.Samples)),
+			UserStatus:    store.UserStatusUntried,
+		})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
+	tags := make([]string, 0, len(tagSet))
+	for t := range tagSet {
+		tags = append(tags, t)
+	}
+	sort.Strings(tags)
+	return store.ListProblemsResult{
+		Items:            paginate(items, params.Page, params.PageSize),
+		Total:            len(items),
+		Tags:             tags,
+		DifficultyCounts: diffCounts,
+	}, nil
+}
+
+func (m *Memory) GetProblem(_ context.Context, slug string) (store.ProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.problems {
+		if p.detail.Slug == slug && p.detail.Published && p.detail.Visibility == "PUBLIC" {
+			return store.ProblemDetail{
+				ProblemSummary: store.ProblemSummary{
+					ID:            p.detail.ID,
+					Code:          p.detail.Code,
+					Slug:          p.detail.Slug,
+					Title:         p.detail.Title,
+					Difficulty:    p.detail.Difficulty,
+					Tags:          slices.Clone(p.detail.Tags),
+					TimeLimitMs:   p.detail.TimeLimitMs,
+					MemoryLimitMb: p.detail.MemoryLimitMb,
+					SampleCount:   int32(len(p.detail.Samples)),
+					UserStatus:    store.UserStatusUntried,
+				},
+				StatementMD: p.detail.StatementMD,
+				Samples:     slices.Clone(p.detail.Samples),
+			}, nil
+		}
+	}
+	return store.ProblemDetail{}, store.ErrNotFound
+}
+
+func (m *Memory) GetProblemByID(_ context.Context, id int64) (store.ProblemSummary, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[id]
+	if !ok || !p.detail.Published || p.detail.Visibility != "PUBLIC" {
+		return store.ProblemSummary{}, store.ErrNotFound
+	}
+	return store.ProblemSummary{
+		ID:    p.detail.ID,
+		Code:  p.detail.Code,
+		Slug:  p.detail.Slug,
+		Title: p.detail.Title,
+	}, nil
+}
+
+func (m *Memory) ListAdminProblems(_ context.Context, params store.ListAdminProblemsParams) (store.ListAdminProblemsResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]store.AdminProblemListItem, 0, len(m.problems))
+	for _, p := range m.problems {
+		if params.Visibility != "" && p.detail.Visibility != params.Visibility {
+			continue
+		}
+		if params.Query != "" {
+			q := strings.ToLower(params.Query)
+			if !strings.Contains(strings.ToLower(p.detail.Title), q) &&
+				!strings.Contains(strings.ToLower(p.detail.Code), q) &&
+				!strings.Contains(strings.ToLower(p.detail.Slug), q) {
+				continue
+			}
+		}
+		var verNum, tsVerNum, tsCaseCount int32
+		if len(p.detail.Versions) > 0 {
+			verNum = p.detail.Versions[0].VersionNum
+		}
+		for _, ts := range p.detail.TestSets {
+			if p.detail.ActiveTestsetID != nil && ts.ID == *p.detail.ActiveTestsetID {
+				tsVerNum = ts.VersionNum
+				tsCaseCount = ts.CaseCount
+			}
+		}
+		items = append(items, store.AdminProblemListItem{
+			ID:                      p.detail.ID,
+			Code:                    p.detail.Code,
+			Slug:                    p.detail.Slug,
+			Title:                   p.detail.Title,
+			Difficulty:              p.detail.Difficulty,
+			Visibility:              p.detail.Visibility,
+			Tags:                    slices.Clone(p.detail.Tags),
+			TimeLimitMs:             p.detail.TimeLimitMs,
+			MemoryLimitMb:           p.detail.MemoryLimitMb,
+			ActiveVersionID:         p.detail.ActiveVersionID,
+			ActiveVersionNum:        verNum,
+			ActiveTestsetID:         p.detail.ActiveTestsetID,
+			ActiveTestsetVersionNum: tsVerNum,
+			ActiveTestsetCaseCount:  tsCaseCount,
+			CreatedAt:               p.detail.CreatedAt,
+		})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].ID > items[j].ID })
+	return store.ListAdminProblemsResult{
+		Items: paginate(items, params.Page, params.PageSize),
+		Total: len(items),
+	}, nil
+}
+
+func (m *Memory) CreateAdminProblem(_ context.Context, params store.CreateAdminProblemParams) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.problems {
+		if p.detail.Code == params.Code {
+			return store.AdminProblemDetail{}, store.ErrProblemCodeTaken
+		}
+		if p.detail.Slug == params.Slug {
+			return store.AdminProblemDetail{}, store.ErrProblemSlugTaken
+		}
+	}
+	now := m.now()
+	id := m.nextProblemID
+	m.nextProblemID++
+	verID := uuid.New()
+	detail := store.AdminProblemDetail{
+		ID:              id,
+		Code:            params.Code,
+		Slug:            params.Slug,
+		Title:           params.Title,
+		Difficulty:      params.Difficulty,
+		Visibility:      "DRAFT",
+		Tags:            slices.Clone(params.Tags),
+		StatementMD:     params.StatementMD,
+		TimeLimitMs:     params.TimeLimitMs,
+		MemoryLimitMb:   params.MemoryLimitMb,
+		Published:       false,
+		ActiveVersionID: &verID,
+		CreatedAt:       now,
+		Versions: []store.AdminProblemVersion{{
+			ID:            verID,
+			VersionNum:    1,
+			StatementMD:   params.StatementMD,
+			TimeLimitMs:   params.TimeLimitMs,
+			MemoryLimitMb: params.MemoryLimitMb,
+			CreatedBy:     params.CreatedBy,
+			CreatedAt:     now,
+		}},
+		TestSets: []store.AdminTestSet{},
+		Samples:  []store.Sample{},
+	}
+	for _, t := range params.Tags {
+		if _, exists := m.tags[t]; !exists {
+			m.tags[t] = store.AdminTag{Name: t, CreatedAt: now}
+		}
+	}
+	m.problems[id] = &memProblem{detail: detail, sampleCases: map[uuid.UUID][]store.Sample{}}
+	return cloneAdminProblemDetail(detail), nil
+}
+
+func (m *Memory) GetAdminProblem(_ context.Context, id int64) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[id]
+	if !ok {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	return cloneAdminProblemDetail(p.detail), nil
+}
+
+func (m *Memory) UpdateAdminProblem(_ context.Context, params store.UpdateAdminProblemParams) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[params.ID]
+	if !ok {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	if params.SampleOrdinals != nil && p.detail.ActiveTestsetID != nil {
+		if err := m.applyMemSampleOrdinalsLocked(p, *p.detail.ActiveTestsetID, *params.SampleOrdinals); err != nil {
+			return store.AdminProblemDetail{}, err
+		}
+	}
+	now := m.now()
+	verID := uuid.New()
+	nextNum := int32(len(p.detail.Versions) + 1)
+	p.detail.Title = params.Title
+	p.detail.Difficulty = params.Difficulty
+	p.detail.Tags = slices.Clone(params.Tags)
+	p.detail.StatementMD = params.StatementMD
+	p.detail.TimeLimitMs = params.TimeLimitMs
+	p.detail.MemoryLimitMb = params.MemoryLimitMb
+	p.detail.ActiveVersionID = &verID
+	p.detail.Versions = append([]store.AdminProblemVersion{{
+		ID:            verID,
+		VersionNum:    nextNum,
+		StatementMD:   params.StatementMD,
+		TimeLimitMs:   params.TimeLimitMs,
+		MemoryLimitMb: params.MemoryLimitMb,
+		CreatedBy:     params.UpdatedBy,
+		CreatedAt:     now,
+	}}, p.detail.Versions...)
+	for _, t := range params.Tags {
+		if _, exists := m.tags[t]; !exists {
+			m.tags[t] = store.AdminTag{Name: t, CreatedAt: now}
+		}
+	}
+	return cloneAdminProblemDetail(p.detail), nil
+}
+
+func (m *Memory) PublishAdminProblem(_ context.Context, id int64, visibility string) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[id]
+	if !ok {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	if p.detail.ActiveTestsetID == nil {
+		return store.AdminProblemDetail{}, store.ErrMissingActiveTestSet
+	}
+	ready := false
+	for _, ts := range p.detail.TestSets {
+		if ts.ID == *p.detail.ActiveTestsetID && ts.Status == "READY" && ts.CaseCount > 0 {
+			ready = true
+			break
+		}
+	}
+	if !ready {
+		return store.AdminProblemDetail{}, store.ErrMissingActiveTestSet
+	}
+	if visibility == "" {
+		visibility = "PUBLIC"
+	}
+	p.detail.Visibility = visibility
+	p.detail.Published = visibility == "PUBLIC"
+	return cloneAdminProblemDetail(p.detail), nil
+}
+
+func (m *Memory) ArchiveAdminProblem(_ context.Context, id int64) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[id]
+	if !ok {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	p.detail.Visibility = "ARCHIVED"
+	p.detail.Published = false
+	return cloneAdminProblemDetail(p.detail), nil
+}
+
+func (m *Memory) UploadAdminProblemTestSetZIP(_ context.Context, problemID int64, userID uuid.UUID, archiveReader io.Reader, sampleOrdinals []int32) (store.AdminTestSet, error) {
+	archive, err := testset.ParseZIP(archiveReader)
+	if err != nil {
+		return store.AdminTestSet{}, store.ErrInvalidTestSet
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[problemID]
+	if !ok {
+		return store.AdminTestSet{}, store.ErrNotFound
+	}
+	ts, samples, err := buildMemTestSet(p, userID, m.now(), archive, sampleOrdinals)
+	if err != nil {
+		return store.AdminTestSet{}, err
+	}
+	p.detail.TestSets = append([]store.AdminTestSet{ts}, p.detail.TestSets...)
+	p.sampleCases[ts.ID] = samples
+	return ts, nil
+}
+
+func (m *Memory) UploadAdminProblemTestSetCases(_ context.Context, problemID int64, userID uuid.UUID, cases []testset.Case) (store.AdminTestSet, error) {
+	archive, err := testset.BuildArchive(cases)
+	if err != nil {
+		return store.AdminTestSet{}, store.ErrInvalidTestSet
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[problemID]
+	if !ok {
+		return store.AdminTestSet{}, store.ErrNotFound
+	}
+	var sampleOrds []int32
+	for _, c := range archive.Cases {
+		if c.IsSample {
+			sampleOrds = append(sampleOrds, c.Ordinal)
+		}
+	}
+	ts, samples, err := buildMemTestSet(p, userID, m.now(), archive, sampleOrds)
+	if err != nil {
+		return store.AdminTestSet{}, err
+	}
+	p.detail.TestSets = append([]store.AdminTestSet{ts}, p.detail.TestSets...)
+	p.sampleCases[ts.ID] = samples
+	return ts, nil
+}
+
+func buildMemTestSet(p *memProblem, userID uuid.UUID, now time.Time, archive testset.Archive, sampleOrdinals []int32) (store.AdminTestSet, []store.Sample, error) {
+	sampleSet := map[int32]bool{}
+	for _, ord := range sampleOrdinals {
+		if ord < 1 || int(ord) > len(archive.Cases) {
+			return store.AdminTestSet{}, nil, store.ErrInvalidTestSet
+		}
+		sampleSet[ord] = true
+	}
+	tsID := uuid.New()
+	var totalBytes int64
+	manifests := make([]store.AdminTestCaseManifest, 0, len(archive.Cases))
+	allCases := make([]store.Sample, 0, len(archive.Cases))
+	for _, c := range archive.Cases {
+		totalBytes += int64(len(c.Input)) + int64(len(c.Output))
+		manifests = append(manifests, store.AdminTestCaseManifest{
+			Ordinal:      c.Ordinal,
+			IsSample:     sampleSet[c.Ordinal],
+			InputBytes:   int64(len(c.Input)),
+			OutputBytes:  int64(len(c.Output)),
+			InputSHA256:  c.InputSHA256,
+			OutputSHA256: c.OutputSHA256,
+		})
+		allCases = append(allCases, store.Sample{Input: string(c.Input), Output: string(c.Output)})
+	}
+	ts := store.AdminTestSet{
+		ID:                     tsID,
+		VersionNum:             int32(len(p.detail.TestSets) + 1),
+		CaseCount:              int32(len(archive.Cases)),
+		TotalUncompressedBytes: totalBytes,
+		ArchiveSHA256:          archive.SHA256,
+		CheckerType:            "standard",
+		Status:                 "READY",
+		CreatedBy:              userID,
+		CreatedAt:              now,
+		Manifests:              manifests,
+	}
+	return ts, allCases, nil
+}
+
+func (m *Memory) applyMemSampleOrdinalsLocked(p *memProblem, testSetID uuid.UUID, ordinals []int32) error {
+	for idx := range p.detail.TestSets {
+		if p.detail.TestSets[idx].ID != testSetID {
+			continue
+		}
+		sampleSet := map[int32]bool{}
+		for _, ord := range ordinals {
+			if ord < 1 || ord > p.detail.TestSets[idx].CaseCount {
+				return store.ErrInvalidTestSet
+			}
+			sampleSet[ord] = true
+		}
+		var newSamples []store.Sample
+		allCases := p.sampleCases[testSetID]
+		for mIdx := range p.detail.TestSets[idx].Manifests {
+			ord := p.detail.TestSets[idx].Manifests[mIdx].Ordinal
+			isSample := sampleSet[ord]
+			p.detail.TestSets[idx].Manifests[mIdx].IsSample = isSample
+			if isSample && int(ord-1) < len(allCases) {
+				newSamples = append(newSamples, allCases[ord-1])
+			}
+		}
+		if p.detail.ActiveTestsetID != nil && *p.detail.ActiveTestsetID == testSetID {
+			if newSamples == nil {
+				newSamples = []store.Sample{}
+			}
+			p.detail.Samples = newSamples
+		}
+		return nil
+	}
+	return store.ErrNotFound
+}
+
+func (m *Memory) ActivateAdminProblemTestSet(_ context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32) (store.AdminProblemDetail, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[problemID]
+	if !ok {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	var target *store.AdminTestSet
+	for idx := range p.detail.TestSets {
+		if p.detail.TestSets[idx].ID == testSetID {
+			target = &p.detail.TestSets[idx]
+			break
+		}
+	}
+	if target == nil {
+		return store.AdminProblemDetail{}, store.ErrNotFound
+	}
+	if target.Status != "READY" || target.CaseCount <= 0 {
+		return store.AdminProblemDetail{}, store.ErrTestSetNotReady
+	}
+	p.detail.ActiveTestsetID = &testSetID
+	if sampleOrdinals != nil {
+		if err := m.applyMemSampleOrdinalsLocked(p, testSetID, *sampleOrdinals); err != nil {
+			return store.AdminProblemDetail{}, err
+		}
+	} else {
+		var samples []store.Sample
+		allCases := p.sampleCases[testSetID]
+		for _, mf := range target.Manifests {
+			if mf.IsSample && int(mf.Ordinal-1) < len(allCases) {
+				samples = append(samples, allCases[mf.Ordinal-1])
+			}
+		}
+		if samples == nil {
+			samples = []store.Sample{}
+		}
+		p.detail.Samples = samples
+	}
+	return cloneAdminProblemDetail(p.detail), nil
+}
+
+func (m *Memory) CreateSolutionVerification(_ context.Context, params store.CreateSolutionVerificationParams) (store.SolutionVerification, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.problems[params.ProblemID]
+	if !ok {
+		return store.SolutionVerification{}, store.ErrNotFound
+	}
+	var targetID uuid.UUID
+	if params.TestSetID != nil {
+		targetID = *params.TestSetID
+	} else if p.detail.ActiveTestsetID != nil {
+		targetID = *p.detail.ActiveTestsetID
+	} else {
+		return store.SolutionVerification{}, store.ErrMissingActiveTestSet
+	}
+	var targetTS *store.AdminTestSet
+	for idx := range p.detail.TestSets {
+		if p.detail.TestSets[idx].ID == targetID {
+			targetTS = &p.detail.TestSets[idx]
+			break
+		}
+	}
+	if targetTS == nil {
+		return store.SolutionVerification{}, store.ErrNotFound
+	}
+	if targetTS.Status != "READY" || targetTS.CaseCount <= 0 {
+		return store.SolutionVerification{}, store.ErrTestSetNotReady
+	}
+	v := store.SolutionVerification{
+		ID:               uuid.New(),
+		ProblemID:        params.ProblemID,
+		ProblemVersionID: p.detail.ActiveVersionID,
+		TestSetID:        targetID,
+		Language:         params.Language,
+		Status:           "PENDING",
+		TotalCount:       targetTS.CaseCount,
+		Cases:            []store.SolutionVerificationCase{},
+		CreatedAt:        m.now(),
+	}
+	m.verifications[v.ID] = v
+	return v, nil
+}
+
+func (m *Memory) GetSolutionVerification(_ context.Context, problemID int64, verificationID uuid.UUID) (store.SolutionVerification, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.verifications[verificationID]
+	if !ok || v.ProblemID != problemID {
+		return store.SolutionVerification{}, store.ErrNotFound
+	}
+	return v, nil
+}
+
+func (m *Memory) ListAdminTags(_ context.Context) ([]store.AdminTag, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]store.AdminTag, 0, len(m.tags))
+	for _, t := range m.tags {
+		count := 0
+		for _, p := range m.problems {
+			if slices.Contains(p.detail.Tags, t.Name) {
+				count++
+			}
+		}
+		t.ProblemCount = count
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ProblemCount != out[j].ProblemCount {
+			return out[i].ProblemCount > out[j].ProblemCount
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+func (m *Memory) CreateAdminTag(_ context.Context, name string, _ uuid.UUID) (store.AdminTag, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.tags[name]; exists {
+		return store.AdminTag{}, store.ErrTagExists
+	}
+	tag := store.AdminTag{Name: name, CreatedAt: m.now()}
+	m.tags[name] = tag
+	return tag, nil
+}
+
+func cloneAdminProblemDetail(d store.AdminProblemDetail) store.AdminProblemDetail {
+	d.Tags = slices.Clone(d.Tags)
+	d.Versions = slices.Clone(d.Versions)
+	d.TestSets = slices.Clone(d.TestSets)
+	d.Samples = slices.Clone(d.Samples)
+	return d
 }

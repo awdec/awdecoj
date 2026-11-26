@@ -4,9 +4,12 @@ package store
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/awdec/modern-oj/internal/testset"
 )
 
 // ErrNotFound is returned when a requested row does not exist or is not visible.
@@ -17,7 +20,13 @@ var (
 	ErrEmailTaken            = errors.New("store: email already taken")
 	ErrInvitationUnavailable = errors.New("store: invitation code unavailable")
 	// ErrLastAdmin is returned when a change would leave no ACTIVE admin.
-	ErrLastAdmin = errors.New("store: operation would leave no active admin")
+	ErrLastAdmin            = errors.New("store: operation would leave no active admin")
+	ErrProblemCodeTaken     = errors.New("store: problem code already taken")
+	ErrProblemSlugTaken     = errors.New("store: problem slug already taken")
+	ErrTestSetNotReady      = errors.New("store: test set is not ready")
+	ErrInvalidTestSet       = errors.New("store: invalid test set")
+	ErrMissingActiveTestSet = errors.New("store: active READY test set is required before publishing")
+	ErrTagExists            = errors.New("store: tag already exists")
 )
 
 type ProblemSummary struct {
@@ -346,4 +355,165 @@ type Store interface {
 	GetSampleRunForUser(ctx context.Context, id, userID uuid.UUID) (SampleRun, error)
 	CreateSubmissionForUser(ctx context.Context, params CreateSubmissionForUserParams) (Submission, error)
 	CreateSampleRunForUser(ctx context.Context, params CreateSampleRunForUserParams) (SampleRun, error)
+
+	ListAdminProblems(ctx context.Context, params ListAdminProblemsParams) (ListAdminProblemsResult, error)
+	CreateAdminProblem(ctx context.Context, params CreateAdminProblemParams) (AdminProblemDetail, error)
+	GetAdminProblem(ctx context.Context, id int64) (AdminProblemDetail, error)
+	UpdateAdminProblem(ctx context.Context, params UpdateAdminProblemParams) (AdminProblemDetail, error)
+	PublishAdminProblem(ctx context.Context, id int64, visibility string) (AdminProblemDetail, error)
+	ArchiveAdminProblem(ctx context.Context, id int64) (AdminProblemDetail, error)
+	UploadAdminProblemTestSetZIP(ctx context.Context, problemID int64, userID uuid.UUID, archive io.Reader, sampleOrdinals []int32) (AdminTestSet, error)
+	UploadAdminProblemTestSetCases(ctx context.Context, problemID int64, userID uuid.UUID, cases []testset.Case) (AdminTestSet, error)
+	ActivateAdminProblemTestSet(ctx context.Context, problemID int64, testSetID uuid.UUID, sampleOrdinals *[]int32) (AdminProblemDetail, error)
+	CreateSolutionVerification(ctx context.Context, params CreateSolutionVerificationParams) (SolutionVerification, error)
+	GetSolutionVerification(ctx context.Context, problemID int64, verificationID uuid.UUID) (SolutionVerification, error)
+	ListAdminTags(ctx context.Context) ([]AdminTag, error)
+	CreateAdminTag(ctx context.Context, name string, createdBy uuid.UUID) (AdminTag, error)
+}
+
+type ListAdminProblemsParams struct {
+	Query      string
+	Visibility string
+	Page       int
+	PageSize   int
+}
+
+type AdminProblemListItem struct {
+	ID                      int64
+	Code                    string
+	Slug                    string
+	Title                   string
+	Difficulty              string
+	Visibility              string
+	Tags                    []string
+	TimeLimitMs             int32
+	MemoryLimitMb           int32
+	ActiveVersionID         *uuid.UUID
+	ActiveVersionNum        int32
+	ActiveTestsetID         *uuid.UUID
+	ActiveTestsetVersionNum int32
+	ActiveTestsetCaseCount  int32
+	CreatedAt               time.Time
+}
+
+type ListAdminProblemsResult struct {
+	Items []AdminProblemListItem
+	Total int
+}
+
+type AdminProblemVersion struct {
+	ID            uuid.UUID
+	VersionNum    int32
+	StatementMD   string
+	TimeLimitMs   int32
+	MemoryLimitMb int32
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type AdminTestCaseManifest struct {
+	Ordinal      int32
+	IsSample     bool
+	InputBytes   int64
+	OutputBytes  int64
+	InputSHA256  string
+	OutputSHA256 string
+}
+
+type AdminTestSet struct {
+	ID                     uuid.UUID
+	VersionNum             int32
+	CaseCount              int32
+	TotalUncompressedBytes int64
+	ArchiveSHA256          string
+	CheckerType            string
+	Status                 string
+	CreatedBy              uuid.UUID
+	CreatedAt              time.Time
+	Manifests              []AdminTestCaseManifest
+}
+
+type AdminProblemDetail struct {
+	ID              int64
+	Code            string
+	Slug            string
+	Title           string
+	Difficulty      string
+	Visibility      string
+	Tags            []string
+	StatementMD     string
+	TimeLimitMs     int32
+	MemoryLimitMb   int32
+	Published       bool
+	ActiveVersionID *uuid.UUID
+	ActiveTestsetID *uuid.UUID
+	CreatedAt       time.Time
+	Versions        []AdminProblemVersion
+	TestSets        []AdminTestSet
+	Samples         []Sample
+}
+
+type CreateAdminProblemParams struct {
+	Code          string
+	Slug          string
+	Title         string
+	Difficulty    string
+	Tags          []string
+	StatementMD   string
+	TimeLimitMs   int32
+	MemoryLimitMb int32
+	CreatedBy     uuid.UUID
+}
+
+type UpdateAdminProblemParams struct {
+	ID             int64
+	Title          string
+	Difficulty     string
+	Tags           []string
+	StatementMD    string
+	TimeLimitMs    int32
+	MemoryLimitMb  int32
+	SampleOrdinals *[]int32
+	UpdatedBy      uuid.UUID
+}
+
+type CreateSolutionVerificationParams struct {
+	ProblemID   int64
+	TestSetID   *uuid.UUID
+	RequestedBy uuid.UUID
+	Language    string
+	SourceCode  string
+}
+
+type SolutionVerificationCase struct {
+	Ordinal  int32  `json:"ordinal"`
+	IsSample bool   `json:"isSample"`
+	Verdict  string `json:"verdict"`
+	TimeMs   int32  `json:"timeMs"`
+	MemoryKb int32  `json:"memoryKb"`
+}
+
+type SolutionVerification struct {
+	ID               uuid.UUID
+	ProblemID        int64
+	ProblemVersionID *uuid.UUID
+	TestSetID        uuid.UUID
+	Language         string
+	Status           string
+	Verdict          *string
+	PassedCount      int32
+	TotalCount       int32
+	MaxTimeMs        *int32
+	MaxMemoryKb      *int32
+	CompileLog       *string
+	JudgeEnvVersion  *string
+	Cases            []SolutionVerificationCase
+	CreatedAt        time.Time
+	FinishedAt       *time.Time
+}
+
+type AdminTag struct {
+	Name         string
+	ProblemCount int
+	CreatedAt    time.Time
 }

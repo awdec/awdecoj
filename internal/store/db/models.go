@@ -49,6 +49,12 @@ type Problem struct {
 	ActiveTestsetID pgtype.UUID        `json:"active_testset_id"`
 }
 
+type ProblemTag struct {
+	Name      string             `json:"name"`
+	CreatedBy pgtype.UUID        `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type ProblemVersion struct {
 	ID                uuid.UUID          `json:"id"`
 	ProblemID         int64              `json:"problem_id"`
@@ -78,6 +84,31 @@ type SampleRun struct {
 	FinishedAt       pgtype.Timestamptz `json:"finished_at"`
 	UserID           uuid.UUID          `json:"user_id"`
 	IsLegacyAnon     bool               `json:"is_legacy_anon"`
+}
+
+type SolutionVerification struct {
+	ID               uuid.UUID          `json:"id"`
+	ProblemID        int64              `json:"problem_id"`
+	ProblemVersionID pgtype.UUID        `json:"problem_version_id"`
+	TestsetID        uuid.UUID          `json:"testset_id"`
+	RequestedBy      uuid.UUID          `json:"requested_by"`
+	Language         string             `json:"language"`
+	SourceCode       string             `json:"source_code"`
+	TimeLimitMs      int32              `json:"time_limit_ms"`
+	MemoryLimitMb    int32              `json:"memory_limit_mb"`
+	Status           string             `json:"status"`
+	Verdict          *string            `json:"verdict"`
+	PassedCount      int32              `json:"passed_count"`
+	TotalCount       int32              `json:"total_count"`
+	MaxTimeMs        *int32             `json:"max_time_ms"`
+	MaxMemoryKb      *int32             `json:"max_memory_kb"`
+	CompileLog       *string            `json:"compile_log"`
+	JudgeEnvVersion  *string            `json:"judge_env_version"`
+	ResultsJson      []byte             `json:"results_json"`
+	ClaimToken       pgtype.UUID        `json:"claim_token"`
+	LeaseUntil       pgtype.Timestamptz `json:"lease_until"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	FinishedAt       pgtype.Timestamptz `json:"finished_at"`
 }
 
 type Submission struct {

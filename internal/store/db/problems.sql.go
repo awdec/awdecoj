@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countProblems = `-- name: CountProblems :one
@@ -116,31 +118,34 @@ func (q *Queries) GetPublishedProblemByID(ctx context.Context, id int64) (GetPub
 
 const getPublishedProblemBySlug = `-- name: GetPublishedProblemBySlug :one
 SELECT
-    id,
-    code,
-    slug,
-    title,
-    difficulty,
-    tags,
-    statement_md,
-    time_limit_ms,
-    memory_limit_mb
-FROM problems
-WHERE slug = $1
-  AND published = TRUE
-  AND visibility = 'PUBLIC'
+    p.id,
+    p.code,
+    p.slug,
+    p.title,
+    p.difficulty,
+    p.tags,
+    COALESCE(pv.statement_md, p.statement_md)::text AS statement_md,
+    COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+    (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+    p.active_testset_id
+FROM problems p
+LEFT JOIN problem_versions pv ON pv.id = p.active_version_id
+WHERE p.slug = $1
+  AND p.published = TRUE
+  AND p.visibility = 'PUBLIC'
 `
 
 type GetPublishedProblemBySlugRow struct {
-	ID            int64    `json:"id"`
-	Code          string   `json:"code"`
-	Slug          string   `json:"slug"`
-	Title         string   `json:"title"`
-	Difficulty    string   `json:"difficulty"`
-	Tags          []string `json:"tags"`
-	StatementMd   string   `json:"statement_md"`
-	TimeLimitMs   int32    `json:"time_limit_ms"`
-	MemoryLimitMb int32    `json:"memory_limit_mb"`
+	ID              int64       `json:"id"`
+	Code            string      `json:"code"`
+	Slug            string      `json:"slug"`
+	Title           string      `json:"title"`
+	Difficulty      string      `json:"difficulty"`
+	Tags            []string    `json:"tags"`
+	StatementMd     string      `json:"statement_md"`
+	TimeLimitMs     int32       `json:"time_limit_ms"`
+	MemoryLimitMb   int32       `json:"memory_limit_mb"`
+	ActiveTestsetID pgtype.UUID `json:"active_testset_id"`
 }
 
 func (q *Queries) GetPublishedProblemBySlug(ctx context.Context, slug string) (GetPublishedProblemBySlugRow, error) {
@@ -156,8 +161,44 @@ func (q *Queries) GetPublishedProblemBySlug(ctx context.Context, slug string) (G
 		&i.StatementMd,
 		&i.TimeLimitMs,
 		&i.MemoryLimitMb,
+		&i.ActiveTestsetID,
 	)
 	return i, err
+}
+
+const listActiveSampleManifests = `-- name: ListActiveSampleManifests :many
+SELECT tcm.ordinal, tcm.input_object_key, tcm.output_object_key
+FROM problems p
+JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
+JOIN test_case_manifests tcm ON tcm.testset_id = ts.id AND tcm.is_sample = TRUE
+WHERE p.id = $1
+ORDER BY tcm.ordinal
+`
+
+type ListActiveSampleManifestsRow struct {
+	Ordinal         int32  `json:"ordinal"`
+	InputObjectKey  string `json:"input_object_key"`
+	OutputObjectKey string `json:"output_object_key"`
+}
+
+func (q *Queries) ListActiveSampleManifests(ctx context.Context, problemID int64) ([]ListActiveSampleManifestsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSampleManifests, problemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveSampleManifestsRow{}
+	for rows.Next() {
+		var i ListActiveSampleManifestsRow
+		if err := rows.Scan(&i.Ordinal, &i.InputObjectKey, &i.OutputObjectKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listProblemProgressForSession = `-- name: ListProblemProgressForSession :many
@@ -231,10 +272,20 @@ SELECT
     p.title,
     p.difficulty,
     p.tags,
-    p.time_limit_ms,
-    p.memory_limit_mb,
-    (SELECT count(*)::int FROM test_cases tc WHERE tc.problem_id = p.id AND tc.is_sample) AS sample_count
+    COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+    (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+    (CASE
+        WHEN p.active_testset_id IS NOT NULL THEN (
+            SELECT count(*)::int FROM test_case_manifests tcm
+            WHERE tcm.testset_id = p.active_testset_id AND tcm.is_sample = TRUE
+        )
+        ELSE (
+            SELECT count(*)::int FROM test_cases tc
+            WHERE tc.problem_id = p.id AND tc.is_sample = TRUE
+        )
+    END)::int AS sample_count
 FROM problems p
+LEFT JOIN problem_versions pv ON pv.id = p.active_version_id
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'
   AND (

@@ -84,6 +84,32 @@ type FinishSampleRunParams struct {
 	Cases      any
 }
 
+type ClaimedSolutionVerification struct {
+	ID                uuid.UUID
+	ProblemID         int64
+	TestSetID         uuid.UUID
+	Language          string
+	SourceCode        string
+	TimeLimitMs       int32
+	MemoryLimitMb     int32
+	ClaimToken        pgtype.UUID
+	TestSetSHA256     string
+	TestSetStorageKey string
+}
+
+type FinishSolutionVerificationParams struct {
+	ID              uuid.UUID
+	ClaimToken      pgtype.UUID
+	Verdict         string
+	PassedCount     int32
+	TotalCount      int32
+	MaxTimeMs       *int32
+	MaxMemoryKb     *int32
+	CompileLog      *string
+	JudgeEnvVersion *string
+	Cases           any
+}
+
 type Store struct {
 	pool *pgxpool.Pool
 	q    *sqldb.Queries
@@ -358,6 +384,70 @@ func (s *Store) FinishSampleRun(ctx context.Context, params FinishSampleRunParam
 	})
 	if err != nil {
 		return false, fmt.Errorf("finish sample run: %w", err)
+	}
+	return affected == 1, nil
+}
+
+// ClaimSolutionVerification atomically claims one pending or expired admin
+// solution verification task.
+func (s *Store) ClaimSolutionVerification(ctx context.Context, leaseSeconds int32) (*ClaimedSolutionVerification, error) {
+	row, err := s.q.ClaimSolutionVerification(ctx, leaseSeconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("claim solution verification: %w", err)
+	}
+	return &ClaimedSolutionVerification{
+		ID:                row.ID,
+		ProblemID:         row.ProblemID,
+		TestSetID:         row.TestsetID,
+		Language:          row.Language,
+		SourceCode:        row.SourceCode,
+		TimeLimitMs:       row.TimeLimitMs,
+		MemoryLimitMb:     row.MemoryLimitMb,
+		ClaimToken:        row.ClaimToken,
+		TestSetSHA256:     row.ArchiveSha256,
+		TestSetStorageKey: row.StorageKey,
+	}, nil
+}
+
+func (s *Store) ExtendSolutionVerificationLease(
+	ctx context.Context,
+	id uuid.UUID,
+	claimToken pgtype.UUID,
+	leaseSeconds int32,
+) (bool, error) {
+	affected, err := s.q.ExtendSolutionVerificationLease(ctx, sqldb.ExtendSolutionVerificationLeaseParams{
+		ID:           id,
+		ClaimToken:   claimToken,
+		LeaseSeconds: leaseSeconds,
+	})
+	if err != nil {
+		return false, fmt.Errorf("extend solution verification lease: %w", err)
+	}
+	return affected == 1, nil
+}
+
+func (s *Store) FinishSolutionVerification(ctx context.Context, params FinishSolutionVerificationParams) (bool, error) {
+	encoded, err := json.Marshal(params.Cases)
+	if err != nil {
+		return false, fmt.Errorf("marshal verification cases: %w", err)
+	}
+	affected, err := s.q.FinishSolutionVerification(ctx, sqldb.FinishSolutionVerificationParams{
+		ID:              params.ID,
+		ClaimToken:      params.ClaimToken,
+		Verdict:         &params.Verdict,
+		PassedCount:     params.PassedCount,
+		TotalCount:      params.TotalCount,
+		MaxTimeMs:       params.MaxTimeMs,
+		MaxMemoryKb:     params.MaxMemoryKb,
+		CompileLog:      params.CompileLog,
+		JudgeEnvVersion: params.JudgeEnvVersion,
+		ResultsJson:     encoded,
+	})
+	if err != nil {
+		return false, fmt.Errorf("finish solution verification: %w", err)
 	}
 	return affected == 1, nil
 }

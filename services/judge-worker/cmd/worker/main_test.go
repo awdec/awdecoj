@@ -248,3 +248,80 @@ func TestProcessHandlesSupersededClaimOnFinish(t *testing.T) {
 		t.Errorf("verdict = %q, want AC", dataStore.finishCalls[0].Verdict)
 	}
 }
+
+type fakeVerificationStore struct {
+	mu          sync.Mutex
+	extendOK    bool
+	finishCalls []store.FinishSolutionVerificationParams
+}
+
+func (f *fakeVerificationStore) TestSetManifests(_ context.Context, _ uuid.UUID) ([]store.TestSetManifest, error) {
+	return nil, nil
+}
+
+func (f *fakeVerificationStore) ExtendSolutionVerificationLease(_ context.Context, _ uuid.UUID, _ pgtype.UUID, _ int32) (bool, error) {
+	return f.extendOK, nil
+}
+
+func (f *fakeVerificationStore) FinishSolutionVerification(_ context.Context, params store.FinishSolutionVerificationParams) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.finishCalls = append(f.finishCalls, params)
+	return true, nil
+}
+
+func TestProcessSolutionVerificationRecordsResultsAndGuardsLease(t *testing.T) {
+	token := uuid.MustParse("11111111-2222-3333-4444-555555555555")
+	claimed := &store.ClaimedSolutionVerification{
+		ID:                uuid.MustParse("22222222-2222-3333-4444-555555555555"),
+		ProblemID:         1,
+		TestSetID:         uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+		Language:          "cpp20",
+		SourceCode:        "int main(){return 0;}",
+		TimeLimitMs:       1000,
+		MemoryLimitMb:     256,
+		ClaimToken:        pgtype.UUID{Bytes: token, Valid: true},
+		TestSetSHA256:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		TestSetStorageKey: "testsets/example/archive.zip",
+	}
+
+	call := 0
+	client := &fakeJudgeClient{
+		runFn: func(_ context.Context, _ judge.Request) ([]judge.Result, error) {
+			call++
+			if call == 1 {
+				return []judge.Result{{
+					Status:     judge.StatusAccepted,
+					ExitStatus: 0,
+					FileIDs:    map[string]string{"a": "cached-bin"},
+				}}, nil
+			}
+			return []judge.Result{{
+				Status:     judge.StatusAccepted,
+				ExitStatus: 0,
+				Time:       int64(4 * time.Millisecond),
+				Memory:     2048 * 1024,
+				Files:      map[string]string{"stdout": "3\n"},
+			}}, nil
+		},
+	}
+
+	vs := &fakeVerificationStore{extendOK: true}
+	processSolutionVerification(context.Background(), discardLogger(), config.Config{LeaseSeconds: 60}, vs, client, newFakeTestSetCache(), claimed, "v1.14.1")
+	if len(vs.finishCalls) != 1 || vs.finishCalls[0].Verdict != "AC" || vs.finishCalls[0].PassedCount != 1 {
+		t.Fatalf("unexpected verification finishCalls: %+v", vs.finishCalls)
+	}
+
+	// Lease loss cancels execution and skips FinishSolutionVerification.
+	vsLost := &fakeVerificationStore{extendOK: false}
+	lostClient := &fakeJudgeClient{
+		runFn: func(ctx context.Context, _ judge.Request) ([]judge.Result, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	}
+	processSolutionVerification(context.Background(), discardLogger(), config.Config{LeaseSeconds: 1}, vsLost, lostClient, newFakeTestSetCache(), claimed, "v1.14.1")
+	if len(vsLost.finishCalls) != 0 {
+		t.Fatalf("FinishSolutionVerification must not be called on lease loss: %+v", vsLost.finishCalls)
+	}
+}

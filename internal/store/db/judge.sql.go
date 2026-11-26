@@ -67,18 +67,80 @@ func (q *Queries) ClaimSampleRun(ctx context.Context, leaseSeconds int32) (Claim
 	return i, err
 }
 
+const claimSolutionVerification = `-- name: ClaimSolutionVerification :one
+WITH candidate AS (
+    SELECT sv.id, ts.archive_sha256, ts.storage_key
+    FROM solution_verifications sv
+    JOIN test_sets ts ON ts.id = sv.testset_id AND ts.status = 'READY'
+    WHERE sv.status = 'PENDING'
+       OR (sv.status = 'RUNNING' AND sv.lease_until < now())
+    ORDER BY sv.created_at
+    FOR UPDATE OF sv SKIP LOCKED
+    LIMIT 1
+)
+UPDATE solution_verifications sv
+SET status = 'RUNNING',
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => $1::int)
+FROM candidate c
+WHERE sv.id = c.id
+RETURNING
+    sv.id,
+    sv.problem_id,
+    sv.testset_id,
+    sv.language,
+    sv.source_code,
+    sv.time_limit_ms,
+    sv.memory_limit_mb,
+    sv.claim_token,
+    c.archive_sha256,
+    c.storage_key
+`
+
+type ClaimSolutionVerificationRow struct {
+	ID            uuid.UUID   `json:"id"`
+	ProblemID     int64       `json:"problem_id"`
+	TestsetID     uuid.UUID   `json:"testset_id"`
+	Language      string      `json:"language"`
+	SourceCode    string      `json:"source_code"`
+	TimeLimitMs   int32       `json:"time_limit_ms"`
+	MemoryLimitMb int32       `json:"memory_limit_mb"`
+	ClaimToken    pgtype.UUID `json:"claim_token"`
+	ArchiveSha256 string      `json:"archive_sha256"`
+	StorageKey    string      `json:"storage_key"`
+}
+
+func (q *Queries) ClaimSolutionVerification(ctx context.Context, leaseSeconds int32) (ClaimSolutionVerificationRow, error) {
+	row := q.db.QueryRow(ctx, claimSolutionVerification, leaseSeconds)
+	var i ClaimSolutionVerificationRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProblemID,
+		&i.TestsetID,
+		&i.Language,
+		&i.SourceCode,
+		&i.TimeLimitMs,
+		&i.MemoryLimitMb,
+		&i.ClaimToken,
+		&i.ArchiveSha256,
+		&i.StorageKey,
+	)
+	return i, err
+}
+
 const claimSubmission = `-- name: ClaimSubmission :one
 WITH candidate AS (
     SELECT
         s.id,
         s.problem_id,
-        p.time_limit_ms,
-        p.memory_limit_mb,
+        COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+        (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
         ts.id AS testset_id,
         ts.archive_sha256,
         ts.storage_key
     FROM submissions s
     JOIN problems p ON p.id = s.problem_id
+    LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
     JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
         AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
@@ -201,6 +263,28 @@ func (q *Queries) DeleteSubmissionTestResults(ctx context.Context, submissionID 
 	return err
 }
 
+const extendSolutionVerificationLease = `-- name: ExtendSolutionVerificationLease :execrows
+UPDATE solution_verifications
+SET lease_until = now() + make_interval(secs => $1::int)
+WHERE id = $2
+  AND claim_token = $3
+  AND status = 'RUNNING'
+`
+
+type ExtendSolutionVerificationLeaseParams struct {
+	LeaseSeconds int32       `json:"lease_seconds"`
+	ID           uuid.UUID   `json:"id"`
+	ClaimToken   pgtype.UUID `json:"claim_token"`
+}
+
+func (q *Queries) ExtendSolutionVerificationLease(ctx context.Context, arg ExtendSolutionVerificationLeaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, extendSolutionVerificationLease, arg.LeaseSeconds, arg.ID, arg.ClaimToken)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const extendSubmissionLease = `-- name: ExtendSubmissionLease :execrows
 UPDATE submissions
 SET lease_until = now() + make_interval(secs => $1::int)
@@ -248,6 +332,56 @@ func (q *Queries) FinishSampleRun(ctx context.Context, arg FinishSampleRunParams
 	result, err := q.db.Exec(ctx, finishSampleRun,
 		arg.Verdict,
 		arg.CompileLog,
+		arg.ResultsJson,
+		arg.ID,
+		arg.ClaimToken,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishSolutionVerification = `-- name: FinishSolutionVerification :execrows
+UPDATE solution_verifications
+SET status = 'FINISHED',
+    verdict = $1,
+    passed_count = $2,
+    total_count = $3,
+    max_time_ms = $4,
+    max_memory_kb = $5,
+    compile_log = $6,
+    judge_env_version = $7,
+    results_json = $8,
+    finished_at = now(),
+    lease_until = NULL
+WHERE id = $9
+  AND claim_token = $10
+  AND status = 'RUNNING'
+`
+
+type FinishSolutionVerificationParams struct {
+	Verdict         *string     `json:"verdict"`
+	PassedCount     int32       `json:"passed_count"`
+	TotalCount      int32       `json:"total_count"`
+	MaxTimeMs       *int32      `json:"max_time_ms"`
+	MaxMemoryKb     *int32      `json:"max_memory_kb"`
+	CompileLog      *string     `json:"compile_log"`
+	JudgeEnvVersion *string     `json:"judge_env_version"`
+	ResultsJson     []byte      `json:"results_json"`
+	ID              uuid.UUID   `json:"id"`
+	ClaimToken      pgtype.UUID `json:"claim_token"`
+}
+
+func (q *Queries) FinishSolutionVerification(ctx context.Context, arg FinishSolutionVerificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishSolutionVerification,
+		arg.Verdict,
+		arg.PassedCount,
+		arg.TotalCount,
+		arg.MaxTimeMs,
+		arg.MaxMemoryKb,
+		arg.CompileLog,
+		arg.JudgeEnvVersion,
 		arg.ResultsJson,
 		arg.ID,
 		arg.ClaimToken,

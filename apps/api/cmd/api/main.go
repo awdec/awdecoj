@@ -16,6 +16,7 @@ import (
 	"github.com/awdec/modern-oj/apps/api/internal/httpserver"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/objstore"
 	"github.com/awdec/modern-oj/internal/redisclient"
 	"github.com/awdec/modern-oj/internal/version"
 )
@@ -46,6 +47,16 @@ func run() error {
 	}
 	defer dataStore.Close()
 	logger.Info("database connected")
+
+	objectConfig, err := objstore.ConfigFromEnv()
+	if err != nil {
+		return fmt.Errorf("load object storage config: %w", err)
+	}
+	objects, err := objstore.New(objectConfig)
+	if err != nil {
+		return fmt.Errorf("open object storage: %w", err)
+	}
+	dataStore.SetObjectStore(objects)
 
 	var redisClient *redisclient.Client
 	if cfg.RedisURL != "" {

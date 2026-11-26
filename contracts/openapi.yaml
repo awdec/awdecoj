@@ -1,8 +1,8 @@
 openapi: "3.1.0"
 info:
   title: "Modern OJ Public API"
-  version: "0.4.0-g2"
-  description: "Modern OJ 公开 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.3 起全站登录门禁；V0.4 G0/G1/G2 无公开端点变更。"
+  version: "0.4.0-g3"
+  description: "Modern OJ 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。V0.4 G3 新增出题后台管理端 API。"
 servers:
   -
     url: "http://127.0.0.1:8080"
@@ -407,6 +407,554 @@ paths:
                 "$ref": "#/components/schemas/ErrorEnvelope"
         "404":
           description: "用户不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems":
+    get:
+      operationId: "listAdminProblems"
+      summary: "出题后台分页查询题目列表"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          name: "pageSize"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+        -
+          name: "q"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        -
+          name: "visibility"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "题目列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemListResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    post:
+      operationId: "createAdminProblem"
+      summary: "创建草稿题目及初始版本"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CreateAdminProblemRequest"
+      responses:
+        "201":
+          description: "创建成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "题号或 slug 已存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}":
+    get:
+      operationId: "getAdminProblem"
+      summary: "获取后台题目详情与版本/测试集清单"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "后台题目详情"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    put:
+      operationId: "updateAdminProblem"
+      summary: "保存新题目版本并更新激活版本"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UpdateAdminProblemRequest"
+      responses:
+        "200":
+          description: "保存成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "400":
+          description: "参数校验失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/publish":
+    post:
+      operationId: "publishAdminProblem"
+      summary: "发布题目（要求已激活 READY 测试集）"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/PublishProblemRequest"
+      responses:
+        "200":
+          description: "发布成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "400":
+          description: "缺少激活测试集或参数错误"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/archive":
+    post:
+      operationId: "archiveAdminProblem"
+      summary: "归档题目并从公开题库下线"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "200":
+          description: "归档成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/testsets":
+    post:
+      operationId: "uploadAdminProblemTestSet"
+      summary: "上传 ZIP 测试数据包或结构化用例并校验入库"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/UploadInlineTestSetRequest"
+      responses:
+        "201":
+          description: "测试集入库成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTestSet"
+        "400":
+          description: "ZIP 安全校验失败或参数非法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/activate-testset":
+    post:
+      operationId: "activateAdminProblemTestSet"
+      summary: "激活指定 READY 测试集并可维护公开样例标记"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/ActivateTestSetRequest"
+      responses:
+        "200":
+          description: "激活成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminProblemDetail"
+        "400":
+          description: "测试集未就绪或参数非法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目或测试集不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/verify-solution":
+    post:
+      operationId: "verifyAdminProblemSolution"
+      summary: "在 go-judge 沙箱中对目标测试集运行标程验题"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/VerifySolutionRequest"
+      responses:
+        "200":
+          description: "验题已完成"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SolutionVerificationResponse"
+        "202":
+          description: "验题任务已受理并排队执行"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SolutionVerificationResponse"
+        "400":
+          description: "参数非法或测试集未就绪"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "题目或测试集不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/problems/{id}/verifications/{verificationId}":
+    get:
+      operationId: "getAdminProblemVerification"
+      summary: "查询标程验题任务状态与耗时水位报告"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+        -
+          name: "verificationId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "验题状态与结果"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/SolutionVerificationResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "验题记录不存在"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/admin/tags":
+    get:
+      operationId: "listAdminTags"
+      summary: "查询可用标签列表与引用次数"
+      security:
+        - userSession: []
+      responses:
+        "200":
+          description: "标签列表"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTagListResponse"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    post:
+      operationId: "createAdminTag"
+      summary: "创建题目标签"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CreateAdminTagRequest"
+      responses:
+        "201":
+          description: "创建成功"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/AdminTagItem"
+        "400":
+          description: "标签名无效"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "权限不足"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "标签已存在"
           content:
             "application/json":
               schema:
@@ -1523,3 +2071,405 @@ components:
         memoryKb:
           type: ["integer", "null"]
           format: "int32"
+    ProblemVisibility:
+      type: "string"
+      enum: ["DRAFT", "PUBLIC", "CONTEST_ONLY", "ARCHIVED"]
+    TestSetStatus:
+      type: "string"
+      enum: ["VALIDATING", "READY", "FAILED"]
+    AdminProblemListItem:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "slug", "title", "difficulty", "visibility", "tags", "timeLimitMs", "memoryLimitMb", "activeVersionId", "activeVersionNum", "activeTestsetId", "activeTestsetVersionNum", "activeTestsetCaseCount", "createdAt"]
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        visibility:
+          "$ref": "#/components/schemas/ProblemVisibility"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        activeVersionId:
+          type: ["string", "null"]
+          format: "uuid"
+        activeVersionNum:
+          type: "integer"
+          format: "int32"
+        activeTestsetId:
+          type: ["string", "null"]
+          format: "uuid"
+        activeTestsetVersionNum:
+          type: "integer"
+          format: "int32"
+        activeTestsetCaseCount:
+          type: "integer"
+          format: "int32"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    AdminProblemListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items", "page", "pageSize", "total", "totalPages"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminProblemListItem"
+        page:
+          type: "integer"
+        pageSize:
+          type: "integer"
+        total:
+          type: "integer"
+        totalPages:
+          type: "integer"
+    AdminProblemVersion:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "versionNum", "statementMd", "timeLimitMs", "memoryLimitMb", "createdBy", "createdAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        versionNum:
+          type: "integer"
+          format: "int32"
+        statementMd:
+          type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        createdBy:
+          type: "string"
+          format: "uuid"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    AdminTestCaseManifest:
+      type: "object"
+      additionalProperties: false
+      required: ["ordinal", "isSample", "inputBytes", "outputBytes", "inputSha256", "outputSha256"]
+      properties:
+        ordinal:
+          type: "integer"
+          format: "int32"
+        isSample:
+          type: "boolean"
+        inputBytes:
+          type: "integer"
+          format: "int64"
+        outputBytes:
+          type: "integer"
+          format: "int64"
+        inputSha256:
+          type: "string"
+        outputSha256:
+          type: "string"
+    AdminTestSet:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "versionNum", "caseCount", "totalUncompressedBytes", "archiveSha256", "checkerType", "status", "createdBy", "createdAt", "manifests"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        versionNum:
+          type: "integer"
+          format: "int32"
+        caseCount:
+          type: "integer"
+          format: "int32"
+        totalUncompressedBytes:
+          type: "integer"
+          format: "int64"
+        archiveSha256:
+          type: "string"
+        checkerType:
+          type: "string"
+        status:
+          "$ref": "#/components/schemas/TestSetStatus"
+        createdBy:
+          type: "string"
+          format: "uuid"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        manifests:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminTestCaseManifest"
+    AdminProblemDetail:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "code", "slug", "title", "difficulty", "visibility", "tags", "statementMd", "timeLimitMs", "memoryLimitMb", "published", "activeVersionId", "activeTestsetId", "createdAt", "versions", "testSets", "samples"]
+      properties:
+        id:
+          type: "integer"
+          format: "int64"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        visibility:
+          "$ref": "#/components/schemas/ProblemVisibility"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        statementMd:
+          type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        published:
+          type: "boolean"
+        activeVersionId:
+          type: ["string", "null"]
+          format: "uuid"
+        activeTestsetId:
+          type: ["string", "null"]
+          format: "uuid"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        versions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminProblemVersion"
+        testSets:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminTestSet"
+        samples:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SampleCase"
+    CreateAdminProblemRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "slug", "title", "difficulty", "tags", "statementMd", "timeLimitMs", "memoryLimitMb"]
+      properties:
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        statementMd:
+          type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+    UpdateAdminProblemRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["title", "difficulty", "tags", "statementMd", "timeLimitMs", "memoryLimitMb"]
+      properties:
+        title:
+          type: "string"
+        difficulty:
+          "$ref": "#/components/schemas/Difficulty"
+        tags:
+          type: "array"
+          items:
+            type: "string"
+        statementMd:
+          type: "string"
+        timeLimitMs:
+          type: "integer"
+          format: "int32"
+        memoryLimitMb:
+          type: "integer"
+          format: "int32"
+        sampleOrdinals:
+          type: "array"
+          items:
+            type: "integer"
+            format: "int32"
+    PublishProblemRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        visibility:
+          type: "string"
+          enum: ["PUBLIC", "CONTEST_ONLY"]
+    UploadInlineTestCase:
+      type: "object"
+      additionalProperties: false
+      required: ["input", "output", "isSample"]
+      properties:
+        input:
+          type: "string"
+        output:
+          type: "string"
+        isSample:
+          type: "boolean"
+    UploadInlineTestSetRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["cases"]
+      properties:
+        cases:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/UploadInlineTestCase"
+    ActivateTestSetRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["testsetId"]
+      properties:
+        testsetId:
+          type: "string"
+          format: "uuid"
+        sampleOrdinals:
+          type: "array"
+          items:
+            type: "integer"
+            format: "int32"
+    VerifySolutionRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["language", "sourceCode"]
+      properties:
+        testsetId:
+          type: ["string", "null"]
+          format: "uuid"
+        language:
+          "$ref": "#/components/schemas/Language"
+        sourceCode:
+          type: "string"
+          minLength: 1
+          maxLength: 65536
+    SolutionVerificationCase:
+      type: "object"
+      additionalProperties: false
+      required: ["ordinal", "isSample", "verdict", "timeMs", "memoryKb"]
+      properties:
+        ordinal:
+          type: "integer"
+          format: "int32"
+        isSample:
+          type: "boolean"
+        verdict:
+          "$ref": "#/components/schemas/Verdict"
+        timeMs:
+          type: "integer"
+          format: "int32"
+        memoryKb:
+          type: "integer"
+          format: "int32"
+    SolutionVerificationResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "problemId", "problemVersionId", "testsetId", "language", "status", "verdict", "passedCount", "totalCount", "maxTimeMs", "maxMemoryKb", "compileLog", "judgeEnvVersion", "cases", "createdAt", "finishedAt"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        problemId:
+          type: "integer"
+          format: "int64"
+        problemVersionId:
+          type: ["string", "null"]
+          format: "uuid"
+        testsetId:
+          type: "string"
+          format: "uuid"
+        language:
+          "$ref": "#/components/schemas/Language"
+        status:
+          "$ref": "#/components/schemas/SampleRunStatus"
+        verdict:
+          oneOf:
+            - { "$ref": "#/components/schemas/Verdict" }
+            - { type: "null" }
+        passedCount:
+          type: "integer"
+          format: "int32"
+        totalCount:
+          type: "integer"
+          format: "int32"
+        maxTimeMs:
+          type: ["integer", "null"]
+          format: "int32"
+        maxMemoryKb:
+          type: ["integer", "null"]
+          format: "int32"
+        compileLog:
+          type: ["string", "null"]
+        judgeEnvVersion:
+          type: ["string", "null"]
+        cases:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SolutionVerificationCase"
+        createdAt:
+          type: "string"
+          format: "date-time"
+        finishedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    AdminTagItem:
+      type: "object"
+      additionalProperties: false
+      required: ["name", "problemCount", "createdAt"]
+      properties:
+        name:
+          type: "string"
+        problemCount:
+          type: "integer"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    AdminTagListResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["items"]
+      properties:
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AdminTagItem"
+    CreateAdminTagRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["name"]
+      properties:
+        name:
+          type: "string"

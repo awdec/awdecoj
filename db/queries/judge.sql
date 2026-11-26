@@ -13,13 +13,14 @@ WITH candidate AS (
     SELECT
         s.id,
         s.problem_id,
-        p.time_limit_ms,
-        p.memory_limit_mb,
+        COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+        (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
         ts.id AS testset_id,
         ts.archive_sha256,
         ts.storage_key
     FROM submissions s
     JOIN problems p ON p.id = s.problem_id
+    LEFT JOIN problem_versions pv ON pv.id = COALESCE(s.problem_version_id, p.active_version_id)
     JOIN test_sets ts ON ts.id = COALESCE(s.testset_id, p.active_testset_id)
         AND ts.status = 'READY'
     WHERE (s.status = 'PENDING' OR (s.status IN ('COMPILING', 'RUNNING', 'JUDGING') AND s.lease_until < now()))
@@ -151,6 +152,59 @@ UPDATE sample_runs
 SET status = 'FINISHED',
     verdict = sqlc.arg(verdict),
     compile_log = sqlc.narg(compile_log),
+    results_json = sqlc.arg(results_json),
+    finished_at = now(),
+    lease_until = NULL
+WHERE id = sqlc.arg(id)
+  AND claim_token = sqlc.arg(claim_token)
+  AND status = 'RUNNING';
+
+-- name: ClaimSolutionVerification :one
+WITH candidate AS (
+    SELECT sv.id, ts.archive_sha256, ts.storage_key
+    FROM solution_verifications sv
+    JOIN test_sets ts ON ts.id = sv.testset_id AND ts.status = 'READY'
+    WHERE sv.status = 'PENDING'
+       OR (sv.status = 'RUNNING' AND sv.lease_until < now())
+    ORDER BY sv.created_at
+    FOR UPDATE OF sv SKIP LOCKED
+    LIMIT 1
+)
+UPDATE solution_verifications sv
+SET status = 'RUNNING',
+    claim_token = gen_random_uuid(),
+    lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
+FROM candidate c
+WHERE sv.id = c.id
+RETURNING
+    sv.id,
+    sv.problem_id,
+    sv.testset_id,
+    sv.language,
+    sv.source_code,
+    sv.time_limit_ms,
+    sv.memory_limit_mb,
+    sv.claim_token,
+    c.archive_sha256,
+    c.storage_key;
+
+-- name: ExtendSolutionVerificationLease :execrows
+UPDATE solution_verifications
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
+WHERE id = sqlc.arg(id)
+  AND claim_token = sqlc.arg(claim_token)
+  AND status = 'RUNNING';
+
+-- name: FinishSolutionVerification :execrows
+UPDATE solution_verifications
+SET status = 'FINISHED',
+    verdict = sqlc.arg(verdict),
+    passed_count = sqlc.arg(passed_count),
+    total_count = sqlc.arg(total_count),
+    max_time_ms = sqlc.narg(max_time_ms),
+    max_memory_kb = sqlc.narg(max_memory_kb),
+    compile_log = sqlc.narg(compile_log),
+    judge_env_version = sqlc.narg(judge_env_version),
     results_json = sqlc.arg(results_json),
     finished_at = now(),
     lease_until = NULL

@@ -43,6 +43,12 @@ type ImportParams struct {
 	Archive   io.Reader
 }
 
+type ImportCasesParams struct {
+	ProblemID int64
+	CreatedBy uuid.UUID
+	Cases     []Case
+}
+
 type ImportResult struct {
 	TestSetID     uuid.UUID
 	VersionNum    int32
@@ -186,11 +192,23 @@ func validateZIPName(name string) error {
 	return nil
 }
 
-func ImportZIP(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, params ImportParams) (result ImportResult, returnErr error) {
+func ImportZIP(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, params ImportParams) (ImportResult, error) {
 	archive, err := ParseZIP(params.Archive)
 	if err != nil {
 		return ImportResult{}, err
 	}
+	return importArchive(ctx, pool, objects, params.ProblemID, params.CreatedBy, archive)
+}
+
+func ImportCases(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, params ImportCasesParams) (ImportResult, error) {
+	archive, err := BuildArchive(params.Cases)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return importArchive(ctx, pool, objects, params.ProblemID, params.CreatedBy, archive)
+}
+
+func importArchive(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, problemID int64, createdBy uuid.UUID, archive Archive) (result ImportResult, returnErr error) {
 	testSetID := uuid.New()
 	result = ImportResult{
 		TestSetID: testSetID, CaseCount: int32(len(archive.Cases)),
@@ -203,10 +221,10 @@ func ImportZIP(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, 
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := sqldb.New(tx)
-	if _, err := queries.LockProblemForTestSetImport(ctx, params.ProblemID); err != nil {
-		return ImportResult{}, fmt.Errorf("lock problem %d for import: %w", params.ProblemID, err)
+	if _, err := queries.LockProblemForTestSetImport(ctx, problemID); err != nil {
+		return ImportResult{}, fmt.Errorf("lock problem %d for import: %w", problemID, err)
 	}
-	version, err := queries.GetNextTestSetVersion(ctx, params.ProblemID)
+	version, err := queries.GetNextTestSetVersion(ctx, problemID)
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("allocate test-set version: %w", err)
 	}
@@ -216,9 +234,9 @@ func ImportZIP(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store, 
 		totalBytes += int64(len(item.Input)) + int64(len(item.Output))
 	}
 	if err := queries.InsertTestSet(ctx, sqldb.InsertTestSetParams{
-		ID: testSetID, ProblemID: params.ProblemID, VersionNum: version, StorageKey: result.StorageKey,
+		ID: testSetID, ProblemID: problemID, VersionNum: version, StorageKey: result.StorageKey,
 		ArchiveSha256: archive.SHA256, CaseCount: result.CaseCount,
-		TotalUncompressedBytes: totalBytes, CreatedBy: params.CreatedBy,
+		TotalUncompressedBytes: totalBytes, CreatedBy: createdBy,
 	}); err != nil {
 		return ImportResult{}, fmt.Errorf("insert test set: %w", err)
 	}

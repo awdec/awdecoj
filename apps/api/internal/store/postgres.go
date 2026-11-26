@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/awdec/modern-oj/internal/objstore"
 	sqldb "github.com/awdec/modern-oj/internal/store/db"
 )
 
@@ -24,8 +25,13 @@ const (
 
 // Postgres implements Store on top of a pgx connection pool and sqlc queries.
 type Postgres struct {
-	pool *pgxpool.Pool
-	q    *sqldb.Queries
+	pool    *pgxpool.Pool
+	q       *sqldb.Queries
+	objects objstore.Store
+}
+
+func (p *Postgres) SetObjectStore(objects objstore.Store) {
+	p.objects = objects
 }
 
 func NewPostgres(ctx context.Context, databaseURL string) (*Postgres, error) {
@@ -179,14 +185,9 @@ func (p *Postgres) GetProblem(ctx context.Context, slug string) (ProblemDetail, 
 		return ProblemDetail{}, fmt.Errorf("get problem by slug: %w", err)
 	}
 
-	sampleRows, err := p.q.ListSampleCases(ctx, row.ID)
+	samples, err := p.loadPublicSamples(ctx, row.ID, row.ActiveTestsetID.Valid)
 	if err != nil {
-		return ProblemDetail{}, fmt.Errorf("list sample cases: %w", err)
-	}
-
-	samples := make([]Sample, 0, len(sampleRows))
-	for _, sample := range sampleRows {
-		samples = append(samples, Sample{Input: sample.InputText, Output: sample.ExpectedOutputText})
+		return ProblemDetail{}, err
 	}
 
 	return ProblemDetail{

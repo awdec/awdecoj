@@ -278,5 +278,154 @@ export interface components {
       timeMs: number | null;
       memoryKb: number | null;
     };
+    ProblemVisibility: "DRAFT" | "PUBLIC" | "CONTEST_ONLY" | "ARCHIVED";
+    TestSetStatus: "VALIDATING" | "READY" | "FAILED";
+    AdminProblemListItem: {
+      id: number;
+      code: string;
+      slug: string;
+      title: string;
+      difficulty: components["schemas"]["Difficulty"];
+      visibility: components["schemas"]["ProblemVisibility"];
+      tags: string[];
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      activeVersionId: string | null;
+      activeVersionNum: number;
+      activeTestsetId: string | null;
+      activeTestsetVersionNum: number;
+      activeTestsetCaseCount: number;
+      createdAt: string;
+    };
+    AdminProblemListResponse: {
+      items: components["schemas"]["AdminProblemListItem"][];
+      page: number;
+      pageSize: number;
+      total: number;
+      totalPages: number;
+    };
+    AdminProblemVersion: {
+      id: string;
+      versionNum: number;
+      statementMd: string;
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      createdBy: string;
+      createdAt: string;
+    };
+    AdminTestCaseManifest: {
+      ordinal: number;
+      isSample: boolean;
+      inputBytes: number;
+      outputBytes: number;
+      inputSha256: string;
+      outputSha256: string;
+    };
+    AdminTestSet: {
+      id: string;
+      versionNum: number;
+      caseCount: number;
+      totalUncompressedBytes: number;
+      archiveSha256: string;
+      checkerType: string;
+      status: components["schemas"]["TestSetStatus"];
+      createdBy: string;
+      createdAt: string;
+      manifests: components["schemas"]["AdminTestCaseManifest"][];
+    };
+    AdminProblemDetail: {
+      id: number;
+      code: string;
+      slug: string;
+      title: string;
+      difficulty: components["schemas"]["Difficulty"];
+      visibility: components["schemas"]["ProblemVisibility"];
+      tags: string[];
+      statementMd: string;
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      published: boolean;
+      activeVersionId: string | null;
+      activeTestsetId: string | null;
+      createdAt: string;
+      versions: components["schemas"]["AdminProblemVersion"][];
+      testSets: components["schemas"]["AdminTestSet"][];
+      samples: components["schemas"]["SampleCase"][];
+    };
+    CreateAdminProblemRequest: {
+      code: string;
+      slug: string;
+      title: string;
+      difficulty: components["schemas"]["Difficulty"];
+      tags: string[];
+      statementMd: string;
+      timeLimitMs: number;
+      memoryLimitMb: number;
+    };
+    UpdateAdminProblemRequest: {
+      title: string;
+      difficulty: components["schemas"]["Difficulty"];
+      tags: string[];
+      statementMd: string;
+      timeLimitMs: number;
+      memoryLimitMb: number;
+      sampleOrdinals?: number[];
+    };
+    PublishProblemRequest: {
+      visibility?: "PUBLIC" | "CONTEST_ONLY";
+    };
+    UploadInlineTestCase: {
+      input: string;
+      output: string;
+      isSample: boolean;
+    };
+    UploadInlineTestSetRequest: {
+      cases: components["schemas"]["UploadInlineTestCase"][];
+    };
+    ActivateTestSetRequest: {
+      testsetId: string;
+      sampleOrdinals?: number[];
+    };
+    VerifySolutionRequest: {
+      testsetId?: string | null;
+      language: components["schemas"]["Language"];
+      sourceCode: string;
+    };
+    SolutionVerificationCase: {
+      ordinal: number;
+      isSample: boolean;
+      verdict: components["schemas"]["Verdict"];
+      timeMs: number;
+      memoryKb: number;
+    };
+    SolutionVerificationResponse: {
+      id: string;
+      problemId: number;
+      problemVersionId: string | null;
+      testsetId: string;
+      language: components["schemas"]["Language"];
+      status: components["schemas"]["SampleRunStatus"];
+      verdict: components["schemas"]["Verdict"] | null;
+      passedCount: number;
+      totalCount: number;
+      maxTimeMs: number | null;
+      maxMemoryKb: number | null;
+      compileLog: string | null;
+      judgeEnvVersion: string | null;
+      cases: components["schemas"]["SolutionVerificationCase"][];
+      createdAt: string;
+      finishedAt: string | null;
+    };
+    AdminTagItem: {
+      name: string;
+      problemCount: number;
+      createdAt: string;
+    };
+    AdminTagListResponse: {
+      items: components["schemas"]["AdminTagItem"][];
+    };
+    CreateAdminTagRequest: {
+      name: string;
+    };
   };
 }

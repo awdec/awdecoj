@@ -459,3 +459,53 @@ func TestClaimReturnsBoundTestSetAndManifest(t *testing.T) {
 		t.Fatalf("active test set = %+v", active)
 	}
 }
+
+func TestClaimAndFinishSolutionVerification(t *testing.T) {
+	env := setupIsolatedPostgres(t)
+	ctx := context.Background()
+
+	var testSetID uuid.UUID
+	if err := env.adminPool.QueryRow(ctx, `SELECT active_testset_id FROM problems WHERE id = 1`).Scan(&testSetID); err != nil {
+		t.Fatal(err)
+	}
+	var verID uuid.UUID
+	if err := env.adminPool.QueryRow(ctx, `
+		INSERT INTO solution_verifications (problem_id, testset_id, requested_by, language, source_code, time_limit_ms, memory_limit_mb, total_count)
+		VALUES (1, $1, '00000000-0000-0000-0000-000000000001', 'cpp20', 'int main(){return 0;}', 1000, 256, 6)
+		RETURNING id
+	`, testSetID).Scan(&verID); err != nil {
+		t.Fatal(err)
+	}
+
+	worker, err := store.New(ctx, env.scopedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+
+	claimed, err := worker.ClaimSolutionVerification(ctx, 60)
+	if err != nil || claimed == nil {
+		t.Fatalf("ClaimSolutionVerification = (%v, %v)", claimed, err)
+	}
+	if claimed.ID != verID || claimed.TestSetID != testSetID {
+		t.Fatalf("claimed = %+v", claimed)
+	}
+
+	maxTime := int32(9)
+	maxMem := int32(1024)
+	envVer := "go-judge-v1.14.1/cpp20"
+	ok, err := worker.FinishSolutionVerification(ctx, store.FinishSolutionVerificationParams{
+		ID:              claimed.ID,
+		ClaimToken:      claimed.ClaimToken,
+		Verdict:         "AC",
+		PassedCount:     6,
+		TotalCount:      6,
+		MaxTimeMs:       &maxTime,
+		MaxMemoryKb:     &maxMem,
+		JudgeEnvVersion: &envVer,
+		Cases:           []map[string]any{{"ordinal": 1, "isSample": true, "verdict": "AC", "timeMs": 9, "memoryKb": 1024}},
+	})
+	if err != nil || !ok {
+		t.Fatalf("FinishSolutionVerification = (%v, %v)", ok, err)
+	}
+}

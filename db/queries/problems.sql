@@ -6,10 +6,20 @@ SELECT
     p.title,
     p.difficulty,
     p.tags,
-    p.time_limit_ms,
-    p.memory_limit_mb,
-    (SELECT count(*)::int FROM test_cases tc WHERE tc.problem_id = p.id AND tc.is_sample) AS sample_count
+    COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+    (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+    (CASE
+        WHEN p.active_testset_id IS NOT NULL THEN (
+            SELECT count(*)::int FROM test_case_manifests tcm
+            WHERE tcm.testset_id = p.active_testset_id AND tcm.is_sample = TRUE
+        )
+        ELSE (
+            SELECT count(*)::int FROM test_cases tc
+            WHERE tc.problem_id = p.id AND tc.is_sample = TRUE
+        )
+    END)::int AS sample_count
 FROM problems p
+LEFT JOIN problem_versions pv ON pv.id = p.active_version_id
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'
   AND (
@@ -62,19 +72,21 @@ GROUP BY difficulty;
 
 -- name: GetPublishedProblemBySlug :one
 SELECT
-    id,
-    code,
-    slug,
-    title,
-    difficulty,
-    tags,
-    statement_md,
-    time_limit_ms,
-    memory_limit_mb
-FROM problems
-WHERE slug = sqlc.arg(slug)
-  AND published = TRUE
-  AND visibility = 'PUBLIC';
+    p.id,
+    p.code,
+    p.slug,
+    p.title,
+    p.difficulty,
+    p.tags,
+    COALESCE(pv.statement_md, p.statement_md)::text AS statement_md,
+    COALESCE(pv.time_limit_ms, p.time_limit_ms)::int AS time_limit_ms,
+    (CASE WHEN pv.id IS NOT NULL THEN GREATEST(1, pv.memory_limit_kb / 1024) ELSE p.memory_limit_mb END)::int AS memory_limit_mb,
+    p.active_testset_id
+FROM problems p
+LEFT JOIN problem_versions pv ON pv.id = p.active_version_id
+WHERE p.slug = sqlc.arg(slug)
+  AND p.published = TRUE
+  AND p.visibility = 'PUBLIC';
 
 -- name: GetPublishedProblemByID :one
 SELECT id, code, slug, title
@@ -82,6 +94,14 @@ FROM problems
 WHERE id = sqlc.arg(id)
   AND published = TRUE
   AND visibility = 'PUBLIC';
+
+-- name: ListActiveSampleManifests :many
+SELECT tcm.ordinal, tcm.input_object_key, tcm.output_object_key
+FROM problems p
+JOIN test_sets ts ON ts.id = p.active_testset_id AND ts.status = 'READY'
+JOIN test_case_manifests tcm ON tcm.testset_id = ts.id AND tcm.is_sample = TRUE
+WHERE p.id = sqlc.arg(problem_id)
+ORDER BY tcm.ordinal;
 
 -- name: ListSampleCases :many
 SELECT ordinal, input_text, expected_output_text

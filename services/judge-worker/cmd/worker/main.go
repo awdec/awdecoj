@@ -144,6 +144,17 @@ func run() error {
 			continue
 		}
 
+		verifyClaim, verifyErr := dataStore.ClaimSolutionVerification(ctx, cfg.LeaseSeconds)
+		if verifyErr != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			logger.Error("claim solution verification", "error", verifyErr)
+		} else if verifyClaim != nil {
+			processSolutionVerification(ctx, logger, cfg, dataStore, judgeClient, cache, verifyClaim, judgeVersion.BuildVersion)
+			continue
+		}
+
 		claimed, err := dataStore.Claim(ctx, cfg.LeaseSeconds, cfg.MaxAttempts)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -220,7 +231,9 @@ func process(
 	heartbeat.Add(1)
 	go func() {
 		defer heartbeat.Done()
-		extendLease(judgeCtx, cfg, logger, dataStore, claimed, markLeaseLost)
+		extendLeaseLoop(judgeCtx, cfg.LeaseSeconds, logger, func(extendCtx context.Context) (bool, error) {
+			return dataStore.ExtendLease(extendCtx, claimed.ID, claimed.ClaimToken, cfg.LeaseSeconds)
+		}, markLeaseLost)
 	}()
 
 	cached, err := loadCachedTestSet(judgeCtx, cache, dataStore, claimed.TestSetID, claimed.TestSetSHA256, claimed.TestSetStorageKey)
@@ -403,15 +416,136 @@ func processSampleRun(
 	logger.Info("sample run finished", "verdict", outcome.Verdict, "cases", len(outcome.Cases))
 }
 
-func extendLease(
-	ctx context.Context,
-	cfg config.Config,
+type verificationStore interface {
+	TestSetManifests(ctx context.Context, testSetID uuid.UUID) ([]store.TestSetManifest, error)
+	ExtendSolutionVerificationLease(ctx context.Context, id uuid.UUID, claimToken pgtype.UUID, leaseSeconds int32) (bool, error)
+	FinishSolutionVerification(ctx context.Context, params store.FinishSolutionVerificationParams) (bool, error)
+}
+
+func processSolutionVerification(
+	parentCtx context.Context,
 	logger *slog.Logger,
-	dataStore submissionStore,
-	claimed *store.ClaimedSubmission,
+	cfg config.Config,
+	dataStore verificationStore,
+	judgeClient runner.Client,
+	cache testSetLoader,
+	claimed *store.ClaimedSolutionVerification,
+	judgeBuildVersion string,
+) {
+	logger = logger.With(
+		"verification_id", claimed.ID,
+		"problem_id", claimed.ProblemID,
+		"testset_id", claimed.TestSetID,
+		"language", claimed.Language,
+	)
+
+	judgeCtx, cancelJudge := context.WithCancel(parentCtx)
+	var (
+		heartbeat sync.WaitGroup
+		lostOnce  sync.Once
+		lostLease = make(chan struct{})
+	)
+	markLeaseLost := func() {
+		lostOnce.Do(func() {
+			close(lostLease)
+			cancelJudge()
+		})
+	}
+
+	heartbeat.Add(1)
+	go func() {
+		defer heartbeat.Done()
+		extendLeaseLoop(judgeCtx, cfg.LeaseSeconds, logger, func(extendCtx context.Context) (bool, error) {
+			return dataStore.ExtendSolutionVerificationLease(extendCtx, claimed.ID, claimed.ClaimToken, cfg.LeaseSeconds)
+		}, markLeaseLost)
+	}()
+
+	cached, err := loadCachedTestSet(judgeCtx, cache, dataStore, claimed.TestSetID, claimed.TestSetSHA256, claimed.TestSetStorageKey)
+	if err != nil {
+		cancelJudge()
+		heartbeat.Wait()
+		logger.Error("load cached test set for verification; lease will expire for retry", "error", err)
+		return
+	}
+	defer cached.Release()
+
+	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
+		Language:      claimed.Language,
+		SourceCode:    claimed.SourceCode,
+		TestCases:     toRunnerTests(cached.Cases),
+		TimeLimitMs:   claimed.TimeLimitMs,
+		MemoryLimitMb: claimed.MemoryLimitMb,
+	})
+	cancelJudge()
+	heartbeat.Wait()
+
+	select {
+	case <-lostLease:
+		logger.Warn("verification lease lost; discarding result")
+		return
+	default:
+	}
+	if parentCtx.Err() != nil {
+		logger.Warn("worker shutting down; leaving verification for retry")
+		return
+	}
+	if judgeErr != nil {
+		logger.Error("solution verification failed; lease will expire for retry", "error", judgeErr)
+		return
+	}
+
+	finishCtx, cancelFinish := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelFinish()
+
+	envVersion := fmt.Sprintf("go-judge-%s/%s", judgeBuildVersion, claimed.Language)
+	if _, err := dataStore.FinishSolutionVerification(finishCtx, store.FinishSolutionVerificationParams{
+		ID:              claimed.ID,
+		ClaimToken:      claimed.ClaimToken,
+		Verdict:         outcome.Verdict,
+		PassedCount:     outcome.PassedCount,
+		TotalCount:      outcome.TotalCount,
+		MaxTimeMs:       outcome.TimeMs,
+		MaxMemoryKb:     outcome.MemoryKb,
+		CompileLog:      outcome.CompileLog,
+		JudgeEnvVersion: &envVersion,
+		Cases:           toVerificationCases(outcome.TestResults),
+	}); err != nil {
+		logger.Error("finish solution verification", "error", err)
+		return
+	}
+	logger.Info("solution verification finished", "verdict", outcome.Verdict, "passed", outcome.PassedCount, "total", outcome.TotalCount)
+}
+
+type verificationCaseJSON struct {
+	Ordinal  int32  `json:"ordinal"`
+	IsSample bool   `json:"isSample"`
+	Verdict  string `json:"verdict"`
+	TimeMs   int32  `json:"timeMs"`
+	MemoryKb int32  `json:"memoryKb"`
+}
+
+func toVerificationCases(results []runner.TestResult) []verificationCaseJSON {
+	out := make([]verificationCaseJSON, 0, len(results))
+	for _, item := range results {
+		out = append(out, verificationCaseJSON{
+			Ordinal:  item.Ordinal,
+			IsSample: item.IsSample,
+			Verdict:  item.Verdict,
+			TimeMs:   item.TimeMs,
+			MemoryKb: item.MemoryKb,
+		})
+	}
+	return out
+}
+
+func extendLeaseLoop(
+	ctx context.Context,
+	leaseSeconds int32,
+	logger *slog.Logger,
+	extendFn func(context.Context) (bool, error),
 	onLeaseLost func(),
 ) {
-	interval := time.Duration(cfg.LeaseSeconds) * time.Second / 3
+	interval := time.Duration(leaseSeconds) * time.Second / 3
 	if interval < time.Second {
 		interval = time.Second
 	}
@@ -424,7 +558,7 @@ func extendLease(
 			return
 		case <-ticker.C:
 			extendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			ok, err := dataStore.ExtendLease(extendCtx, claimed.ID, claimed.ClaimToken, cfg.LeaseSeconds)
+			ok, err := extendFn(extendCtx)
 			cancel()
 			if err != nil || !ok {
 				if err != nil {
@@ -439,10 +573,14 @@ func extendLease(
 	}
 }
 
+type manifestStore interface {
+	TestSetManifests(ctx context.Context, testSetID uuid.UUID) ([]store.TestSetManifest, error)
+}
+
 func loadCachedTestSet(
 	ctx context.Context,
 	cache testSetLoader,
-	dataStore submissionStore,
+	dataStore manifestStore,
 	testSetID uuid.UUID,
 	archiveSHA256 string,
 	storageKey string,

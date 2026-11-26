@@ -2,11 +2,13 @@ package httpserver
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/testset"
 )
 
 func (f *fakeStore) GetUserByUsername(_ context.Context, _ string) (store.User, error) {
@@ -140,4 +142,56 @@ func (f *fakeStore) CreateSubmissionForUser(_ context.Context, params store.Crea
 func (f *fakeStore) CreateSampleRunForUser(_ context.Context, params store.CreateSampleRunForUserParams) (store.SampleRun, error) {
 	f.createSampleRunForUserParams = params
 	return f.createdSampleRun, f.createSampleErr
+}
+
+func (f *fakeStore) ListAdminProblems(_ context.Context, _ store.ListAdminProblemsParams) (store.ListAdminProblemsResult, error) {
+	return store.ListAdminProblemsResult{Items: []store.AdminProblemListItem{}}, nil
+}
+
+func (f *fakeStore) CreateAdminProblem(_ context.Context, _ store.CreateAdminProblemParams) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, nil
+}
+
+func (f *fakeStore) GetAdminProblem(_ context.Context, _ int64) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, store.ErrNotFound
+}
+
+func (f *fakeStore) UpdateAdminProblem(_ context.Context, _ store.UpdateAdminProblemParams) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, store.ErrNotFound
+}
+
+func (f *fakeStore) PublishAdminProblem(_ context.Context, _ int64, _ string) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, store.ErrNotFound
+}
+
+func (f *fakeStore) ArchiveAdminProblem(_ context.Context, _ int64) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, store.ErrNotFound
+}
+
+func (f *fakeStore) UploadAdminProblemTestSetZIP(_ context.Context, _ int64, _ uuid.UUID, _ io.Reader, _ []int32) (store.AdminTestSet, error) {
+	return store.AdminTestSet{}, store.ErrNotFound
+}
+
+func (f *fakeStore) UploadAdminProblemTestSetCases(_ context.Context, _ int64, _ uuid.UUID, _ []testset.Case) (store.AdminTestSet, error) {
+	return store.AdminTestSet{}, store.ErrNotFound
+}
+
+func (f *fakeStore) ActivateAdminProblemTestSet(_ context.Context, _ int64, _ uuid.UUID, _ *[]int32) (store.AdminProblemDetail, error) {
+	return store.AdminProblemDetail{}, store.ErrNotFound
+}
+
+func (f *fakeStore) CreateSolutionVerification(_ context.Context, _ store.CreateSolutionVerificationParams) (store.SolutionVerification, error) {
+	return store.SolutionVerification{}, store.ErrNotFound
+}
+
+func (f *fakeStore) GetSolutionVerification(_ context.Context, _ int64, _ uuid.UUID) (store.SolutionVerification, error) {
+	return store.SolutionVerification{}, store.ErrNotFound
+}
+
+func (f *fakeStore) ListAdminTags(_ context.Context) ([]store.AdminTag, error) {
+	return []store.AdminTag{}, nil
+}
+
+func (f *fakeStore) CreateAdminTag(_ context.Context, _ string, _ uuid.UUID) (store.AdminTag, error) {
+	return store.AdminTag{}, nil
 }
