@@ -18,6 +18,9 @@ import { Route as ProblemsSlugRouteImport } from './routes/problems.$slug'
 import { Route as SubmissionsIndexRouteImport } from './routes/submissions.index'
 import { Route as SubmissionsIdRouteImport } from './routes/submissions.$id'
 import { Route as UsersUsernameRouteImport } from './routes/users.$username'
+import { Route as AdminProblemsIndexRouteImport } from './routes/admin.problems.index'
+import { Route as AdminProblemsIdRouteImport } from './routes/admin.problems.$id'
+import { Route as AdminProblemsNewRouteImport } from './routes/admin.problems.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +67,21 @@ const UsersUsernameRoute = UsersUsernameRouteImport.update({
   path: '/users/$username',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminProblemsIndexRoute = AdminProblemsIndexRouteImport.update({
+  id: '/admin/problems/',
+  path: '/admin/problems/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminProblemsIdRoute = AdminProblemsIdRouteImport.update({
+  id: '/admin/problems/$id',
+  path: '/admin/problems/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminProblemsNewRoute = AdminProblemsNewRouteImport.update({
+  id: '/admin/problems/new',
+  path: '/admin/problems/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +93,9 @@ export interface FileRoutesByFullPath {
   '/users/$username': typeof UsersUsernameRoute
   '/problems/': typeof ProblemsIndexRoute
   '/submissions/': typeof SubmissionsIndexRoute
+  '/admin/problems/$id': typeof AdminProblemsIdRoute
+  '/admin/problems/new': typeof AdminProblemsNewRoute
+  '/admin/problems/': typeof AdminProblemsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +107,9 @@ export interface FileRoutesByTo {
   '/users/$username': typeof UsersUsernameRoute
   '/problems': typeof ProblemsIndexRoute
   '/submissions': typeof SubmissionsIndexRoute
+  '/admin/problems/$id': typeof AdminProblemsIdRoute
+  '/admin/problems/new': typeof AdminProblemsNewRoute
+  '/admin/problems': typeof AdminProblemsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +122,9 @@ export interface FileRoutesById {
   '/users/$username': typeof UsersUsernameRoute
   '/problems/': typeof ProblemsIndexRoute
   '/submissions/': typeof SubmissionsIndexRoute
+  '/admin/problems/$id': typeof AdminProblemsIdRoute
+  '/admin/problems/new': typeof AdminProblemsNewRoute
+  '/admin/problems/': typeof AdminProblemsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +138,9 @@ export interface FileRouteTypes {
     | '/users/$username'
     | '/problems/'
     | '/submissions/'
+    | '/admin/problems/$id'
+    | '/admin/problems/new'
+    | '/admin/problems/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +152,9 @@ export interface FileRouteTypes {
     | '/users/$username'
     | '/problems'
     | '/submissions'
+    | '/admin/problems/$id'
+    | '/admin/problems/new'
+    | '/admin/problems'
   id:
     | '__root__'
     | '/'
@@ -133,6 +166,9 @@ export interface FileRouteTypes {
     | '/users/$username'
     | '/problems/'
     | '/submissions/'
+    | '/admin/problems/$id'
+    | '/admin/problems/new'
+    | '/admin/problems/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +181,9 @@ export interface RootRouteChildren {
   UsersUsernameRoute: typeof UsersUsernameRoute
   ProblemsIndexRoute: typeof ProblemsIndexRoute
   SubmissionsIndexRoute: typeof SubmissionsIndexRoute
+  AdminProblemsIdRoute: typeof AdminProblemsIdRoute
+  AdminProblemsNewRoute: typeof AdminProblemsNewRoute
+  AdminProblemsIndexRoute: typeof AdminProblemsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -212,6 +251,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsersUsernameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/problems/': {
+      id: '/admin/problems/'
+      path: '/admin/problems'
+      fullPath: '/admin/problems/'
+      preLoaderRoute: typeof AdminProblemsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/problems/$id': {
+      id: '/admin/problems/$id'
+      path: '/admin/problems/$id'
+      fullPath: '/admin/problems/$id'
+      preLoaderRoute: typeof AdminProblemsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/problems/new': {
+      id: '/admin/problems/new'
+      path: '/admin/problems/new'
+      fullPath: '/admin/problems/new'
+      preLoaderRoute: typeof AdminProblemsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +285,9 @@ const rootRouteChildren: RootRouteChildren = {
   UsersUsernameRoute: UsersUsernameRoute,
   ProblemsIndexRoute: ProblemsIndexRoute,
   SubmissionsIndexRoute: SubmissionsIndexRoute,
+  AdminProblemsIdRoute: AdminProblemsIdRoute,
+  AdminProblemsNewRoute: AdminProblemsNewRoute,
+  AdminProblemsIndexRoute: AdminProblemsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

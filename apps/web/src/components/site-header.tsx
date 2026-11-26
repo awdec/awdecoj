@@ -7,7 +7,7 @@ import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 
 export function SiteHeader() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, canManageProblems, logout } = useAuth();
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -47,6 +47,15 @@ export function SiteHeader() {
               >
                 提交记录
               </Link>
+              {canManageProblems && (
+                <Link
+                  to="/admin/problems"
+                  className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
+                  activeProps={{ className: "bg-accent text-foreground" }}
+                >
+                  出题后台
+                </Link>
+              )}
               {isAdmin && (
                 <Link
                   to="/admin/invitations"

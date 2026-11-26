@@ -2,7 +2,8 @@
 
 现代化在线判题系统，已打通 **题库 → 登录 → 代码编辑 → 提交 → 真实沙箱判题 → SSE 状态推送 → 结果与个人统计** 完整链路。
 
-- 当前基线：**V0.3 已验收，V0.4 G0–G2 已完成**，下一任务为 **G3 管理端题库 API 与标程验题**。
+- 当前基线：**V0.4（G0–G4）已完成验收**，下一阶段为 **V0.5（H0–H4）分级队列与重判系统**。
+- V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
 - V0.2 规格与验收：[`modern_oj_v0_2_spec.md`](./ToDoList/modern_oj_v0_2_spec.md) · [`RELEASE_V0_2.md`](./docs/RELEASE_V0_2.md) · [`ADR-0001`](./docs/adr/0001-queue-and-realtime-in-v0-2.md)
 - V0.1 规格与记录：[`modern_oj_demo_v0_1_spec.md`](./ToDoList/modern_oj_demo_v0_1_spec.md) · [`DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
@@ -20,7 +21,7 @@
 - **真实判题**：独立 Worker 原子认领、租约续期与故障恢复，通过 go-judge 编译运行，支持 AC/WA/TLE/MLE/RE/OLE/CE/SE 与脱敏测试点明细。
 - **提交与自测**：提交历史、筛选、代码回填、公开样例与自定义短输入沙箱自测；SSE 实时状态推送，断连自动降级轮询。
 - **基础设施**：PostgreSQL 权威状态、Redis 共享限流与事件广播、全链路 `X-Request-ID`、内网 Prometheus 指标、生产双层 Compose 拓扑。
-- **V0.4 G0–G2**：本地 `file://` 与 S3/MinIO 私有对象存储、题目/测试集版本、56 点幂等归档、ZIP 安全解析，以及 Worker 内容寻址缓存。正式提交按绑定测试集判题，缓存具备 singleflight、摘要校验、引用保护和 LRU 清理；样例自测仅读取公开样例 manifest。
+- **V0.4（G0–G4）**：本地 `file://` 与 S3/MinIO 私有对象存储、题目/测试集不可变版本、`P1001`–`P1008` 56 点幂等归档、ZIP 安全解析、Worker CAS 缓存、`/admin/problems` 可视化出题工作台（Markdown+KaTeX 实时预览、拖拽上传、脱敏 manifest、公开发布/归档）与 `go-judge` 标程一键验题；公开端严格过滤 `PUBLIC` 题目且不泄露隐藏测试点。
 
 历史匿名提交与自测已在 V0.3 迁移中统一归档至内置 `admin` 账号。
 

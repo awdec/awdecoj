@@ -6,6 +6,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAdmin: boolean;
+  canManageProblems: boolean;
   login: (params: LoginParams) => Promise<AuthUser>;
   register: (params: RegisterParams) => Promise<AuthUser>;
   logout: () => Promise<void>;

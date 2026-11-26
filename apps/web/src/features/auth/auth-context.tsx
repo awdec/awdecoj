@@ -48,6 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: user ?? null,
       isLoading,
       isAdmin: user?.roles.includes("admin") ?? false,
+      canManageProblems:
+        (user?.roles.includes("admin") || user?.roles.includes("problem_setter")) ?? false,
       login: handleLogin,
       register: handleRegister,
       logout: handleLogout,
