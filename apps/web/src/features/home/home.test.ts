@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { JudgeActivityBucket } from "./api";
 import { greeting, pickRecommendations } from "./recommend";
-import { localHour, pulseBars, totals } from "./pulse-math";
+import { localHour, pulseSeries, totals } from "./pulse-math";
 import type { ProblemSummary } from "@/features/problems/types";
 
 function problem(
@@ -61,9 +61,21 @@ describe("judge pulse helpers", () => {
     { hour: "2026-11-26T12:00:00Z", finished: 16, accepted: 9 },
   ];
 
-  it("scales bar heights by square root so quiet hours stay visible", () => {
-    const bars = pulseBars(buckets);
-    expect(bars.map((b) => b.height)).toEqual([0, 50, 100]);
+  it("uses one linear scale and a weighted pass rate for both series", () => {
+    const { points, peak, rate } = pulseSeries(buckets);
+    expect(points.map((p) => p.finishedY)).toEqual([104, 80, 8]);
+    expect(points.map((p) => p.acceptedY)).toEqual([104, 98, 50]);
+    expect(peak?.finished).toBe(16);
+    expect(rate).toBe("50.0%");
+  });
+
+  it("does not invent a peak or rate when there are no judgments", () => {
+    for (const input of [[], buckets.slice(0, 1)]) {
+      const { points, peak, rate } = pulseSeries(input);
+      expect(rate).toBe("—");
+      expect(peak).toBeUndefined();
+      expect(points.every((p) => Number.isFinite(p.x) && p.finishedY === 104)).toBe(true);
+    }
   });
 
   it("sums totals and renders hours in local time", () => {

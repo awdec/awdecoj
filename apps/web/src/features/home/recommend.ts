@@ -1,7 +1,7 @@
 import type { Difficulty, ProblemSummary } from "@/features/problems/types";
 
-export const RECOMMENDATION_COUNT = 6;
-export const RECENT_SUBMISSION_COUNT = 6;
+export const RECOMMENDATION_COUNT = 5;
+export const RECENT_SUBMISSION_COUNT = 5;
 export const DRAFT_COUNT = 4;
 
 // Untouched problems first, easiest first, so the next step is always within reach.

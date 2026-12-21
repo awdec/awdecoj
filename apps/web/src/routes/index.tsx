@@ -4,7 +4,7 @@ import { ArrowUpRight, Code2, Flame, ListChecks, Sparkles } from "lucide-react";
 import { useMemo } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/features/auth/use-auth";
 import { listDrafts } from "@/features/editor/draft";
 import { getJudgeActivity } from "@/features/home/api";
@@ -68,8 +68,8 @@ function HomePage() {
   const buckets = activityQuery.data?.buckets ?? [];
 
   return (
-    <div className="animate-rise space-y-6">
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="home-dashboard animate-rise flex h-full flex-col gap-4">
+      <section className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-xs text-primary">
             {new Date().toLocaleDateString("zh-CN", {
@@ -81,13 +81,6 @@ function HomePage() {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
             {greeting(new Date().getHours())}，{user?.displayName}
           </h1>
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-            从上次停下的地方继续，或者挑一道没做过的题热身。按{" "}
-            <kbd className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]">
-              Ctrl K
-            </kbd>{" "}
-            随时搜索。
-          </p>
         </div>
         <dl className="grid grid-cols-4 gap-3 text-sm sm:gap-4">
           <Stat label="已解决" value={stats?.solvedProblems} />
@@ -97,22 +90,21 @@ function HomePage() {
         </dl>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="shrink-0 p-4 pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Code2 className="size-4 text-primary" aria-hidden="true" />
               继续未完草稿
             </CardTitle>
-            <CardDescription>只保存在当前浏览器，换设备不会同步。</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto p-4 pt-0">
             {drafts.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
                 还没有未完成的草稿。打开任意题目开始写代码，这里就会出现「继续」入口。
               </p>
             ) : (
-              <ul className="grid gap-3 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {drafts.slice(0, DRAFT_COUNT).map((draft) => {
                   const problem = problemsBySlug.get(draft.slug);
                   return (
@@ -120,7 +112,7 @@ function HomePage() {
                       <Link
                         to="/problems/$slug"
                         params={{ slug: draft.slug }}
-                        className="flex h-full flex-col gap-2 rounded-lg border border-border/70 bg-muted/15 px-4 py-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
+                        className="flex h-full flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/15 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5"
                       >
                         <span className="flex items-center justify-between gap-2 text-sm font-medium">
                           <span className="truncate">{problem?.title ?? draft.slug}</span>
@@ -129,12 +121,12 @@ function HomePage() {
                             aria-hidden="true"
                           />
                         </span>
-                        <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                          <span>{problem?.code ?? draft.slug}</span>
+                        <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                          <span className="truncate">{problem?.code ?? draft.slug}</span>
                           <Badge variant="outline" className="font-mono text-[10px]">
                             {languageLabels[draft.language]}
                           </Badge>
-                          <span className="ml-auto">
+                          <span className="ml-auto shrink-0">
                             {formatTime(new Date(draft.updatedAt).toISOString())}
                           </span>
                         </span>
@@ -147,34 +139,47 @@ function HomePage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Flame className="size-4 text-primary" aria-hidden="true" />
               全站判题脉搏
             </CardTitle>
-            <CardDescription>
-              {activityQuery.data ? `当前排队 ${activityQuery.data.queued} 条` : "加载中…"}
-            </CardDescription>
+            {activityQuery.data && (
+              <Badge className="bg-primary/10 text-primary">
+                排队中 {activityQuery.data.queued}
+              </Badge>
+            )}
           </CardHeader>
-          <CardContent>{buckets.length > 0 ? <JudgePulse buckets={buckets} /> : null}</CardContent>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto p-4 pt-0">
+            {buckets.length ? (
+              <JudgePulse buckets={buckets} />
+            ) : (
+              <p className="grid min-h-40 place-items-center text-sm text-muted-foreground">
+                {activityQuery.isPending
+                  ? "加载中…"
+                  : activityQuery.isError
+                    ? "判题统计暂时不可用"
+                    : "暂无判题记录"}
+              </p>
+            )}
+          </CardContent>
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="shrink-0 p-4 pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="size-4 text-primary" aria-hidden="true" />
               推荐题单
             </CardTitle>
-            <CardDescription>你还没做过的题，从简单到难。</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto p-4 pt-0">
             {problemsQuery.isLoading ? (
               <p className="text-sm text-muted-foreground">加载中…</p>
             ) : recommendations.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
                 题库里的题你都尝试过了。
               </p>
             ) : (
@@ -184,7 +189,7 @@ function HomePage() {
                     <Link
                       to="/problems/$slug"
                       params={{ slug: problem.slug }}
-                      className="flex items-center gap-3 py-2.5 text-sm transition-colors hover:text-primary"
+                      className="flex items-center gap-3 py-2 text-sm transition-colors hover:text-primary"
                     >
                       <span className="w-14 shrink-0 font-mono text-xs text-muted-foreground">
                         {problem.code}
@@ -196,25 +201,24 @@ function HomePage() {
                 ))}
               </ul>
             )}
-            <Link to="/problems" className="mt-3 inline-block text-xs text-primary hover:underline">
+            <Link to="/problems" className="mt-2 inline-block text-xs text-primary hover:underline">
               查看全部题目 →
             </Link>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
+        <Card className="flex min-h-0 flex-col">
+          <CardHeader className="shrink-0 p-4 pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <ListChecks className="size-4 text-primary" aria-hidden="true" />
               近期提交
             </CardTitle>
-            <CardDescription>最近 {RECENT_SUBMISSION_COUNT} 条。</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto p-4 pt-0">
             {recentQuery.isLoading ? (
               <p className="text-sm text-muted-foreground">加载中…</p>
             ) : (recentQuery.data?.items.length ?? 0) === 0 ? (
-              <p className="rounded-lg border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
                 还没有提交。从左边的推荐开始吧。
               </p>
             ) : (
@@ -224,7 +228,7 @@ function HomePage() {
                     <Link
                       to="/submissions/$id"
                       params={{ id: submission.id }}
-                      className="flex items-center gap-3 py-2.5 text-sm"
+                      className="flex items-center gap-3 py-2 text-sm"
                     >
                       {submission.verdict ? <VerdictBadge verdict={submission.verdict} /> : null}
                       <span className="min-w-0 flex-1 truncate">{submission.problem.title}</span>
@@ -241,7 +245,7 @@ function HomePage() {
             )}
             <Link
               to="/submissions"
-              className="mt-3 inline-block text-xs text-primary hover:underline"
+              className="mt-2 inline-block text-xs text-primary hover:underline"
             >
               查看全部提交 →
             </Link>

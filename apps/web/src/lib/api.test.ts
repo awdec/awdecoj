@@ -54,6 +54,14 @@ describe("getHealth", () => {
     await expect(getHealth()).rejects.toBeInstanceOf(ApiRequestError);
   });
 
+  it("shows a retry hint when the service provides no error message", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse({}, { ok: false, status: 503 })));
+    await expect(getHealth()).rejects.toMatchObject({
+      status: 503,
+      message: "请求失败，请稍后重试。",
+    });
+  });
+
   it("rejects malformed payloads instead of trusting the server", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockResponse({ status: "ok" })));
 

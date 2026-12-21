@@ -19,7 +19,7 @@ function RootLayout() {
   return (
     <AuthProvider>
       <TooltipProvider delayDuration={200}>
-        <div className="relative flex min-h-dvh flex-col">
+        <div className="relative flex min-h-dvh flex-col has-[.problem-library]:h-dvh has-[.home-dashboard]:h-dvh has-[.admin-problems-library]:h-dvh has-[.submissions-library]:h-dvh">
           <a
             href="#main-content"
             className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:absolute focus:top-3 focus:left-3"
@@ -34,20 +34,12 @@ function RootLayout() {
           <CommandPalette />
           <main
             id="main-content"
-            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14"
+            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:min-h-0 has-[.home-dashboard]:py-4 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4"
           >
             <AuthGuard>
               <Outlet />
             </AuthGuard>
           </main>
-          <footer className="relative z-10 border-t border-border/60">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <span>Modern OJ · V1.0 · 训练总览与命令面板</span>
-              <span className="font-mono tracking-tight">
-                React · Go · PostgreSQL · Redis · go-judge
-              </span>
-            </div>
-          </footer>
         </div>
       </TooltipProvider>
     </AuthProvider>
@@ -97,7 +89,7 @@ function NotFound() {
       <p className="font-mono text-sm text-primary">404</p>
       <h1 className="mt-3 text-2xl font-semibold tracking-tight">页面不存在</h1>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-        你访问的地址不在当前 Modern OJ 的公开路由范围内。
+        请检查网址，或返回题库继续练习。
       </p>
       <Button asChild className="mt-6">
         <Link to="/problems">返回题库</Link>

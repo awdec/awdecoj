@@ -58,7 +58,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (!response.ok) {
     const body = await readError(response);
     throw new ApiRequestError(
-      body.error?.message ?? `API 请求失败（HTTP ${response.status}）`,
+      body.error?.message ?? "请求失败，请稍后重试。",
       response.status,
       body.error?.code,
     );

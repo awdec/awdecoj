@@ -1,7 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Braces, LogOut, Search, User } from "lucide-react";
 
-import { ApiStatus } from "@/components/api-status";
 import { openCommandPalette } from "@/components/command-palette-items";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/features/auth/use-auth";
@@ -18,13 +17,13 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-4 sm:gap-8">
-          <Link to="/" className="group flex items-center gap-2.5">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4 xl:gap-8">
+          <Link to="/" aria-label="Modern OJ" className="group flex shrink-0 items-center gap-2.5">
             <span className="flex size-9 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary shadow-[0_0_28px_-10px_var(--primary)] transition-colors group-hover:bg-primary/15">
               <Braces className="size-5" aria-hidden="true" />
             </span>
-            <span className="flex flex-col leading-none">
+            <span className="hidden flex-col leading-none sm:flex">
               <span className="text-sm font-semibold tracking-tight">Modern OJ</span>
               <span className="mt-1 text-[10px] tracking-[0.22em] text-muted-foreground uppercase">
                 Judge System
@@ -33,7 +32,10 @@ export function SiteHeader() {
           </Link>
 
           {user && (
-            <nav className="flex items-center gap-1" aria-label="主导航">
+            <nav
+              className="flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
+              aria-label="主导航"
+            >
               <Link
                 to="/"
                 className="rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:px-3 sm:py-2 sm:text-sm"
@@ -93,7 +95,7 @@ export function SiteHeader() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 max-sm:[&_button]:px-2">
           {user && (
             <Button
               variant="outline"
@@ -110,14 +112,13 @@ export function SiteHeader() {
               </kbd>
             </Button>
           )}
-          <ApiStatus />
           <ThemeToggle />
           {user ? (
             <div className="flex items-center gap-2">
               <Button asChild variant="ghost" size="sm" className="gap-1.5">
                 <Link to="/users/$username" params={{ username: user.username }}>
                   <User className="size-4" />
-                  <span className="hidden sm:inline">{user.displayName}</span>
+                  <span className="hidden max-w-28 truncate sm:inline">{user.displayName}</span>
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" onClick={handleLogout} title="登出">
