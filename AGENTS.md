@@ -6,7 +6,7 @@
 2. `ToDoList/modern_oj_v0_2_spec.md`（V0.2 实施规格，已完成）
 3. `ToDoList/modern_oj_demo_v0_1_spec.md`（Demo V0.1 基线规格，已完成）
 4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
-5. `docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
+5. `docs/RELEASE_V1_0_1.md`、`docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
 
 ## 本机 Stable 与 Dev
 
@@ -21,7 +21,7 @@ Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F
 - **V0.4（G0–G4，已完成）**：S3/MinIO 与本地 `file://` 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目不可变版本化、可视化出题工作台 `/admin/problems` 与 `go-judge` 标程验题（详见 `docs/RELEASE_V0_4.md`）
 - **V0.5（H0–H4，已完成）**：Outbox + Redis Streams 分级队列（`contest > realtime > rejudge`）、单条/整题重判、历次评测留痕 `judge_attempts`、`float_eps` 比较器、`/admin/rejudge` 与 `/admin/system`（详见 `docs/RELEASE_V0_5.md`）
 - **V1.0（R0–R4，已完成验收 · `v1.0.0`）**：训练总览首页 `/`、`Ctrl/Cmd + K` 命令面板、`GET /api/v1/stats/judge-activity`、首屏体积门禁（`≤ 250 KiB gzip`）、单用户在途/日提交配额与前后端白名单 XSS 清洗、PostgreSQL 三角色最小权限拆分（`oj_migrator` / `oj_app` / `oj_worker`）与 `go-judge` 红队回归、PostgreSQL + 对象存储跨介质 SHA-256 联合备份恢复演练与 Prometheus 告警规则、混合负载压测与三浏览器 Core Web Vitals 达标签收（详见 `docs/RELEASE_V1_0.md` 与 `ToDoList/2026-11-26/v1_0_implementation_plan.md`）
-- **V1.0.1（P0，当前基线 · `v1.0.1`）**：本机双环境与会话隔离、题库多标签筛选与动态分页、编辑器/首页/提交流程修复、提交及样例运行写入时可见性加固、本机最小权限迁移与目标配置发布（详见 `report/2026-12-22/p0_workspace_review.md`）
+- **V1.0.1（P0，当前基线 · `v1.0.1`）**：本机双环境与会话隔离、题库多标签筛选与动态分页、编辑器/首页/提交流程修复、提交及样例运行写入时可见性加固、本机最小权限迁移与目标配置发布（详见 `docs/RELEASE_V1_0_1.md` 与 `report/2026-12-22/v1_0_1_stable_verification.md`）
 - **V1.1（下一阶段，当前暂停）**：ICPC 比赛系统与封榜榜单（已在 V0.4/V0.5 预留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 优先级与重判观察者钩子）
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。

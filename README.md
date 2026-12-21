@@ -4,7 +4,8 @@
 
 - 当前基线：**V1.0.1（P0，`v1.0.1`）**；V1.0（R0–R4，`v1.0.0`）已完成验收；**V1.1 ICPC 比赛系统暂停**。
 - V1.0 发行与运维手册：[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) · [`v1_0_implementation_plan.md`](./ToDoList/2026-11-26/v1_0_implementation_plan.md)
-- V1.0.1 修复范围与验收：[`p0_workspace_plan.md`](./ToDoList/2026-12-22/p0_workspace_plan.md) · [`p0_workspace_review.md`](./report/2026-12-22/p0_workspace_review.md)
+- V1.0.1 发布与 Stable 验收：[`RELEASE_V1_0_1.md`](./docs/RELEASE_V1_0_1.md) · [`v1_0_1_stable_verification.md`](./report/2026-12-22/v1_0_1_stable_verification.md)
+- V1.0.1 修复范围与 Dev 验收：[`p0_workspace_plan.md`](./ToDoList/2026-12-22/p0_workspace_plan.md) · [`p0_workspace_review.md`](./report/2026-12-22/p0_workspace_review.md)
 - V0.5 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md) · [`ADR-0002`](./docs/adr/0002-tiered-streams-and-rejudge.md)
 - V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
@@ -129,11 +130,12 @@ make env-status
 | **V0.4** | `G0–G4` | 私有对象存储、题目/测试集不可变版本、ZIP 安全上传、CAS 缓存与出题后台 | 已完成（[`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)） |
 | **V0.5** | `H0–H4` | Outbox + Redis Streams 分级队列、单条/整题重判、`judge_attempts` 与 `float_eps` | 已完成（[`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md)） |
 | **V1.0** | `R0–R4` | 训练总览首页、命令面板、配额与 XSS 防护、最小权限与红队、联合灾备与正式签收 | **已完成（[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md)）** |
-| **V1.0.1** | `P0` | 双环境隔离、多标签题库与页面体验修复、写入可见性加固、本机最小权限发布 | **当前基线（[`P0 验收记录`](./report/2026-12-22/p0_workspace_review.md)）** |
+| **V1.0.1** | `P0` | 双环境隔离、多标签题库与页面体验修复、写入可见性加固、本机最小权限发布 | **当前基线（[`RELEASE_V1_0_1.md`](./docs/RELEASE_V1_0_1.md)）** |
 | **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 暂停 |
 
 ## 运维与架构文档
 
+- [V1.0.1 发布验收记录](./docs/RELEASE_V1_0_1.md)
 - [V1.0 发布验收与运维交付手册](./docs/RELEASE_V1_0.md)
 - [判题威胁模型与原生 Ubuntu 加固清单](./docs/runbooks/judge-threat-model-and-hardening.md)
 - [PostgreSQL + 对象存储联合备份恢复与迁移回滚手册](./docs/runbooks/backup-restore-and-rollback.md)
