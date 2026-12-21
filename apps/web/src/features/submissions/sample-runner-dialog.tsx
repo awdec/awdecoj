@@ -125,7 +125,7 @@ export function SampleRunnerDialog({
             </div>
             <span className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <ShieldCheck className="size-3.5 text-success" aria-hidden="true" />
-              沙箱隔离 · 独立限流 5 次/分钟
+              每分钟最多运行 5 次
             </span>
           </div>
 
@@ -176,7 +176,7 @@ export function SampleRunnerDialog({
                 <VerdictBadge verdict={activeResult.verdict} />
               ) : (
                 <span className="text-[11px] text-muted-foreground">
-                  {busy ? "正在等待沙箱返回结果…" : "运行结果将显示在下方"}
+                  {busy ? "正在运行样例…" : "运行结果将显示在下方"}
                 </span>
               )}
             </div>
@@ -191,7 +191,7 @@ export function SampleRunnerDialog({
                 <Play aria-hidden="true" />
               )}
               {busy
-                ? "沙箱运行中…"
+                ? "运行中…"
                 : activeResult
                   ? "重新运行"
                   : mode === "custom"

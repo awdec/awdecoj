@@ -1,4 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
+import { indentWithTab } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
@@ -110,9 +112,11 @@ export default function CodeEditor({
         basicSetup,
         languageCompartmentRef.current.of([]),
         EditorState.tabSize.of(4),
+        indentUnit.of("    "),
         themeCompartmentRef.current.of(initialThemeRef.current === "dark" ? oneDark : []),
         editorTheme,
         keymap.of([
+          indentWithTab,
           {
             key: "Mod-Enter",
             run: () => {

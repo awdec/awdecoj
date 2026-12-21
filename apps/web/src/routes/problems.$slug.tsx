@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   ArrowRight,
   Clock3,
   FileText,
@@ -13,7 +12,6 @@ import {
   SearchX,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,12 +32,12 @@ import {
   saveSplitRatio,
 } from "@/features/editor/preferences";
 import { getProblem } from "@/features/problems/api";
-import { DifficultyBadge } from "@/features/problems/difficulty-badge";
+import { ProblemHeading } from "@/features/problems/problem-heading";
 import { ProblemStatement } from "@/features/problems/problem-statement";
 import { SampleBlock } from "@/features/problems/sample-block";
 import { getStarterCode } from "@/features/problems/starter";
 import type { ProblemDetail } from "@/features/problems/types";
-import { createSampleRun, createSubmission } from "@/features/submissions/api";
+import { createSampleRun, createSubmission, listSubmissions } from "@/features/submissions/api";
 import { ProblemSubmissionsPanel } from "@/features/submissions/problem-submissions-panel";
 import { isTerminalSubmissionStatus, useSubmissionQuery } from "@/features/submissions/queries";
 import { SampleRunnerDialog } from "@/features/submissions/sample-runner-dialog";
@@ -88,20 +86,12 @@ function ProblemPage() {
                 : "请稍后重试。"}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/problems">
-              <ArrowLeft aria-hidden="true" />
-              返回题库
-            </Link>
+        {!notFound ? (
+          <Button size="sm" onClick={() => void query.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            重试
           </Button>
-          {!notFound ? (
-            <Button size="sm" onClick={() => void query.refetch()}>
-              <RefreshCw aria-hidden="true" />
-              重试
-            </Button>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     );
   }
@@ -140,6 +130,20 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
   const isDesktop = useMediaQuery("(min-width: 1024px)");
 
   const activeSubmissionQuery = useSubmissionQuery(submissionId);
+  const solvedQuery = useQuery({
+    queryKey: ["submissions", "solved", userId, problem.slug],
+    queryFn: async ({ signal }) => {
+      const { items } = await listSubmissions(
+        { scope: "mine", problemSlug: problem.slug, verdict: "AC", page: 1, pageSize: 1 },
+        signal,
+      );
+      return items.some((item) => item.status === "FINISHED" && item.verdict === "AC");
+    },
+  });
+  const solved =
+    solvedQuery.data === true ||
+    (activeSubmissionQuery.data?.status === "FINISHED" &&
+      activeSubmissionQuery.data.verdict === "AC");
 
   const createSubmissionMutation = useMutation({
     mutationFn: () => createSubmission({ problemId: problem.id, language, sourceCode: source }),
@@ -204,10 +208,8 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       setSaving(false);
     }, 350);
 
-    return () => {
-      window.clearTimeout(timer);
-      setSaving(false);
-    };
+    // 下一次输入只会推迟保存，取消旧定时器不代表草稿已经写入。
+    return () => window.clearTimeout(timer);
   }, [userId, problem.slug, language, source, draftEnabled]);
 
   useEffect(() => {
@@ -261,6 +263,8 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         restoredLang,
       );
       setSavedAt(saved?.updatedAt ?? null);
+      setStorageError(saved === null);
+      setSaving(false);
     }
     setMobileView("code");
   }
@@ -377,40 +381,8 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
 
   return (
     <div className="animate-rise space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground">
-          <Link to="/problems">
-            <ArrowLeft aria-hidden="true" />
-            返回题库
-          </Link>
-        </Button>
-        <Badge variant="outline" className="border-primary/25 text-primary">
-          V0.2 · C++20 / Python 3 沙箱判题
-        </Badge>
-      </div>
-
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="font-mono text-[10px]">
-              {problem.code}
-            </Badge>
-            <DifficultyBadge difficulty={problem.difficulty} />
-            <span className="text-[10px] text-muted-foreground">
-              {problem.samples.length} 个公开样例
-            </span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            {problem.title}
-          </h1>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {problem.tags.map((tag) => (
-              <Badge key={tag} variant="secondary" className="text-[10px] font-normal">
-                {tag}
-              </Badge>
-            ))}
-          </div>
-        </div>
+        <ProblemHeading problem={problem} solved={solved} />
 
         <div className="flex flex-wrap items-center gap-4">
           <Limit icon={Clock3} label="时间限制" value={`${problem.timeLimitMs} ms`} />
@@ -483,9 +455,6 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
                     我的提交
                   </button>
                 </div>
-                <span className="text-[10px] text-muted-foreground">
-                  {leftTab === "statement" ? "Markdown · KaTeX 公式" : "当前会话历史"}
-                </span>
               </CardHeader>
 
               <CardContent className="space-y-8 pt-6">
@@ -588,9 +557,8 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         errorMessage={submitError}
       />
 
-      <p className="rounded-lg border border-dashed border-border/70 bg-card/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-        题面、样例与限制来自 PostgreSQL 公开 API；隐藏测试点只存在于服务端。支持 C++20 与 Python 3
-        沙箱判题，桌面端可拖拽分栏分隔条调整宽度（双击复位）。
+      <p className="hidden text-xs text-muted-foreground lg:block">
+        拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局。
       </p>
     </div>
   );
@@ -599,9 +567,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
 function ProblemSkeleton() {
   return (
     <div className="space-y-6" aria-label="题目加载中">
-      <Skeleton className="h-8 w-24" />
       <div className="space-y-3">
-        <Skeleton className="h-5 w-40" />
         <Skeleton className="h-9 w-2/3 max-w-md" />
         <Skeleton className="h-4 w-56" />
       </div>

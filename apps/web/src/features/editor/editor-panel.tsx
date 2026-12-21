@@ -10,7 +10,6 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -109,9 +108,6 @@ export function EditorPanel({
                 );
               })}
             </div>
-            <Badge variant="outline" className="hidden font-mono text-[10px] sm:inline-flex">
-              CodeMirror 6
-            </Badge>
           </div>
 
           <div className="flex items-center gap-1">
@@ -220,41 +216,52 @@ export function EditorPanel({
           </Suspense>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/60 bg-muted/10 px-4 py-2 text-[11px] text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {!draftEnabled ? (
-              <span>公用设备模式 · 不保存草稿</span>
-            ) : storageError ? (
-              <span className="inline-flex items-center gap-1.5 text-warning">
-                <TriangleAlert className="size-3" aria-hidden="true" />
-                无法保存草稿
-              </span>
-            ) : saving ? (
-              <span>正在保存草稿…</span>
-            ) : savedAt ? (
-              <span>草稿已保存 {formatTime(savedAt)}</span>
-            ) : (
-              <span>草稿自动保存到本机</span>
-            )}
-            {onDraftEnabledChange ? (
-              <>
-                <span className="text-border" aria-hidden="true">
-                  /
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onDraftEnabledChange(!draftEnabled)}
-                  className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  {draftEnabled ? "关闭保存" : "开启保存"}
-                </button>
-              </>
-            ) : null}
+        <div
+          role="group"
+          aria-label="编辑器状态"
+          className="@container border-t border-border/60 bg-muted/10 px-4 py-2 text-[11px] leading-4 text-muted-foreground"
+        >
+          <div className="grid items-center gap-x-3 gap-y-1 @min-[21rem]:grid-cols-[1fr_auto] @min-[40rem]:grid-cols-[auto_1fr_auto]">
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <div className="w-[12em] shrink-0 tabular-nums">
+                {!draftEnabled ? (
+                  <span>公用设备模式 · 不保存草稿</span>
+                ) : storageError ? (
+                  <span className="inline-flex items-center gap-1.5 text-warning">
+                    <TriangleAlert className="size-3" aria-hidden="true" />
+                    无法保存草稿
+                  </span>
+                ) : saving ? (
+                  <span>正在保存草稿…</span>
+                ) : savedAt ? (
+                  <span>草稿已保存 {formatTime(savedAt)}</span>
+                ) : (
+                  <span>草稿自动保存到本机</span>
+                )}
+              </div>
+              {onDraftEnabledChange ? (
+                <>
+                  <span className="text-border" aria-hidden="true">
+                    /
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onDraftEnabledChange(!draftEnabled)}
+                    className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {draftEnabled ? "关闭保存" : "开启保存"}
+                  </button>
+                </>
+              ) : null}
+            </div>
+            <span className="hidden whitespace-nowrap @min-[21rem]:col-span-2 @min-[21rem]:row-start-2 @min-[21rem]:inline @min-[40rem]:col-span-1 @min-[40rem]:row-start-auto @min-[40rem]:text-center">
+              Tab 缩进 · Shift+Tab 反缩进 · Esc 后按 Tab 移出焦点
+            </span>
+            <span className="w-[19ch] whitespace-nowrap font-mono text-[10px] tabular-nums @min-[21rem]:text-right">
+              {sourceBytes.toLocaleString("zh-CN")} /{" "}
+              {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
+            </span>
           </div>
-          <span className="font-mono text-[10px] tabular-nums">
-            {sourceBytes.toLocaleString("zh-CN")} /{" "}
-            {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
-          </span>
         </div>
 
         <div className="flex flex-col gap-4 border-t border-border/60 bg-gradient-to-br from-primary/[0.045] via-transparent to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between">

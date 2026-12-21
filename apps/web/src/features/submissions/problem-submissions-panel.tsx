@@ -11,7 +11,7 @@ import { getSubmission, listSubmissions } from "./api";
 import { languageLabels, type Language, type Verdict } from "./types";
 import { VerdictBadge } from "./verdict-badge";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 5;
 
 export interface ProblemSubmissionsPanelProps {
   problemSlug: string;
