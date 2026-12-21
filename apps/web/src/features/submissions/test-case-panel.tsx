@@ -10,14 +10,6 @@ export function TestCasePanel({ results }: { results: Submission["testResults"] 
 
   return (
     <div className="space-y-2.5" aria-label="测试点明细">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">
-          测试点明细（共 {results.length} 个，全部测试点均已运行）
-        </p>
-        <span className="text-[10px] text-muted-foreground">
-          隐藏测试点仅公开状态与资源占用，不下发输入输出
-        </span>
-      </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {results.map((item) => (
           <div

@@ -59,8 +59,8 @@ function SubmissionPage() {
       <div className="mx-auto max-w-3xl space-y-6" aria-label="提交加载中">
         <Skeleton className="h-8 w-28" />
         <div className="space-y-2">
-          <Skeleton className="h-4 w-72" />
           <Skeleton className="h-9 w-48" />
+          <Skeleton className="h-4 w-72" />
         </div>
         <Skeleton className="h-72 w-full" />
         <Skeleton className="h-64 w-full" />
@@ -128,16 +128,10 @@ function SubmissionPage() {
             返回题库
           </Link>
         </Button>
-        <Badge variant="outline" className="border-primary/30 text-primary">
-          V0.2 · go-judge 真实判题
-        </Badge>
       </div>
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
-          <p className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground break-all uppercase">
-            submission / {submission.id}
-          </p>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">提交详情</h1>
           <p className="text-sm text-muted-foreground">
             {submission.problem.title} · {submission.language.toUpperCase()} ·{" "}
@@ -205,7 +199,7 @@ function SubmissionPage() {
         isJudging={rejudgeMutation.isPending || !isTerminalSubmissionStatus(submission.status)}
       />
 
-      <SubmissionResult submission={submission} />
+      <SubmissionResult submission={submission} detailPage />
 
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border/60 py-4">
@@ -234,9 +228,7 @@ function SubmissionPage() {
             返回题目
           </Link>
         </Button>
-        <p className="text-[10px] text-muted-foreground">
-          仅创建者与管理员可读取；源码保存在服务端，隐藏测试点不会下发。
-        </p>
+        <p className="text-[10px] text-muted-foreground">只有提交者和管理员可以查看源代码。</p>
       </div>
     </div>
   );

@@ -5,11 +5,12 @@ import { History, LoaderCircle, RefreshCw, RotateCcw, Ban } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pagination } from "@/components/ui/pagination";
+import { cn } from "@/lib/utils";
 import {
   cancelAdminSubmission,
   listAdminProblems,
@@ -46,6 +47,20 @@ function AdminRejudgePage() {
   const [batchPage, setBatchPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<"problem-rejudge" | "cancel" | null>(null);
+  const [refreshSpin, setRefreshSpin] = useState(false);
+
+  // Local APIs can respond in milliseconds; keep the spin visible long enough to perceive.
+  async function handleBatchRefresh() {
+    if (refreshSpin) return;
+    setRefreshSpin(true);
+    const started = Date.now();
+    try {
+      await batchesQuery.refetch();
+    } finally {
+      const elapsed = Date.now() - started;
+      setTimeout(() => setRefreshSpin(false), Math.max(0, 500 - elapsed));
+    }
+  }
 
   // Every problem must be reachable here: a single page would silently hide all but the first 50.
   const problemsQuery = useQuery({
@@ -130,9 +145,6 @@ function AdminRejudgePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">重判中心</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            发起整题批量重判、单条提交重判/取消，并比对历次评测结果与耗时变动。
-          </p>
         </div>
         <Button variant="outline" size="sm" asChild>
           <Link to="/admin/system">查看队列监控</Link>
@@ -154,9 +166,6 @@ function AdminRejudgePage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">整题批量重判</CardTitle>
-            <CardDescription>
-              归档旧评测记录至 `judge_attempts`，并以低优 `rejudge` 队列重跑该题所有未取消提交。
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
@@ -201,9 +210,6 @@ function AdminRejudgePage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">单条提交操作与历史对比</CardTitle>
-            <CardDescription>
-              输入提交 UUID，可直接重判、取消滞留任务或对比历次 `judge_attempts`。
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
@@ -264,15 +270,18 @@ function AdminRejudgePage() {
         <CardHeader className="flex-row items-center justify-between">
           <div>
             <CardTitle className="text-base">重判批次列表</CardTitle>
-            <CardDescription>实时展示批量重判完成度与激活测试集关联。</CardDescription>
           </div>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => void batchesQuery.refetch()}
+            disabled={refreshSpin}
+            onClick={() => void handleBatchRefresh()}
           >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <RefreshCw
+              className={cn("size-3.5", refreshSpin && "animate-spin")}
+              aria-hidden="true"
+            />
             刷新
           </Button>
         </CardHeader>

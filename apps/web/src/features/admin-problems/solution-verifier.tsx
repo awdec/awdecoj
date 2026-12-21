@@ -68,12 +68,9 @@ export function SolutionVerifier({ problemId, activeTestsetId, testSets }: Solut
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <FlaskConical className="size-4 text-primary" aria-hidden="true" />
-          标程沙箱验题（go-judge）
+          标程验题
         </CardTitle>
-        <CardDescription>
-          将标程发送至独立 Judge Worker 在 go-judge
-          沙箱中执行目标测试集，返回真实通过率与耗时/内存水位。
-        </CardDescription>
+        <CardDescription>用标程运行所选测试集，查看通过率、耗时和内存占用。</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -137,7 +134,7 @@ export function SolutionVerifier({ problemId, activeTestsetId, testSets }: Solut
             onClick={() => verifyMutation.mutate()}
           >
             {isRunning ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
-            {isRunning ? "沙箱验题中…" : "一键运行标程验题"}
+            {isRunning ? "验题中…" : "一键运行标程验题"}
           </Button>
         </div>
 

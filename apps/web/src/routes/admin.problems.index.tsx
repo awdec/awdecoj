@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { listAdminProblems } from "@/features/admin-problems/api";
@@ -13,6 +13,7 @@ import type { ProblemVisibility } from "@/features/admin-problems/types";
 import { VisibilityBadge } from "@/features/admin-problems/visibility-badge";
 import { useAuth } from "@/features/auth/use-auth";
 import { DifficultyBadge } from "@/features/problems/difficulty-badge";
+import { fitPageSize } from "@/features/problems/page-size";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 export const Route = createFileRoute("/admin/problems/")({
@@ -33,12 +34,34 @@ function AdminProblemsListPage() {
   const debouncedQuery = useDebouncedValue(queryText, 250);
   const [visibility, setVisibility] = useState<"ALL" | ProblemVisibility>("ALL");
   const [page, setPage] = useState(1);
+  const listArea = useRef<HTMLDivElement>(null);
+  const [pageSize, setPageSize] = useState(0);
+
+  // Measure available height and fit as many rows as possible — avoids both
+  // scrollbars and large empty gaps regardless of viewport size.
+  useLayoutEffect(() => {
+    const area = listArea.current;
+    if (!area) return;
+    function measure(element: HTMLDivElement) {
+      const style = getComputedStyle(element);
+      const size = fitPageSize(
+        element.getBoundingClientRect().height,
+        parseFloat(style.minHeight),
+        parseFloat(style.rowGap),
+      );
+      setPageSize(size);
+    }
+    measure(area);
+    const observer = new ResizeObserver(() => measure(area));
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
 
   const problemsQuery = useQuery({
-    queryKey: ["admin-problems", page, debouncedQuery, visibility],
+    queryKey: ["admin-problems", page, debouncedQuery, visibility, pageSize],
     queryFn: ({ signal }) =>
-      listAdminProblems({ page, pageSize: 20, query: debouncedQuery, visibility }, signal),
-    enabled: canManageProblems,
+      listAdminProblems({ page, pageSize, query: debouncedQuery, visibility }, signal),
+    enabled: canManageProblems && pageSize > 0,
   });
 
   if (!canManageProblems) {
@@ -48,15 +71,10 @@ function AdminProblemsListPage() {
   const data = problemsQuery.data;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">出题后台</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            管理草稿、题目版本、私有 ZIP 测试集、标程验题与发布可见性
-          </p>
-        </div>
-        <Button asChild>
+    <div className="admin-problems-library flex h-full flex-col gap-4">
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-2xl font-semibold">出题后台</h1>
+        <Button asChild size="sm">
           <Link to="/admin/problems/new">
             <Plus className="size-4" aria-hidden="true" />
             新建题目
@@ -64,9 +82,8 @@ function AdminProblemsListPage() {
         </Button>
       </div>
 
-      <Card>
-        <CardHeader className="space-y-4">
-          <CardTitle className="text-base">题目列表</CardTitle>
+      <Card className="flex min-h-0 flex-1 flex-col">
+        <CardHeader className="shrink-0 space-y-3 p-4 pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -101,41 +118,43 @@ function AdminProblemsListPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
-          {problemsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">加载中…</p>
-          ) : problemsQuery.isError ? (
-            <p className="text-sm text-destructive">
-              {problemsQuery.error instanceof Error
-                ? problemsQuery.error.message
-                : "加载题目列表失败"}
-            </p>
-          ) : !data || data.items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">暂无符合条件的题目</p>
-          ) : (
-            <>
-              <div className="space-y-2.5">
+        <CardContent className="flex min-h-0 flex-1 flex-col p-4 pt-0">
+          <div
+            ref={listArea}
+            className="flex min-h-[var(--row-height)] flex-1 flex-col gap-2 overflow-y-auto [--row-height:6.5rem] sm:[--row-height:4.25rem]"
+          >
+            {problemsQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">加载中…</p>
+            ) : problemsQuery.isError ? (
+              <p className="text-sm text-destructive">
+                {problemsQuery.error instanceof Error
+                  ? problemsQuery.error.message
+                  : "加载题目列表失败"}
+              </p>
+            ) : !data || data.items.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">暂无符合条件的题目</p>
+            ) : (
+              <div className="flex flex-col gap-2">
                 {data.items.map((item) => (
                   <Link
                     key={item.id}
                     to="/admin/problems/$id"
                     params={{ id: String(item.id) }}
                     data-testid="admin-problem-row"
-                    className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card/40 p-4 transition-colors hover:border-primary/40 hover:bg-card/80 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-card/40 p-2.5 transition-colors hover:border-primary/40 hover:bg-card/80 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant="outline" className="font-mono text-[11px]">
                           {item.code}
                         </Badge>
                         <VisibilityBadge visibility={item.visibility} />
                         <DifficultyBadge difficulty={item.difficulty} />
-                        <span className="font-mono text-xs text-muted-foreground">
-                          /{item.slug}
-                        </span>
+                        <span className="truncate text-sm font-medium">{item.title}</span>
                       </div>
-                      <p className="truncate text-base font-medium">{item.title}</p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="font-mono">/{item.slug}</span>
+                        <span>·</span>
                         <span>题面 v{item.activeVersionNum || 1}</span>
                         <span>·</span>
                         <span>
@@ -149,20 +168,24 @@ function AdminProblemsListPage() {
                         </span>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" asChild>
+                    <Button variant="outline" size="sm" asChild className="shrink-0">
                       <span>进入工作台</span>
                     </Button>
                   </Link>
                 ))}
               </div>
-
-              {data.totalPages > 1 ? (
-                <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
-              ) : null}
-            </>
-          )}
+            )}
+          </div>
         </CardContent>
       </Card>
+
+      <div className="h-8 shrink-0">
+        <Pagination
+          page={data?.page ?? 1}
+          totalPages={data?.totalPages ?? 1}
+          onPageChange={setPage}
+        />
+      </div>
     </div>
   );
 }

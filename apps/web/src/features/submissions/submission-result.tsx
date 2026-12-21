@@ -13,13 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -60,9 +54,6 @@ export function SubmissionDialog({
       <DialogContent className="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="shrink-0 border-b border-border/60 bg-muted/10 px-5 py-4 pr-12">
           <DialogTitle className="text-sm">提交判题结果</DialogTitle>
-          <DialogDescription className="text-[11px]">
-            判题状态将实时更新，关闭弹窗不会中断提交
-          </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {errorMessage ? (
@@ -166,10 +157,12 @@ export function SubmissionCard({
 }
 
 export function SubmissionResult({
+  detailPage = false,
   submission,
   showDetailLink = false,
   className,
 }: {
+  detailPage?: boolean;
   submission: Submission;
   showDetailLink?: boolean;
   className?: string;
@@ -207,32 +200,34 @@ export function SubmissionResult({
             <Badge variant="secondary" className="font-mono text-[10px]">
               {languageLabels[submission.language] ?? submission.language}
             </Badge>
-            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-              {submission.id}
-            </span>
+            {!detailPage ? (
+              <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                {submission.id}
+              </span>
+            ) : null}
           </div>
-          <CardTitle className="text-sm font-medium">
-            {submission.status === "FINISHED"
-              ? "本次判题已完成"
-              : submission.status === "CANCELLED"
-                ? "本次提交已由管理员取消"
-                : submission.status === "COMPILING"
-                  ? "正在沙箱中编译 / 语法检查"
-                  : submission.status === "RUNNING"
-                    ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
-                    : active
-                      ? "判题进行中"
-                      : "已进入判题队列"}
-          </CardTitle>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {submission.status === "PENDING"
-              ? "提交已持久化到 PostgreSQL，正在等待 Judge Worker 认领。"
-              : submission.status === "CANCELLED"
-                ? "该任务已移出判题队列；如需重新评测，可由管理员触发单条重判。"
-                : active
-                  ? "Worker 正在受限 go-judge 沙箱中编译代码并逐个运行测试点。"
-                  : "结果与脱敏测试点摘要已写入数据库，刷新页面或稍后重新打开仍可查看。"}
-          </p>
+          {submission.status !== "FINISHED" ? (
+            <>
+              <CardTitle className="text-sm font-medium">
+                {submission.status === "CANCELLED"
+                  ? "本次提交已由管理员取消"
+                  : submission.status === "COMPILING"
+                    ? "正在编译或检查语法"
+                    : submission.status === "RUNNING"
+                      ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
+                      : active
+                        ? "判题进行中"
+                        : "已进入判题队列"}
+              </CardTitle>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {submission.status === "PENDING"
+                  ? "代码已提交，正在排队等待评测。"
+                  : submission.status === "CANCELLED"
+                    ? "该任务已移出判题队列；如需重新评测，可由管理员触发单条重判。"
+                    : "评测进度会自动更新，无需刷新页面。"}
+              </p>
+            </>
+          ) : null}
         </CardHeader>
 
         <CardContent className="space-y-5 pt-5">
@@ -243,7 +238,7 @@ export function SubmissionResult({
           />
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Metric label="Verdict" value={submission.verdict ?? "—"} mono />
+            <Metric label="评测结果" value={submission.verdict ?? "—"} mono />
             <Metric
               label="通过测试点"
               value={
@@ -310,8 +305,8 @@ function Timeline({
   const isCancelled = status === "CANCELLED";
   // A cancelled run has no meaningful stage: every step stays neutral and the last one explains why.
   const steps = [
-    { key: "QUEUED", label: "已排队", hint: "任务已入库" },
-    { key: "COMPILING", label: "编译预检", hint: "隔离沙箱编译" },
+    { key: "QUEUED", label: "已排队", hint: "等待评测" },
+    { key: "COMPILING", label: "编译检查", hint: "检查代码" },
     {
       key: "RUNNING",
       label: "运行测试",
@@ -320,7 +315,7 @@ function Timeline({
     },
     isCancelled
       ? { key: "CANCELLED", label: "已取消", hint: "管理员已将任务移出队列" }
-      : { key: "FINISHED", label: "已完成", hint: "结果已落库" },
+      : { key: "FINISHED", label: "已完成", hint: "结果已保存" },
   ];
 
   const activeStageIndex =

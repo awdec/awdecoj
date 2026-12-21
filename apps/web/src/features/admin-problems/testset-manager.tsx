@@ -386,9 +386,9 @@ export function TestSetManager({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">测试集版本与脱敏清单检视</CardTitle>
+          <CardTitle className="text-base">测试集版本与用例清单</CardTitle>
           <CardDescription>
-            只展示字节数、SHA-256 摘要与公开样例标记，隐藏测试点输入输出不返回给前端。
+            清单显示文件大小、SHA-256 摘要和公开样例标记。隐藏测试点的输入和输出不可见。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

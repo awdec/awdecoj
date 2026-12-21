@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Database, Layers, RefreshCw } from "lucide-react";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAdminQueueOverview } from "@/features/admin-problems/api";
 import { useAuth } from "@/features/auth/use-auth";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/system")({
   component: AdminSystemPage,
@@ -21,6 +23,21 @@ function AdminSystemPage() {
     enabled: canManageProblems,
     refetchInterval: 3000,
   });
+
+  const [refreshSpin, setRefreshSpin] = useState(false);
+
+  // Local APIs can respond in milliseconds; keep the spin visible long enough to perceive.
+  async function handleRefresh() {
+    if (refreshSpin) return;
+    setRefreshSpin(true);
+    const started = Date.now();
+    try {
+      await overviewQuery.refetch();
+    } finally {
+      const elapsed = Date.now() - started;
+      setTimeout(() => setRefreshSpin(false), Math.max(0, 500 - elapsed));
+    }
+  }
 
   if (!canManageProblems) {
     return <div className="py-12 text-center text-destructive">权限不足</div>;
@@ -45,9 +62,13 @@ function AdminSystemPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void overviewQuery.refetch()}
+            disabled={refreshSpin}
+            onClick={() => void handleRefresh()}
           >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <RefreshCw
+              className={cn("size-3.5", refreshSpin && "animate-spin")}
+              aria-hidden="true"
+            />
             刷新
           </Button>
         </div>

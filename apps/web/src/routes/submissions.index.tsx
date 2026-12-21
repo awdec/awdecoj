@@ -20,7 +20,7 @@ export const Route = createFileRoute("/submissions/")({
   component: SubmissionsPage,
 });
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 10;
 
 function SubmissionsPage() {
   const { isAdmin } = useAuth();
@@ -61,18 +61,10 @@ function SubmissionsPage() {
   }
 
   return (
-    <div className="animate-rise space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="submissions-library animate-rise flex h-full flex-col gap-4">
+      <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
-          <Badge variant="outline" className="border-primary/25 bg-primary/5 text-primary">
-            {effectiveScope === "all" ? "全站提交（管理员视角）" : "当前账号专属"}
-          </Badge>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">提交记录</h1>
-          <p className="text-sm text-muted-foreground">
-            {effectiveScope === "all"
-              ? "展示全站用户的判题提交记录，支持按题目、语言与判题结果筛选。"
-              : "展示当前登录账号创建的全部判题提交，支持按题目、语言与判题结果筛选。"}
-          </p>
         </div>
         {isAdmin ? (
           <div className="flex items-center gap-2">
@@ -102,7 +94,7 @@ function SubmissionsPage() {
         ) : null}
       </div>
 
-      <Card className="bg-card/60">
+      <Card className="shrink-0 bg-card/60">
         <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-center">
           <Input
             value={problemSlug}
@@ -156,29 +148,31 @@ function SubmissionsPage() {
       </Card>
 
       {query.isPending ? (
-        <div className="space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
         </div>
       ) : !query.data || query.data.items.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-            <History className="size-8 text-muted-foreground/50" aria-hidden="true" />
-            <div className="space-y-1">
-              <p className="text-sm font-medium">暂无匹配的提交记录</p>
-              <p className="text-xs text-muted-foreground">
-                前往题库选择一道题目并提交 C++20 或 Python 3 代码，记录将自动显示在这里。
-              </p>
-            </div>
-            <Button size="sm" asChild className="mt-2">
-              <Link to="/problems">浏览题库</Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+              <History className="size-8 text-muted-foreground/50" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">暂无匹配的提交记录</p>
+                <p className="text-xs text-muted-foreground">
+                  前往题库选择一道题目并提交 C++20 或 Python 3 代码，记录将自动显示在这里。
+                </p>
+              </div>
+              <Button size="sm" asChild className="mt-2">
+                <Link to="/problems">浏览题库</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       ) : (
-        <div className="space-y-4">
-          <div className="overflow-hidden rounded-xl border border-border/70 bg-card/60">
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border/70 bg-card/60">
             <div className="divide-y divide-border/60">
               {query.data.items.map((item) => (
                 <div
@@ -234,12 +228,14 @@ function SubmissionsPage() {
             </div>
           </div>
 
-          <Pagination
-            page={query.data.page}
-            totalPages={query.data.totalPages}
-            onPageChange={setPage}
-          />
-        </div>
+          <div className="h-8 shrink-0">
+            <Pagination
+              page={query.data.page}
+              totalPages={query.data.totalPages}
+              onPageChange={setPage}
+            />
+          </div>
+        </>
       )}
     </div>
   );
