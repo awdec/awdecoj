@@ -177,6 +177,54 @@ class LocalEnvironment(unittest.TestCase):
             self.assertIn(f"-cgroup-prefix=myoj-{name}-judge", args.args)
             self.assertEqual(args.kwargs["settings"]["JUDGE_ADDR"], local.addr("judge"))
 
+    def test_temporary_quota_only_during_dev_verification(self):
+        dev = env.Local(self.repo, "dev")
+        path = dev.home / "config/api.env"
+        path.write_text("SUBMIT_DAILY_QUOTA=200\n")
+        for failure in (None, KeyboardInterrupt, RuntimeError):
+            with patch.object(dev, "run") as run, patch.object(dev, "wait"), \
+                 patch.object(dev, "active", return_value=True):
+                def verify():
+                    with dev.verification_api():
+                        if failure:
+                            raise failure()
+                if failure:
+                    with self.assertRaises(failure):
+                        verify()
+                else:
+                    verify()
+                launches = [c.args for c in run.call_args_list if c.args[0] == "systemd-run"]
+                self.assertEqual(len(launches), 2)
+                self.assertIn("SUBMIT_DAILY_QUOTA=0", launches[0])
+                self.assertNotIn("SUBMIT_DAILY_QUOTA=0", launches[1])
+                for args in launches:
+                    self.assertIn("myoj-dev-api.service", args)
+                    self.assertIn("--property=EnvironmentFile=" + str(path), args)
+                self.assertEqual(path.read_text(), "SUBMIT_DAILY_QUOTA=200\n")
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "run") as run, self.assertRaises(ValueError):
+            with stable.verification_api():
+                self.fail()
+        run.assert_not_called()
+
+    def test_verification_never_sleeps_through_daily_quota(self):
+        import runpy
+        from unittest.mock import Mock
+        from urllib.error import HTTPError
+        for name in ("verify-judge", "verify-concurrency"):
+            retry = runpy.run_path(str(env.ROOT / ("scripts/" + name + ".py")))["open_with_retry"]
+            def limited(seconds):
+                return HTTPError("http://localhost", 429, "limited", {"Retry-After": str(seconds)}, None)
+            opener = Mock()
+            with patch("time.sleep") as sleep:
+                opener.open.side_effect = [limited(7200)]
+                with self.assertRaisesRegex(RuntimeError, "7200"):
+                    retry(opener, "test")
+                sleep.assert_not_called()
+                opener.open.side_effect = [limited(3), "ok"]
+                self.assertEqual(retry(opener, "test"), "ok")
+                sleep.assert_called_once_with(3)
+
     def test_visibility_regression_uses_only_dev_database(self):
         dev = env.Local(self.repo, "dev")
         with patch.object(dev, "run") as run, patch.object(dev, "active", return_value=True), \
@@ -184,7 +232,8 @@ class LocalEnvironment(unittest.TestCase):
             dev.dispatch("verify")
         checks = [call for call in run.call_args_list if call.args[:2] == ("go", "test")]
         self.assertEqual(len(checks), 1)
-        self.assertIn("^(TestPostgresProblemHiddenAtWrite|TestPostgresListProblemsTagIntersection)$", checks[0].args)
+        self.assertIn("^(TestPostgresProblemHiddenAtWrite|TestPostgresListProblemsTagIntersection|TestBackupObjectSyncRestoreAndCrossMediaReconcile)$", checks[0].args)
+        self.assertIn("./apps/api/cmd/backup-tool", checks[0].args)
         self.assertEqual(checks[0].kwargs["extra"]["REQUIRE_DB_TESTS"], "1")
         self.assertTrue(checks[0].kwargs["extra"]["TEST_DATABASE_URL"] == dev.settings["DATABASE_URL"])
         stable = env.Local(self.repo, "stable")

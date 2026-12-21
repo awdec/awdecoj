@@ -29,6 +29,7 @@ function AdminProblemNewPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [timeLimitMs, setTimeLimitMs] = useState(1000);
   const [memoryLimitMb, setMemoryLimitMb] = useState(256);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [statementMd, setStatementMd] = useState(
     "## 题目描述\n\n给定两个整数 $a$ 和 $b$，输出它们的和。\n\n## 输入格式\n\n一行两个整数 $a,b$。\n\n## 输出格式\n\n输出一个整数表示答案。",
   );
@@ -146,7 +147,11 @@ function AdminProblemNewPage() {
 
           <TagSelector selected={tags} onChange={setTags} />
 
-          <StatementEditor value={statementMd} onChange={setStatementMd} />
+          <StatementEditor
+            onUploadingChange={setUploadingImage}
+            value={statementMd}
+            onChange={setStatementMd}
+          />
 
           {createMutation.error instanceof Error ? (
             <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -160,7 +165,7 @@ function AdminProblemNewPage() {
             </Button>
             <Button
               type="button"
-              disabled={createMutation.isPending}
+              disabled={uploadingImage || createMutation.isPending}
               onClick={() => createMutation.mutate()}
             >
               {createMutation.isPending ? "创建中…" : "创建草稿并进入工作台"}

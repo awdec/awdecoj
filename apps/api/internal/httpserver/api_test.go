@@ -61,6 +61,11 @@ func (f *fakeStore) ListProblems(_ context.Context, params store.ListProblemsPar
 	return f.listResult, f.listErr
 }
 
+func (f *fakeStore) GetPublishedStatement(ctx context.Context, slug string) (string, error) {
+	problem, err := f.GetProblem(ctx, slug)
+	return problem.StatementMD, err
+}
+
 func (f *fakeStore) GetProblem(_ context.Context, _ string) (store.ProblemDetail, error) {
 	return f.problem, f.problemErr
 }

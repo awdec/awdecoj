@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies } from "./admin-session";
+import { getAdminCookies, registerRegularUser } from "./admin-session";
 
 test("admin creates draft problem with KaTeX preview, uploads cases, verifies solution, publishes and archives", async ({
   page,
@@ -28,11 +28,41 @@ test("admin creates draft problem with KaTeX preview, uploads cases, verifies so
   await page.getByLabel("URL Slug").fill(slug);
   await page.getByLabel("题目标题").fill(title);
   await page.getByLabel("题面 Markdown").fill("## 题目描述\n\n计算 $a + b$。");
-  await expect(page.getByTestId("statement-preview").locator(".katex")).toBeVisible();
+  await expect(
+    page.getByTestId("statement-preview").locator(".katex"),
+  ).toBeVisible();
 
+  const image = page
+    .getByTestId("statement-preview")
+    .getByRole("img", { name: "示意图" });
+  const png = await page
+    .getByTestId("statement-preview")
+    .locator(".katex")
+    .first()
+    .screenshot();
+  await page
+    .getByLabel("选择题面图片")
+    .setInputFiles({ name: "示意图.png", mimeType: "image/png", buffer: png });
+  await expect
+    .poll(() =>
+      image.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const imagePath = await image.getAttribute("src");
+  expect(imagePath).toMatch(/^\/api\/v1\/statement-images\/[0-9a-f]{64}\.png$/);
   await page.getByRole("button", { name: "创建草稿并进入工作台" }).click();
   await expect(page).toHaveURL(/\/admin\/problems\/\d+/);
   await expect(page.getByText("草稿 DRAFT")).toBeVisible();
+  await expect(image).toHaveAttribute("src", imagePath!);
+
+  const userContext = await browser.newContext();
+  const userPage = await userContext.newPage();
+  expect((await userContext.request.get(imagePath!)).status()).toBe(401);
+  await userPage.goto("/admin/problems");
+  await expect(userPage).toHaveURL(/\/login/);
+  await registerRegularUser(browser, userPage, "g4");
+  const publicImagePath = imagePath + "?problem=" + slug;
+  expect((await userContext.request.get(publicImagePath)).status()).toBe(404);
 
   // Create testset from inline cases (1 public sample + 1 hidden case) and activate.
   await page.getByRole("tab", { name: "测试集与样例" }).click();
@@ -65,24 +95,31 @@ test("admin creates draft problem with KaTeX preview, uploads cases, verifies so
 
   await page.goto(`/problems/${slug}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await userPage.goto(`/problems/${slug}`);
+  const publishedImage = userPage.getByRole("img", { name: "示意图" });
+  await expect(publishedImage).toHaveAttribute("src", publicImagePath);
+  await expect
+    .poll(() =>
+      publishedImage.evaluate(
+        (node) => (node as HTMLImageElement).naturalWidth,
+      ),
+    )
+    .toBeGreaterThan(0);
   await expect(page.getByText("10 20")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("SECRET_E2E_CASE");
-
-  // Unauthenticated visitor cannot access /admin/problems.
-  const userContext = await browser.newContext();
-  const userPage = await userContext.newPage();
-  await userPage.goto("/admin/problems");
-  await expect(userPage).toHaveURL(/\/login/);
-  await userContext.close();
 
   // Archive problem so it no longer appears on public problem detail.
   await page.goto("/admin/problems");
   await page.getByLabel("搜索后台题目").fill(code);
-  const targetRow = page.getByTestId("admin-problem-row").filter({ hasText: code });
+  const targetRow = page
+    .getByTestId("admin-problem-row")
+    .filter({ hasText: code });
   await expect(targetRow).toBeVisible();
   await targetRow.click();
   await page.getByRole("button", { name: "归档下线" }).click();
   await expect(page.getByText("已归档 ARCHIVED")).toBeVisible();
+  expect((await userContext.request.get(publicImagePath)).status()).toBe(404);
+  await userContext.close();
 
   await page.goto(`/problems/${slug}`);
   await expect(page.getByText("题目不存在")).toBeVisible();

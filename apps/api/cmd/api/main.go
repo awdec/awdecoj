@@ -78,6 +78,7 @@ func run() error {
 	}
 
 	apiServer := httpserver.NewServer(httpserver.Options{
+		Objects:            objects,
 		Logger:             logger,
 		Version:            version.Version,
 		Store:              dataStore,

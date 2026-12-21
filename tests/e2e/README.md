@@ -30,6 +30,7 @@ make test-e2e
 - C++20 / Python 3 真实 AC 提交、SSE 状态推送、提交详情与跨账号隔离；
 - CE 编译日志及 16 KiB 截断；
 - 移动端题面/代码 Tab；
+- 出题工作台真实上传 PNG、草稿预览、匿名拒绝、普通用户发布前不可读、发布后显示和归档后不可读（`g4-admin-problems.spec.ts`，每个浏览器额外注册一个普通用户）；
 - 题库页不加载 CodeMirror / KaTeX；
 - `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
 - 训练总览首页四块内容与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）。

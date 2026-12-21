@@ -6,12 +6,28 @@ import "katex/dist/katex.min.css";
 
 import { rehypeSanitizeProblemMarkdown, rehypeVerifyNoUnsafe, sanitizeUrl } from "@/lib/sanitize";
 
-export function ProblemStatement({ markdown }: { markdown: string }) {
+export function ProblemStatement({
+  markdown,
+  problemSlug,
+}: {
+  markdown: string;
+  problemSlug?: string;
+}) {
   return (
     <div className="problem-prose">
       <ReactMarkdown
         skipHtml
-        urlTransform={sanitizeUrl}
+        urlTransform={(value, key) => {
+          const safe = sanitizeUrl(value);
+          if (
+            key === "src" &&
+            problemSlug &&
+            /^\/api\/v1\/statement-images\/[a-f0-9]{64}\.(png|jpg)$/.test(safe)
+          ) {
+            return safe + "?problem=" + encodeURIComponent(problemSlug);
+          }
+          return safe;
+        }}
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
           rehypeSanitizeProblemMarkdown,

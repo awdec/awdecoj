@@ -1,13 +1,124 @@
 openapi: "3.1.0"
 info:
   title: "Modern OJ Public API"
-  version: "1.0.1"
-  description: "Modern OJ V1.0.1 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。涵盖实名认证与邀请码、题库与在线样例自测、双语言真实判题与 SSE、私有测试包与出题工作台、分级队列与重判、全站判题吞吐统计及单用户提交配额门禁。"
+  version: "1.0.2"
+  description: "Modern OJ V1.0.2 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。涵盖实名认证与邀请码、题库与在线样例自测、双语言真实判题与 SSE、私有测试包与出题工作台、分级队列与重判、全站判题吞吐统计及单用户提交配额门禁。"
 servers:
   -
     url: "http://127.0.0.1:8080"
     description: "本地开发 API 服务"
 paths:
+  "/api/v1/admin/statement-images":
+    post:
+      operationId: "uploadStatementImage"
+      summary: "出题人或管理员上传 PNG/JPEG 原始文件，最大 5 MiB、800 万像素、单边 8192 像素"
+      requestBody:
+        required: true
+        content:
+          "image/png":
+            schema:
+              type: "string"
+              format: "binary"
+          "image/jpeg":
+            schema:
+              type: "string"
+              format: "binary"
+      responses:
+        "201":
+          description: "返回可插入题面 Markdown 的站内相对地址"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/StatementImage"
+        "400":
+          description: "读取失败"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "需要登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: "无权上传"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: "图片过大"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: "格式不支持或内容损坏"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "上传过于频繁"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "图片存储不可用"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/statement-images/{name}":
+    get:
+      operationId: "getStatementImage"
+      summary: "登录后获取题面图片，出题人和管理员可预览未发布图片"
+      parameters:
+        -
+          name: "name"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        -
+          name: "problem"
+          in: "query"
+          description: "普通用户必填，当前公开题目的 slug"
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "题面图片"
+          content:
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+            "image/jpeg":
+              schema:
+                type: "string"
+                format: "binary"
+        "401":
+          description: "需要登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "图片不存在或不可见"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "图片存储不可用"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/api/v1/auth/register":
     post:
       operationId: "register"
@@ -1669,6 +1780,12 @@ components:
       name: "oj_session"
       description: "HttpOnly 登录会话 Cookie，服务端数据库仅保存其 SHA-256 摘要。"
   schemas:
+    StatementImage:
+      type: "object"
+      required: ["url"]
+      properties:
+        url:
+          type: "string"
     HealthResponse:
       type: "object"
       additionalProperties: false

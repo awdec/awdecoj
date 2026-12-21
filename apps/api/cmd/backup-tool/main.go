@@ -21,6 +21,7 @@ import (
 
 	"github.com/awdec/modern-oj/apps/api/internal/config"
 	"github.com/awdec/modern-oj/internal/objstore"
+	sqldb "github.com/awdec/modern-oj/internal/store/db"
 )
 
 type objectRecord struct {
@@ -197,6 +198,21 @@ func syncBackup(ctx context.Context, pool *pgxpool.Pool, objects objstore.Store,
 		}
 	}
 
+	imageKeys, err := sqldb.New(pool).ListStatementImageKeys(ctx)
+	if err != nil {
+		return fmt.Errorf("list statement images: %w", err)
+	}
+	for _, key := range imageKeys {
+		rec, err := copyFromStore(ctx, objects, key, objectsDir)
+		if err != nil {
+			return fmt.Errorf("backup statement image %q: %w", key, err)
+		}
+		if rec.SHA256 != strings.TrimSuffix(filepath.Base(key), filepath.Ext(key)) {
+			return fmt.Errorf("statement image checksum mismatch: %q", key)
+		}
+		seenKeys[key] = rec
+	}
+
 	// Capture any remaining files under file:// object storage root (e.g., pending/archived uploads).
 	if objCfg.Driver == "" || objCfg.Driver == "file" {
 		if _, err := os.Stat(objCfg.FileRoot); err == nil {
@@ -338,6 +354,17 @@ func reconcileBackup(ctx context.Context, pool *pgxpool.Pool, objects objstore.S
 		relObj := filepath.ToSlash(filepath.Join("objects", filepath.FromSlash(rec.Key)))
 		if _, ok := shaEntries[relObj]; !ok {
 			return fmt.Errorf("manifest.sha256 missing backed-up object %q", relObj)
+		}
+	}
+
+	imageKeys, err := sqldb.New(pool).ListStatementImageKeys(ctx)
+	if err != nil {
+		return fmt.Errorf("list restored statement images: %w", err)
+	}
+	for _, key := range imageKeys {
+		digest := strings.TrimSuffix(filepath.Base(key), filepath.Ext(key))
+		if err := verifyTargetObject(ctx, objects, manifestByKey, key, digest, -1); err != nil {
+			return fmt.Errorf("verify statement image %q: %w", key, err)
 		}
 	}
 

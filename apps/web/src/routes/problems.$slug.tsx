@@ -460,7 +460,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
               <CardContent className="space-y-8 pt-6">
                 {leftTab === "statement" ? (
                   <>
-                    <ProblemStatement markdown={problem.statementMd} />
+                    <ProblemStatement markdown={problem.statementMd} problemSlug={problem.slug} />
 
                     <div className="space-y-5 border-t border-border/60 pt-6">
                       <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">

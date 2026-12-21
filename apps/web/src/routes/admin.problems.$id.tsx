@@ -94,6 +94,7 @@ function AdminProblemWorkbench({
   const [tags, setTags] = useState<string[]>(problem.tags);
   const [timeLimitMs, setTimeLimitMs] = useState(problem.timeLimitMs);
   const [memoryLimitMb, setMemoryLimitMb] = useState(problem.memoryLimitMb);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [statementMd, setStatementMd] = useState(problem.statementMd);
 
   const saveMutation = useMutation({
@@ -157,7 +158,9 @@ function AdminProblemWorkbench({
             type="button"
             variant="outline"
             size="sm"
-            disabled={publishMutation.isPending || problem.visibility === "CONTEST_ONLY"}
+            disabled={
+              uploadingImage || publishMutation.isPending || problem.visibility === "CONTEST_ONLY"
+            }
             onClick={() => {
               onNotice(null);
               publishMutation.mutate("CONTEST_ONLY");
@@ -168,7 +171,9 @@ function AdminProblemWorkbench({
           <Button
             type="button"
             size="sm"
-            disabled={publishMutation.isPending || problem.visibility === "PUBLIC"}
+            disabled={
+              uploadingImage || publishMutation.isPending || problem.visibility === "PUBLIC"
+            }
             onClick={() => {
               onNotice(null);
               publishMutation.mutate("PUBLIC");
@@ -181,7 +186,9 @@ function AdminProblemWorkbench({
             type="button"
             variant="destructive"
             size="sm"
-            disabled={archiveMutation.isPending || problem.visibility === "ARCHIVED"}
+            disabled={
+              uploadingImage || archiveMutation.isPending || problem.visibility === "ARCHIVED"
+            }
             onClick={() => {
               onNotice(null);
               archiveMutation.mutate();
@@ -273,12 +280,16 @@ function AdminProblemWorkbench({
 
               <TagSelector selected={tags} onChange={setTags} />
 
-              <StatementEditor value={statementMd} onChange={setStatementMd} />
+              <StatementEditor
+                onUploadingChange={setUploadingImage}
+                value={statementMd}
+                onChange={setStatementMd}
+              />
 
               <div className="flex justify-end">
                 <Button
                   type="button"
-                  disabled={saveMutation.isPending}
+                  disabled={uploadingImage || saveMutation.isPending}
                   onClick={() => {
                     onNotice(null);
                     saveMutation.mutate();
@@ -314,6 +325,7 @@ function AdminProblemWorkbench({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={uploadingImage}
                     onClick={() => {
                       setStatementMd(ver.statementMd);
                       setTimeLimitMs(ver.timeLimitMs);

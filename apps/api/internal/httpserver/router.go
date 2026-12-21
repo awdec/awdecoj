@@ -14,11 +14,13 @@ import (
 	"github.com/awdec/modern-oj/apps/api/internal/ratelimit"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
+	"github.com/awdec/modern-oj/internal/objstore"
 	"github.com/awdec/modern-oj/internal/redisclient"
 )
 
 // Options configures the HTTP handler.
 type Options struct {
+	Objects            objstore.Store
 	Logger             *slog.Logger
 	Version            string
 	Store              store.Store
@@ -40,6 +42,9 @@ type Options struct {
 }
 
 type Server struct {
+	objects              objstore.Store
+	imageLimiter         *ratelimit.Limiter
+	imageSlots           chan struct{}
 	logger               *slog.Logger
 	version              string
 	store                store.Store
@@ -87,6 +92,9 @@ func NewServer(opts Options) *Server {
 	}
 
 	return &Server{
+		objects:              opts.Objects,
+		imageLimiter:         ratelimit.NewWithRedis("oj:rl:statement-image", 20, time.Minute, opts.Redis),
+		imageSlots:           make(chan struct{}, 2),
 		logger:               opts.Logger,
 		version:              opts.Version,
 		store:                opts.Store,
@@ -154,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users/{username}/profile", s.handleGetUserProfile)
 			r.Get("/stats/judge-activity", s.handleGetJudgeActivity)
 
+			r.Get("/statement-images/{name}", s.handleStatementImage)
 			r.Get("/problems", s.handleListProblems)
 			r.Get("/problems/{slug}", s.handleGetProblem)
 			r.Post("/problems/{slug}/run-samples", s.handleCreateSampleRun)
@@ -175,6 +184,7 @@ func (s *Server) Handler() http.Handler {
 				r.Group(func(r chi.Router) {
 					r.Use(s.RequireRole(auth.RoleProblemSetter, auth.RoleAdmin))
 					r.Get("/problems", s.handleListAdminProblems)
+					r.Post("/statement-images", s.handleUploadStatementImage)
 					r.Post("/problems", s.handleCreateAdminProblem)
 					r.Get("/problems/{id}", s.handleGetAdminProblem)
 					r.Put("/problems/{id}", s.handleUpdateAdminProblem)

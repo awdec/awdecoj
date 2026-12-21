@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/png"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -97,6 +101,27 @@ func TestBackupObjectSyncRestoreAndCrossMediaReconcile(t *testing.T) {
 		t.Fatalf("expected seeded test sets & cases archived, got %+v", archived)
 	}
 
+	// 对象存储不能依赖遍历本地目录才能找到历史题面图片。
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(picture.Bytes()))
+	key := "statement-images/" + digest + ".png"
+	if err := srcStore.Put(ctx, objstore.PutInput{Key: key, Body: bytes.NewReader(picture.Bytes()), Size: int64(picture.Len()), SHA256: digest}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE problem_versions SET statement_md=$1 WHERE problem_id=1", "![图](/api/v1/"+key+")"); err != nil {
+		t.Fatal(err)
+	}
+	// 先验证不遍历文件系统的路径，再执行原有的本地全量备份恢复。
+	remoteDir := t.TempDir()
+	if err := syncBackup(ctx, pool, srcStore, objstore.Config{Driver: "s3"}, remoteDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(remoteDir, "objects", key)); err != nil {
+		t.Fatalf("version image absent from backup: %v", err)
+	}
 	if err := syncBackup(ctx, pool, srcStore, objstore.Config{Driver: "file", FileRoot: srcRoot}, backupDir); err != nil {
 		t.Fatalf("syncBackup: %v", err)
 	}
@@ -110,6 +135,16 @@ func TestBackupObjectSyncRestoreAndCrossMediaReconcile(t *testing.T) {
 	}
 	if err := reconcileBackup(ctx, pool, dstStore, backupDir, false); err != nil {
 		t.Fatalf("reconcileBackup: %v", err)
+	}
+
+	if err := dstStore.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcileBackup(ctx, pool, dstStore, backupDir, false); err == nil {
+		t.Fatal("missing statement image not detected")
+	}
+	if err := restoreObjects(ctx, dstStore, backupDir); err != nil {
+		t.Fatal(err)
 	}
 
 	// Corrupt one restored object in dstRoot and assert cross-media reconcile fails loudly.

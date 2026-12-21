@@ -21,7 +21,7 @@ make env-doctor && make env-init && make stable-up && make dev && make env-statu
 | `../myoj-stable/` | 从 v1.0.0 分离检出的 Git Worktree，只部署本地发布标签 |
 | `../myoj-runtime/{stable,dev}/config/` | 独立随机密钥、本地服务环境文件，禁止提交或分享 |
 | `../myoj-runtime/{stable,dev}/{postgres,redis}/` | Docker 绑定挂载的独立数据目录，子目录可能归容器用户所有 |
-| `../myoj-runtime/{stable,dev}/{testsets,cache}/` | 私有测试包和 Worker 缓存 |
+| `../myoj-runtime/{stable,dev}/{testsets,cache}/` | 私有对象存储（含测试包和题面图片）和 Worker 缓存 |
 | `../myoj-runtime/{stable,dev}/{bin,logs,tmp,backups}/` | 二进制、日志、临时目录、快照 |
 
 ## 2. 日常使用
@@ -57,6 +57,17 @@ Web、API、Worker 和沙箱通过用户级 systemd 临时单元运行。关闭�
 启动时仅角色初始化使用引导账号；随后迁移与测试集归档使用 `oj_migrator`，admin 引导使用 `oj_app`，API 与 Worker 分别使用 `oj_app` / `oj_worker`。Stable 检出中存在 `infra/compose.local.yaml` 或 `infra/nginx/local.conf` 时读取目标版本配置；仅在 `v1.0.0` 引导等旧检出缺少这些文件时回退读取 Dev 配置。
 
 Dev 重置会先停止服务、关闭容器，再将整个 Dev 数据目录改名为同级 `dev-before-reset-时间戳`。没有 Stable 重置命令。磁盘占用需自行定期核对，尤其是备份、日志与归档。
+
+如 Dev 当日提交配额已用尽，经授权可执行 `OJ_DEV_VERIFY_TEMP_QUOTA=1 make dev-verify`。仅本轮 Dev API 临时关闭每日提交配额，仍执行并发和频率限制。退出验收时重新启动原配置的 API 并检查就绪状态。强制终止或掉电后请执行 `make dev-restart`，临时进程最长运行一小时。Stable 不接受此开关。
+
+## 题面图片
+
+管理员或出题人进入出题后台，在新建或编辑题面的 Markdown 输入框定位光标，点击「插入图片」或直接粘贴截图。上传成功会插入 Markdown 图片并显示预览。方括号中的默认描述来自文件名，发布前请改成有意义的图示说明。保存草稿或版本后，按原流程发布。替换图片时重新上传并删除旧链接。
+
+- 仅接受 PNG 和 JPEG。原文件和重编码后各不超过 5 MiB，单边最多 8192 像素，总像素最多 800 万。服务端重新编码并移除元数据，依赖 EXIF 方向的照片请先转正。每用户每分钟最多上传 20 次。
+- 本机 Dev 首次成功写入时自动创建 `../myoj-runtime/dev/testsets/statement-images/`。本地文件驱动使用 `OBJSTORE_FILE_ROOT` 下的 `statement-images/`，S3 使用同名键前缀。文件以重编码结果的 SHA-256 和扩展名命名。无需建表或手工复制图片。
+- 保持对象存储私有，不将整个目录映射到静态站点。出题人和管理员登录后可预览。普通用户由题目页附带题目 slug，API 检查当前公开题面是否包含图片路径。归档后不能再通过该题访问。
+- 本机快照的 `testsets.tar` 包含图片目录。联合备份工具扫描题目和历史版本的图片路径并校验摘要。不要手改摘要路径，缺失对象会使备份校验失败。删除 Markdown 引用不会删除文件，未保存的上传也不自动清理。S3 联合备份只保证包含已存入题面或历史版本的图片。
 
 ## 3. 发布和回退
 

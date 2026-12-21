@@ -1,3 +1,4 @@
+import type { components } from "@/lib/api-contract.gen";
 import { ApiRequestError, apiRequest } from "@/lib/api";
 import type {
   ActivateTestSetRequest,
@@ -265,4 +266,13 @@ export async function getAdminRejudgeBatch(
 
 export async function getAdminQueueOverview(signal?: AbortSignal): Promise<QueueOverviewResponse> {
   return apiRequest<QueueOverviewResponse>("/api/v1/admin/system/queue-overview", { signal });
+}
+
+export async function uploadStatementImage(file: File, signal: AbortSignal) {
+  return apiRequest<components["schemas"]["StatementImage"]>("/api/v1/admin/statement-images", {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": file.type },
+    signal,
+  });
 }

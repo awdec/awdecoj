@@ -84,7 +84,7 @@ export async function submitAuthForm(page: Page, action: "login" | "register") {
 export async function registerRegularUser(
   browser: Browser,
   page: Page,
-  prefix: "r0" | "r1",
+  prefix: "r0" | "r1" | "g4",
 ) {
   const admin = await browser.newContext();
   let code: string;

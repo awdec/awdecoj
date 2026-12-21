@@ -210,6 +210,18 @@ func (p *Postgres) ListProblems(
 	}, nil
 }
 
+// 图片鉴权只读当前公开版本，不为每张图片重复下载公开样例。
+func (p *Postgres) GetPublishedStatement(ctx context.Context, slug string) (string, error) {
+	row, err := p.q.GetPublishedProblemBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get published statement: %w", err)
+	}
+	return row.StatementMd, nil
+}
+
 func (p *Postgres) GetProblem(ctx context.Context, slug string) (ProblemDetail, error) {
 	row, err := p.q.GetPublishedProblemBySlug(ctx, slug)
 	if errors.Is(err, pgx.ErrNoRows) {

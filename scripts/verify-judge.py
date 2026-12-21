@@ -74,6 +74,9 @@ def open_with_retry(opener, req):
                 raise
             retry_after = int(error.headers.get("Retry-After", "1"))
             error.close()
+            if retry_after > 120:
+                raise RuntimeError(f"HTTP 429 要求等待 {retry_after} 秒，请检查 Dev 当日提交配额") from None
+            print(f"HTTP 429，{max(1, retry_after)} 秒后重试", file=sys.stderr, flush=True)
             time.sleep(max(1, retry_after))
     raise RuntimeError("unreachable")
 

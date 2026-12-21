@@ -571,6 +571,11 @@ func (m *Memory) ListProblems(_ context.Context, params store.ListProblemsParams
 	}, nil
 }
 
+func (m *Memory) GetPublishedStatement(ctx context.Context, slug string) (string, error) {
+	problem, err := m.GetProblem(ctx, slug)
+	return problem.StatementMD, err
+}
+
 func (m *Memory) GetProblem(_ context.Context, slug string) (store.ProblemDetail, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -2,6 +2,9 @@
 
 export interface components {
   schemas: {
+    StatementImage: {
+      url: string;
+    };
     HealthResponse: {
       status: string;
       service: string;

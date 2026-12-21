@@ -318,6 +318,7 @@ type CreateSampleRunForUserParams struct {
 // Store is the API-facing persistence interface. Handlers depend on this
 // interface so their tests do not need a live PostgreSQL instance.
 type Store interface {
+	GetPublishedStatement(ctx context.Context, slug string) (string, error)
 	ListProblems(ctx context.Context, params ListProblemsParams) (ListProblemsResult, error)
 	GetProblem(ctx context.Context, slug string) (ProblemDetail, error)
 	GetProblemByID(ctx context.Context, id int64) (ProblemSummary, error)

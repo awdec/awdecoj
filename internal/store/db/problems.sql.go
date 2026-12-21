@@ -397,3 +397,34 @@ func (q *Queries) ListSampleCases(ctx context.Context, problemID int64) ([]ListS
 	}
 	return items, nil
 }
+
+const listStatementImageKeys = `-- name: ListStatementImageKeys :many
+SELECT DISTINCT ('statement-images/' || m[1])::text AS object_key
+FROM (
+    SELECT statement_md FROM problems
+    UNION ALL
+    SELECT statement_md FROM problem_versions
+) AS statements
+CROSS JOIN LATERAL regexp_matches(statements.statement_md, '/api/v1/statement-images/([0-9a-f]{64}[.](?:png|jpg))', 'g') AS m
+`
+
+// 备份也要覆盖已归档题目、草稿和旧版本。只允许读取图片专用前缀。
+func (q *Queries) ListStatementImageKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStatementImageKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

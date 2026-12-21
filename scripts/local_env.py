@@ -1,5 +1,6 @@
 """本机双环境控制器。仅使用 Python 标准库，始终从开发工作区调用。"""
 import argparse
+from contextlib import contextmanager, nullcontext
 import fcntl
 import os
 from pathlib import Path
@@ -191,7 +192,7 @@ class Local:
             if self.active(service):
                 self.run("systemctl", "--user", "stop", self.unit(service))
 
-    def launch(self, service, *cmd, settings=None):
+    def launch(self, service, *cmd, settings=None, existing_env=None, max_runtime=None):
         log = self.home / "logs" / (service + ".log")
         extra = {}
         if settings:
@@ -199,6 +200,10 @@ class Local:
             path.write_text("".join(f"{k}={v}\n" for k, v in settings.items()))
             path.chmod(0o600)
             extra = {"EnvironmentFile": path}
+        if existing_env is not None:
+            extra["EnvironmentFile"] = existing_env
+        if max_runtime:
+            extra["RuntimeMaxSec"] = max_runtime
         if service == "judge":
             extra["Delegate"] = "yes"
         self.run("systemd-run", "--user", "--collect", "--service-type=exec",
@@ -206,6 +211,29 @@ class Local:
                  "-p", "UMask=0077", "-p", f"StandardOutput=append:{log}",
                  "-p", "StandardError=inherit", "--setenv=PATH=" + os.environ["PATH"],
                  *[f"--property={k}={v}" for k, v in extra.items()], "--", *cmd)
+
+    @contextmanager
+    def verification_api(self):
+        # 用进程参数覆盖每日配额，不修改原配置。异常退出时临时单元也有时限。
+        config = self.home / "config/api.env"
+        if self.stable or config.is_symlink() or not config.is_file() or not self.active("api"):
+            raise ValueError("临时配额只允许用于已启动的 Dev API")
+        binary = self.home / "bin/api"
+        ready = self.addr("api") + "/api/v1/readyz"
+        stop = ("systemctl", "--user", "stop", self.unit("api"))
+        try:
+            self.run(*stop)
+            self.launch("api", "/usr/bin/env", "SUBMIT_DAILY_QUOTA=0", binary,
+                        existing_env=config, max_runtime="1h")
+            self.wait("api", ready)
+            print("Dev 验收期间暂时解除每日提交配额，保留速率和并发限制。", flush=True)
+            yield
+        finally:
+            if self.active("api"):
+                self.run(*stop)
+            self.launch("api", binary, existing_env=config)
+            self.wait("api", ready)
+            print("Dev API 已按原配置恢复并就绪。", flush=True)
 
     def build(self):
         self.run("pnpm", "--dir", "apps/web", "install", "--frozen-lockfile")
@@ -379,13 +407,15 @@ class Local:
             if not all(self.active(s) for s in SERVICES):
                 raise ValueError("请先 make dev")
             self.wait("web", self.addr("web") + "/api/v1/readyz")
-            self.run("go", "test", "-count=1", "-run", "^(TestPostgresProblemHiddenAtWrite|TestPostgresListProblemsTagIntersection)$",
-                     "./apps/api/internal/store", extra={"REQUIRE_DB_TESTS": "1",
+            self.run("go", "test", "-count=1", "-run", "^(TestPostgresProblemHiddenAtWrite|TestPostgresListProblemsTagIntersection|TestBackupObjectSyncRestoreAndCrossMediaReconcile)$",
+                     "./apps/api/internal/store", "./apps/api/cmd/backup-tool", extra={"REQUIRE_DB_TESTS": "1",
                                                         "TEST_DATABASE_URL": self.settings["DATABASE_URL"]})
-            self.run("make", "verify-judge", "verify-concurrency", "verify-rejudge", "test-e2e",
-                     "OJ_ISOLATED=1", extra={"OJ_PREPARE_REJUDGE": "1",
-                                             "OJ_BASE_URL": "http://" + self.addr("api"),
-                                             "E2E_BASE_URL": "http://" + self.addr("web")})
+            temporary = os.getenv("OJ_DEV_VERIFY_TEMP_QUOTA") == "1"
+            with self.verification_api() if temporary else nullcontext():
+                self.run("make", "verify-judge", "verify-concurrency", "verify-rejudge", "test-e2e",
+                         "OJ_ISOLATED=1", extra={"OJ_PREPARE_REJUDGE": "1",
+                                                 "OJ_BASE_URL": "http://" + self.addr("api"),
+                                                 "E2E_BASE_URL": "http://" + self.addr("web")})
         elif action in ("deploy", "rollback"):
             self.deploy(os.getenv("VERSION", ""), action == "rollback")
         elif action == "backup":
