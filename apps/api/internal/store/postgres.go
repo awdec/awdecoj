@@ -107,12 +107,15 @@ func (p *Postgres) ListProblems(
 ) (ListProblemsResult, error) {
 	query := escapeLikePattern(params.Query)
 	difficulty := params.Difficulty
-	tag := params.Tag
+	filterTags := params.Tags
+	if filterTags == nil {
+		filterTags = []string{}
+	}
 
 	total, err := p.q.CountProblems(ctx, sqldb.CountProblemsParams{
 		Query:      query,
 		Difficulty: difficulty,
-		Tag:        tag,
+		Tags:       filterTags,
 	})
 	if err != nil {
 		return ListProblemsResult{}, fmt.Errorf("count problems: %w", err)
@@ -121,7 +124,7 @@ func (p *Postgres) ListProblems(
 	rows, err := p.q.ListProblems(ctx, sqldb.ListProblemsParams{
 		Query:      query,
 		Difficulty: difficulty,
-		Tag:        tag,
+		Tags:       filterTags,
 		PageOffset: int32((params.Page - 1) * params.PageSize),
 		PageSize:   int32(params.PageSize),
 	})
@@ -129,9 +132,16 @@ func (p *Postgres) ListProblems(
 		return ListProblemsResult{}, fmt.Errorf("list problems: %w", err)
 	}
 
-	tags, err := p.q.ListProblemTags(ctx)
+	tagRows, err := p.q.ListProblemTags(ctx)
 	if err != nil {
 		return ListProblemsResult{}, fmt.Errorf("list problem tags: %w", err)
+	}
+
+	tags := make([]string, 0, len(tagRows))
+	tagCounts := make(map[string]int, len(tagRows))
+	for _, row := range tagRows {
+		tags = append(tags, row.Tag)
+		tagCounts[row.Tag] = int(row.Count)
 	}
 
 	countRows, err := p.q.CountProblemsByDifficulty(ctx)
@@ -195,6 +205,7 @@ func (p *Postgres) ListProblems(
 		Items:            items,
 		Total:            int(total),
 		Tags:             tags,
+		TagCounts:        tagCounts,
 		DifficultyCounts: counts,
 	}, nil
 }

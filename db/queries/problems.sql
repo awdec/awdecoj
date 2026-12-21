@@ -33,7 +33,7 @@ WHERE p.published = TRUE
     )
   )
   AND (sqlc.arg(difficulty)::text = '' OR p.difficulty = sqlc.arg(difficulty)::text)
-  AND (sqlc.arg(tag)::text = '' OR sqlc.arg(tag)::text = ANY(p.tags))
+  AND p.tags @> sqlc.arg(tags)::text[]
 ORDER BY p.id
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -53,15 +53,15 @@ WHERE p.published = TRUE
     )
   )
   AND (sqlc.arg(difficulty)::text = '' OR p.difficulty = sqlc.arg(difficulty)::text)
-  AND (sqlc.arg(tag)::text = '' OR sqlc.arg(tag)::text = ANY(p.tags));
+  AND p.tags @> sqlc.arg(tags)::text[];
 
 -- name: ListProblemTags :many
-SELECT tag::text AS tag
+SELECT tag::text AS tag, count(DISTINCT p.id)::int AS count
 FROM problems p, unnest(p.tags) AS tag
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'
 GROUP BY tag
-ORDER BY count(*) DESC, tag ASC;
+ORDER BY count DESC, tag ASC;
 
 -- name: CountProblemsByDifficulty :many
 SELECT difficulty, count(*)::int AS count

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ type listProblemsResponse struct {
 	Total            int               `json:"total"`
 	TotalPages       int               `json:"totalPages"`
 	Tags             []string          `json:"tags"`
+	AppliedTags      []string          `json:"appliedTags"`
+	TagCounts        map[string]int    `json:"tagCounts"`
 	DifficultyCounts map[string]int    `json:"difficultyCounts"`
 }
 
@@ -96,17 +99,28 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_query", "query is too long")
 		return
 	}
-	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
-	if len([]rune(tag)) > 100 {
-		writeError(w, http.StatusBadRequest, "invalid_tag", "tag is too long")
+	rawTags := r.URL.Query()["tag"]
+	if len(rawTags) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_tag", "too many tags")
 		return
+	}
+	tags := make([]string, 0, len(rawTags))
+	for _, raw := range rawTags {
+		tag := strings.TrimSpace(raw)
+		if len([]rune(tag)) > 100 {
+			writeError(w, http.StatusBadRequest, "invalid_tag", "tag is too long")
+			return
+		}
+		if tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
 	}
 
 	user, _ := UserFromContext(r.Context())
 	result, err := s.store.ListProblems(r.Context(), store.ListProblemsParams{
 		Query:      query,
 		Difficulty: difficulty,
-		Tag:        tag,
+		Tags:       tags,
 		Page:       page,
 		PageSize:   pageSize,
 		UserID:     user.ID,
@@ -148,6 +162,8 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 		Total:            result.Total,
 		TotalPages:       totalPages,
 		Tags:             result.Tags,
+		AppliedTags:      tags,
+		TagCounts:        result.TagCounts,
 		DifficultyCounts: result.DifficultyCounts,
 	})
 }

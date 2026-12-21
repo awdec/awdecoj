@@ -39,7 +39,7 @@ function HomePage() {
   const problemsQuery = useQuery({
     queryKey: ["problems", "home-recommendations"],
     queryFn: ({ signal }) =>
-      listProblems({ query: "", difficulty: "all", tag: "all", page: 1, pageSize: 50 }, signal),
+      listProblems({ query: "", difficulty: "all", tags: [], page: 1, pageSize: 50 }, signal),
   });
   const recentQuery = useQuery({
     queryKey: ["submissions", "home-recent"],

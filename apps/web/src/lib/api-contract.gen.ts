@@ -177,6 +177,8 @@ export interface components {
       total: number;
       totalPages: number;
       tags: string[];
+      appliedTags: string[];
+      tagCounts: Record<string, number>;
       difficultyCounts: components["schemas"]["DifficultyCounts"];
     };
     Language: "cpp20" | "python3";

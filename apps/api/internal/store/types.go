@@ -67,7 +67,7 @@ type SubmissionTestResult struct {
 type ListProblemsParams struct {
 	Query            string
 	Difficulty       string
-	Tag              string
+	Tags             []string
 	Page             int
 	PageSize         int
 	SessionTokenHash string
@@ -78,6 +78,7 @@ type ListProblemsResult struct {
 	Items            []ProblemSummary
 	Total            int
 	Tags             []string
+	TagCounts        map[string]int
 	DifficultyCounts map[string]int
 }
 

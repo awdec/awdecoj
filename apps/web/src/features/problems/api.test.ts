@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getProblem, listProblems } from "./api";
+import { getProblem, listProblems, loadLegacyTagCounts } from "./api";
 
 function mockResponse(body: unknown): Response {
   return {
@@ -23,6 +23,7 @@ describe("problem API client", () => {
       total: 0,
       totalPages: 1,
       tags: [],
+      appliedTags: ["BFS", "图论"],
       difficultyCounts: { easy: 0, medium: 0, hard: 0 },
     };
     const fetchMock = vi.fn().mockResolvedValue(mockResponse(payload));
@@ -32,7 +33,7 @@ describe("problem API client", () => {
       listProblems({
         query: "前缀和",
         difficulty: "hard",
-        tag: "BFS",
+        tags: ["BFS", "图论"],
         page: 2,
         pageSize: 6,
       }),
@@ -45,7 +46,28 @@ describe("problem API client", () => {
     expect(url.searchParams.get("pageSize")).toBe("6");
     expect(url.searchParams.get("q")).toBe("前缀和");
     expect(url.searchParams.get("difficulty")).toBe("hard");
-    expect(url.searchParams.get("tag")).toBe("BFS");
+    expect(url.searchParams.getAll("tag")).toEqual(["BFS", "图论"]);
+  });
+
+  it("filters the entire legacy result before paginating multiple tags", async () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      tags: i === 7 ? ["图论", "BFS"] : ["图论"],
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(mockResponse({ items: items.slice(0, 6), total: 8 }))
+        .mockResolvedValueOnce(mockResponse({ items, total: 8 })),
+    );
+    const result = await listProblems({
+      query: "",
+      difficulty: "all",
+      tags: ["图论", "BFS"],
+      page: 1,
+      pageSize: 6,
+    });
+    expect(result).toMatchObject({ items: [items[7]], total: 1, totalPages: 1 });
   });
 
   it("omits empty filters", async () => {
@@ -62,7 +84,7 @@ describe("problem API client", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await listProblems({ query: "  ", difficulty: "all", tag: "all", page: 1, pageSize: 6 });
+    await listProblems({ query: "  ", difficulty: "all", tags: [], page: 1, pageSize: 6 });
 
     const url = new URL(fetchMock.mock.calls[0]![0] as string, "http://localhost");
     expect(url.searchParams.has("q")).toBe(false);
@@ -77,5 +99,29 @@ describe("problem API client", () => {
     await getProblem("a b/c");
 
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/problems/a%20b%2Fc");
+  });
+});
+
+describe("legacy tag counts", () => {
+  it("counts tags across the whole public list, once per problem", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockResponse({
+        total: 8,
+        items: Array.from({ length: 8 }, (_, i) => ({
+          tags: i === 7 ? ["数学", "BFS", "数学"] : ["数学"],
+        })),
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadLegacyTagCounts()).resolves.toEqual({ 数学: 8, BFS: 1 });
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/problems?page=1&pageSize=50");
+  });
+
+  it("never treats a partial page as global counts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(mockResponse({ total: 51, items: [{ tags: ["数学"] }] })),
+    );
+    await expect(loadLegacyTagCounts()).resolves.toBeNull();
   });
 });

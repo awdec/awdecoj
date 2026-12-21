@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,12 +158,13 @@ func TestListProblems(t *testing.T) {
 			}},
 			Total:            8,
 			Tags:             []string{"入门", "数学"},
+			TagCounts:        map[string]int{"入门": 5, "数学": 3},
 			DifficultyCounts: map[string]int{"easy": 4, "medium": 2, "hard": 2},
 		},
 	}
 	request := httptest.NewRequest(
 		http.MethodGet,
-		"/api/v1/problems?page=2&pageSize=6&q=plus&difficulty=easy&tag=数学",
+		"/api/v1/problems?page=2&pageSize=6&q=plus&difficulty=easy&tag=数学&tag=入门&tag=数学",
 		nil,
 	)
 	recorder := httptest.NewRecorder()
@@ -175,7 +177,7 @@ func TestListProblems(t *testing.T) {
 	if fake.listParams.Page != 2 || fake.listParams.PageSize != 6 {
 		t.Errorf("pagination params = %+v", fake.listParams)
 	}
-	if fake.listParams.Query != "plus" || fake.listParams.Difficulty != "easy" || fake.listParams.Tag != "数学" {
+	if fake.listParams.Query != "plus" || fake.listParams.Difficulty != "easy" || !slices.Equal(fake.listParams.Tags, []string{"数学", "入门"}) {
 		t.Errorf("filter params = %+v", fake.listParams)
 	}
 
@@ -189,6 +191,12 @@ func TestListProblems(t *testing.T) {
 	if len(body.Items) != 1 || body.Items[0].Code != "P1001" {
 		t.Errorf("items = %+v", body.Items)
 	}
+	if !slices.Equal(body.AppliedTags, fake.listParams.Tags) {
+		t.Errorf("applied tags = %v", body.AppliedTags)
+	}
+	if body.TagCounts["数学"] != 3 {
+		t.Errorf("tag counts = %+v", body.TagCounts)
+	}
 	if body.DifficultyCounts["hard"] != 2 {
 		t.Errorf("difficulty counts = %+v", body.DifficultyCounts)
 	}
@@ -199,6 +207,7 @@ func TestListProblemsRejectsInvalidFilters(t *testing.T) {
 		"/api/v1/problems?page=0",
 		"/api/v1/problems?pageSize=100",
 		"/api/v1/problems?difficulty=impossible",
+		"/api/v1/problems?tag=BFS&tag=" + strings.Repeat("a", 101),
 	}
 	for _, target := range cases {
 		t.Run(target, func(t *testing.T) {

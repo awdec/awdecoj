@@ -12,5 +12,3 @@ export const difficultyLabels: Record<Difficulty, string> = {
   medium: "中等",
   hard: "困难",
 };
-
-export const PROBLEM_PAGE_SIZE = 6;

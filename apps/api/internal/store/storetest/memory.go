@@ -513,19 +513,21 @@ func (m *Memory) ListProblems(_ context.Context, params store.ListProblemsParams
 	defer m.mu.Unlock()
 	items := make([]store.ProblemSummary, 0)
 	diffCounts := map[string]int{"easy": 0, "medium": 0, "hard": 0}
-	tagSet := map[string]bool{}
+	tagCounts := map[string]int{}
 	for _, p := range m.problems {
 		if !p.detail.Published || p.detail.Visibility != "PUBLIC" {
 			continue
 		}
 		diffCounts[p.detail.Difficulty]++
-		for _, t := range p.detail.Tags {
-			tagSet[t] = true
+		for i, t := range p.detail.Tags {
+			if !slices.Contains(p.detail.Tags[:i], t) {
+				tagCounts[t]++
+			}
 		}
 		if params.Difficulty != "" && p.detail.Difficulty != params.Difficulty {
 			continue
 		}
-		if params.Tag != "" && !slices.Contains(p.detail.Tags, params.Tag) {
+		if slices.ContainsFunc(params.Tags, func(tag string) bool { return !slices.Contains(p.detail.Tags, tag) }) {
 			continue
 		}
 		if params.Query != "" {
@@ -550,15 +552,21 @@ func (m *Memory) ListProblems(_ context.Context, params store.ListProblemsParams
 		})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
-	tags := make([]string, 0, len(tagSet))
-	for t := range tagSet {
+	tags := make([]string, 0, len(tagCounts))
+	for t := range tagCounts {
 		tags = append(tags, t)
 	}
-	sort.Strings(tags)
+	sort.Slice(tags, func(i, j int) bool {
+		if tagCounts[tags[i]] == tagCounts[tags[j]] {
+			return tags[i] < tags[j]
+		}
+		return tagCounts[tags[i]] > tagCounts[tags[j]]
+	})
 	return store.ListProblemsResult{
 		Items:            paginate(items, params.Page, params.PageSize),
 		Total:            len(items),
 		Tags:             tags,
+		TagCounts:        tagCounts,
 		DifficultyCounts: diffCounts,
 	}, nil
 }

@@ -63,7 +63,7 @@ export function CommandPalette() {
     queryKey: ["command-palette-problems", debouncedQuery],
     queryFn: ({ signal }) =>
       listProblems(
-        { query: debouncedQuery, difficulty: "all", tag: "all", page: 1, pageSize: 8 },
+        { query: debouncedQuery, difficulty: "all", tags: [], page: 1, pageSize: 8 },
         signal,
       ),
     enabled: open && debouncedQuery.trim().length > 0,

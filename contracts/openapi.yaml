@@ -1341,10 +1341,16 @@ paths:
         -
           name: "tag"
           in: "query"
+          description: "可重复传入 tag，题目须同时包含所有所选标签。未选择时不限制标签。"
           required: false
+          style: "form"
+          explode: true
           schema:
-            type: "string"
-            maxLength: 100
+            type: "array"
+            maxItems: 100
+            items:
+              type: "string"
+              maxLength: 100
       responses:
         "200":
           description: "分页题目列表"
@@ -2097,7 +2103,7 @@ components:
     ProblemListResponse:
       type: "object"
       additionalProperties: false
-      required: ["items", "page", "pageSize", "total", "totalPages", "tags", "difficultyCounts"]
+      required: ["items", "page", "pageSize", "total", "totalPages", "tags", "appliedTags", "tagCounts", "difficultyCounts"]
       properties:
         items:
           type: "array"
@@ -2115,6 +2121,17 @@ components:
           type: "array"
           items:
             type: "string"
+        appliedTags:
+          type: "array"
+          description: "实际参与筛选的标签，已去重。"
+          items:
+            type: "string"
+        tagCounts:
+          description: "各标签对应的已发布公开题数，不受筛选和分页影响。tags 按题数降序、同数按标签名升序排列。"
+          type: "object"
+          additionalProperties:
+            type: "integer"
+            minimum: 1
         difficultyCounts:
           "$ref": "#/components/schemas/DifficultyCounts"
     Language:

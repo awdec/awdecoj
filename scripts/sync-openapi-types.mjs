@@ -185,6 +185,10 @@ function renderSchema(schema, schemas, indentLevel, context) {
     return itemTs.includes(" | ") ? `(${itemTs})[]` : `${itemTs}[]`;
   }
   if (schema.type === "object") {
+    if (!schema.properties && typeof schema.additionalProperties === "object") {
+      const value = renderSchema(schema.additionalProperties, schemas, indentLevel, context);
+      return `Record<string, ${value}>`;
+    }
     const props = schema.properties ?? {};
     const required = new Set(schema.required ?? []);
     const pad = "  ".repeat(indentLevel);

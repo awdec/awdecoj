@@ -27,17 +27,17 @@ WHERE p.published = TRUE
     )
   )
   AND ($2::text = '' OR p.difficulty = $2::text)
-  AND ($3::text = '' OR $3::text = ANY(p.tags))
+  AND p.tags @> $3::text[]
 `
 
 type CountProblemsParams struct {
-	Query      string `json:"query"`
-	Difficulty string `json:"difficulty"`
-	Tag        string `json:"tag"`
+	Query      string   `json:"query"`
+	Difficulty string   `json:"difficulty"`
+	Tags       []string `json:"tags"`
 }
 
 func (q *Queries) CountProblems(ctx context.Context, arg CountProblemsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countProblems, arg.Query, arg.Difficulty, arg.Tag)
+	row := q.db.QueryRow(ctx, countProblems, arg.Query, arg.Difficulty, arg.Tags)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -236,27 +236,32 @@ func (q *Queries) ListProblemProgressForSession(ctx context.Context, sessionToke
 }
 
 const listProblemTags = `-- name: ListProblemTags :many
-SELECT tag::text AS tag
+SELECT tag::text AS tag, count(DISTINCT p.id)::int AS count
 FROM problems p, unnest(p.tags) AS tag
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'
 GROUP BY tag
-ORDER BY count(*) DESC, tag ASC
+ORDER BY count DESC, tag ASC
 `
 
-func (q *Queries) ListProblemTags(ctx context.Context) ([]string, error) {
+type ListProblemTagsRow struct {
+	Tag   string `json:"tag"`
+	Count int32  `json:"count"`
+}
+
+func (q *Queries) ListProblemTags(ctx context.Context) ([]ListProblemTagsRow, error) {
 	rows, err := q.db.Query(ctx, listProblemTags)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListProblemTagsRow{}
 	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
+		var i ListProblemTagsRow
+		if err := rows.Scan(&i.Tag, &i.Count); err != nil {
 			return nil, err
 		}
-		items = append(items, tag)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -299,17 +304,17 @@ WHERE p.published = TRUE
     )
   )
   AND ($2::text = '' OR p.difficulty = $2::text)
-  AND ($3::text = '' OR $3::text = ANY(p.tags))
+  AND p.tags @> $3::text[]
 ORDER BY p.id
 LIMIT $5::int OFFSET $4::int
 `
 
 type ListProblemsParams struct {
-	Query      string `json:"query"`
-	Difficulty string `json:"difficulty"`
-	Tag        string `json:"tag"`
-	PageOffset int32  `json:"page_offset"`
-	PageSize   int32  `json:"page_size"`
+	Query      string   `json:"query"`
+	Difficulty string   `json:"difficulty"`
+	Tags       []string `json:"tags"`
+	PageOffset int32    `json:"page_offset"`
+	PageSize   int32    `json:"page_size"`
 }
 
 type ListProblemsRow struct {
@@ -328,7 +333,7 @@ func (q *Queries) ListProblems(ctx context.Context, arg ListProblemsParams) ([]L
 	rows, err := q.db.Query(ctx, listProblems,
 		arg.Query,
 		arg.Difficulty,
-		arg.Tag,
+		arg.Tags,
 		arg.PageOffset,
 		arg.PageSize,
 	)
