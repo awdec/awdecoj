@@ -123,6 +123,10 @@ func (s *Server) handleCreateSampleRun(w http.ResponseWriter, r *http.Request) {
 		CustomInput: request.CustomInput,
 		UserID:      user.ID,
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "problem not found")
+		return
+	}
 	if err != nil {
 		s.internalError(w, r, "create sample run", err)
 		return

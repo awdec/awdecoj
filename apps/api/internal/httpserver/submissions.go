@@ -294,6 +294,9 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		DailyQuota:  s.submitDailyQuota,
 	})
 	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "problem not found")
+		return
 	case errors.Is(err, store.ErrInFlightLimitExceeded):
 		s.inFlightRejected.Add(1)
 		w.Header().Set("Retry-After", "2")

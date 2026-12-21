@@ -1026,3 +1026,28 @@ func TestSubmissionInFlightAndDailyQuotaErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestProblemHiddenAtWrite(t *testing.T) {
+	for _, tc := range []struct{ path, body string }{
+		{"/api/v1/submissions", `{"problemId":1,"language":"python3","sourceCode":"print(1)"}`},
+		{"/api/v1/problems/a-plus-b/run-samples", `{"language":"python3","sourceCode":"print(1)"}`},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			problem := store.ProblemSummary{ID: 1, Code: "P1001"}
+			fake := &fakeStore{
+				problemSummary: problem, problem: store.ProblemDetail{ProblemSummary: problem},
+				createErr: store.ErrNotFound, createSampleErr: store.ErrNotFound,
+			}
+			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			newTestServer(t, fake).ServeHTTP(rec, req)
+			if fake.createSubmissionForUserParams.ProblemID != 1 && fake.createSampleRunForUserParams.ProblemID != 1 {
+				t.Fatal("request never reached the write")
+			}
+			if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"not_found"`) {
+				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

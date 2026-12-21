@@ -1425,7 +1425,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
         "404":
-          description: "题目不存在或未发布"
+          description: "题目不存在或创建任务时未公开"
           content:
             "application/json":
               schema:
@@ -1572,7 +1572,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
         "404":
-          description: "目标题目不存在或未发布"
+          description: "题目不存在或创建任务时未公开"
           content:
             "application/json":
               schema:

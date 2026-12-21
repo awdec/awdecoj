@@ -328,6 +328,7 @@ FROM submissions
 WHERE user_id = sqlc.arg(user_id)
   AND created_at >= sqlc.arg(since);
 
+-- 两种任务都对题目加共享行锁，允许并发创建，同时与归档、切换版本互斥。
 -- name: CreateSubmissionForUser :one
 INSERT INTO submissions (
     problem_id,
@@ -340,22 +341,19 @@ INSERT INTO submissions (
     status,
     total_count
 )
-VALUES (
-    sqlc.arg(problem_id),
+SELECT
+    p.id,
     sqlc.arg(language),
     sqlc.arg(source_code),
     sqlc.arg(user_id),
     '',
-    (SELECT active_version_id FROM problems WHERE id = sqlc.arg(problem_id)),
-    (SELECT active_testset_id FROM problems WHERE id = sqlc.arg(problem_id)),
+    p.active_version_id,
+    p.active_testset_id,
     'PENDING',
-    COALESCE((
-        SELECT ts.case_count
-        FROM problems p
-        JOIN test_sets ts ON ts.id = p.active_testset_id
-        WHERE p.id = sqlc.arg(problem_id)
-    ), 0)
-)
+    COALESCE((SELECT ts.case_count FROM test_sets ts WHERE ts.id = p.active_testset_id), 0)
+FROM problems p
+WHERE p.id = sqlc.arg(problem_id) AND p.published AND p.visibility = 'PUBLIC'
+FOR SHARE OF p
 RETURNING id, status, total_count, created_at;
 
 -- name: CreateSampleRunForUser :one
@@ -368,13 +366,15 @@ INSERT INTO sample_runs (
     custom_input,
     status
 )
-VALUES (
-    sqlc.arg(problem_id),
+SELECT
+    p.id,
     sqlc.arg(user_id),
     '',
     sqlc.arg(language),
     sqlc.arg(source_code),
     sqlc.narg(custom_input),
     'PENDING'
-)
+FROM problems p
+WHERE p.id = sqlc.arg(problem_id) AND p.published AND p.visibility = 'PUBLIC'
+FOR SHARE OF p
 RETURNING id, status, created_at;

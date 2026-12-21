@@ -246,24 +246,26 @@ INSERT INTO sample_runs (
     custom_input,
     status
 )
-VALUES (
+SELECT
+    p.id,
     $1,
-    $2,
     '',
+    $2,
     $3,
     $4,
-    $5,
     'PENDING'
-)
+FROM problems p
+WHERE p.id = $5 AND p.published AND p.visibility = 'PUBLIC'
+FOR SHARE OF p
 RETURNING id, status, created_at
 `
 
 type CreateSampleRunForUserParams struct {
-	ProblemID   int64     `json:"problem_id"`
 	UserID      uuid.UUID `json:"user_id"`
 	Language    string    `json:"language"`
 	SourceCode  string    `json:"source_code"`
 	CustomInput *string   `json:"custom_input"`
+	ProblemID   int64     `json:"problem_id"`
 }
 
 type CreateSampleRunForUserRow struct {
@@ -274,11 +276,11 @@ type CreateSampleRunForUserRow struct {
 
 func (q *Queries) CreateSampleRunForUser(ctx context.Context, arg CreateSampleRunForUserParams) (CreateSampleRunForUserRow, error) {
 	row := q.db.QueryRow(ctx, createSampleRunForUser,
-		arg.ProblemID,
 		arg.UserID,
 		arg.Language,
 		arg.SourceCode,
 		arg.CustomInput,
+		arg.ProblemID,
 	)
 	var i CreateSampleRunForUserRow
 	err := row.Scan(&i.ID, &i.Status, &i.CreatedAt)
@@ -339,30 +341,27 @@ INSERT INTO submissions (
     status,
     total_count
 )
-VALUES (
+SELECT
+    p.id,
     $1,
     $2,
     $3,
-    $4,
     '',
-    (SELECT active_version_id FROM problems WHERE id = $1),
-    (SELECT active_testset_id FROM problems WHERE id = $1),
+    p.active_version_id,
+    p.active_testset_id,
     'PENDING',
-    COALESCE((
-        SELECT ts.case_count
-        FROM problems p
-        JOIN test_sets ts ON ts.id = p.active_testset_id
-        WHERE p.id = $1
-    ), 0)
-)
+    COALESCE((SELECT ts.case_count FROM test_sets ts WHERE ts.id = p.active_testset_id), 0)
+FROM problems p
+WHERE p.id = $4 AND p.published AND p.visibility = 'PUBLIC'
+FOR SHARE OF p
 RETURNING id, status, total_count, created_at
 `
 
 type CreateSubmissionForUserParams struct {
-	ProblemID  int64     `json:"problem_id"`
 	Language   string    `json:"language"`
 	SourceCode string    `json:"source_code"`
 	UserID     uuid.UUID `json:"user_id"`
+	ProblemID  int64     `json:"problem_id"`
 }
 
 type CreateSubmissionForUserRow struct {
@@ -372,12 +371,13 @@ type CreateSubmissionForUserRow struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+// 两种任务都对题目加共享行锁，允许并发创建，同时与归档、切换版本互斥。
 func (q *Queries) CreateSubmissionForUser(ctx context.Context, arg CreateSubmissionForUserParams) (CreateSubmissionForUserRow, error) {
 	row := q.db.QueryRow(ctx, createSubmissionForUser,
-		arg.ProblemID,
 		arg.Language,
 		arg.SourceCode,
 		arg.UserID,
+		arg.ProblemID,
 	)
 	var i CreateSubmissionForUserRow
 	err := row.Scan(

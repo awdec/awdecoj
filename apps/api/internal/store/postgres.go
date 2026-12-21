@@ -1127,6 +1127,9 @@ func (p *Postgres) CreateSubmissionForUser(ctx context.Context, params CreateSub
 			SourceCode: params.SourceCode,
 			UserID:     params.UserID,
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
 		if err != nil {
 			return fmt.Errorf("create submission for user: %w", err)
 		}
@@ -1159,6 +1162,9 @@ func (p *Postgres) CreateSampleRunForUser(ctx context.Context, params CreateSamp
 		SourceCode:  params.SourceCode,
 		CustomInput: params.CustomInput,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SampleRun{}, ErrNotFound
+	}
 	if err != nil {
 		return SampleRun{}, fmt.Errorf("create sample run for user: %w", err)
 	}
