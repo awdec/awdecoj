@@ -1,9 +1,10 @@
 # Modern OJ
 
-现代化在线判题系统（**V1.0.0 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
+现代化在线判题系统（**V1.0.1 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
-- 当前基线：**V1.0（R0–R4，`v1.0.0`）已完成验收并具备上线条件**；下一阶段为 **V1.1 ICPC 比赛系统**。
+- 当前基线：**V1.0.1（P0，`v1.0.1`）**；V1.0（R0–R4，`v1.0.0`）已完成验收；**V1.1 ICPC 比赛系统暂停**。
 - V1.0 发行与运维手册：[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) · [`v1_0_implementation_plan.md`](./ToDoList/2026-11-26/v1_0_implementation_plan.md)
+- V1.0.1 修复范围与验收：[`p0_workspace_plan.md`](./ToDoList/2026-12-22/p0_workspace_plan.md) · [`p0_workspace_review.md`](./report/2026-12-22/p0_workspace_review.md)
 - V0.5 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md) · [`ADR-0002`](./docs/adr/0002-tiered-streams-and-rejudge.md)
 - V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
 - V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
@@ -13,8 +14,9 @@
 
 > 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 核心能力（V1.0.0）
+## 核心能力（V1.0.1）
 
+- **V1.0.1 修复与体验增强**：本机 Dev/Stable 会话与运行数据隔离、题库多标签交集筛选与动态分页、编辑器 Tab/状态栏、首页判题脉搏、题目与提交流程修复；提交和样例运行在写入时复核公开可见性，本机迁移与引导命令落实最小权限角色。
 - **训练总览与全局命令面板（V1.0 R0）**：登录后首页 `/` 聚合个人解题统计、本机未完草稿续写、推荐题单、近期提交与近 24 小时全站判题吞吐脉搏；`Ctrl/Cmd + K` 全局搜题、跳页与切换主题；常规页首屏核心 JS 严格守住 `≤ 250 KiB gzip` 门禁。
 - **账号、防滥用与内容安全（V0.3 + V1.0 R1）**：全站登录门禁、邀请码原子核销注册、Argon2id 口令哈希、30 天可吊销会话、CSRF 防护、认证与提交 Redis 限流、单用户并发在途上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 日配额（`SUBMIT_DAILY_QUOTA=200`）、前后端 HTML/Markdown 白名单清洗。
 - **个人中心与 RBAC 审计（V0.3）**：`/users/$username` 个人资料、修改密码、吊销其他设备会话、AC 统计、语言分布、365 天提交热力图；`user` / `problem_setter` / `admin` 角色守卫与 `audit_logs` 留痕。
@@ -55,7 +57,7 @@ React 19 + TypeScript strict + Vite 8 · TanStack Router/Query · Tailwind CSS 4
 
 ```bash
 # Ubuntu：C++20 编译器与 Python 3
-sudo apt update && sudo apt install -y build-essential python3
+sudo apt update && sudo apt install -y build-essential python3 nginx
 
 # Node 24 与 pnpm
 nvm install 24 && nvm use 24
@@ -63,21 +65,21 @@ corepack enable
 corepack prepare pnpm@12.23.0 --activate
 ```
 
-### 启动本地开发环境
+### 本机双环境
+
+在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.0.1`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
 
 ```bash
-make setup          # 安装前端依赖、下载 Go 模块
-make dev            # PostgreSQL + Redis + 迁移与测试集归档 + go-judge + Worker + API + Web
+make env-doctor && make env-init
+make stable-up
+make dev
+make env-status
 ```
 
-打开 <http://127.0.0.1:5173>，未登录访问业务页会跳转至 `/login`。`make dev` 会幂等初始化开发态管理员（`admin` / `admin_dev_password`）与开发邀请码；生产环境必须通过 `OJ_ADMIN_PASSWORD` 设置强口令并按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 执行 `make db-init-roles`。
-
-```bash
-curl -fsS http://127.0.0.1:8080/api/v1/healthz
-curl -fsS http://127.0.0.1:8080/api/v1/readyz
-```
-
-健康检查返回版本 `1.0.0`。按 `Ctrl-C` 停止 Worker/API/Web，`make dev-down` 停止数据库与 Redis 容器。
+- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.0.1` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
+- [Dev](http://127.0.0.1:5173) 使用当前工作区的 `develop` 分支和 Vite 热更新，开发管理员为 `admin` / `admin_dev_password`。
+- 两套服务在后台运行。分别使用 `make stable-down` 和 `make dev-down` 关闭。旧版单环境保留为 `make legacy-dev` 和 `make legacy-down`，请勿与 Dev 同时运行。
+- 双环境使用独立的新数据库。旧的 Compose 卷与 `.data` 不会自动导入。正式生产部署仍按 [V1.0 手册](docs/RELEASE_V1_0.md) 执行。
 
 ### 核心 API 概览
 
@@ -97,7 +99,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/readyz
 | `GET` / `POST` / `PATCH` | `/api/v1/admin/invitations` · `/admin/users` | 邀请码管理与用户启停/角色分配 |
 | `GET` | `/api/v1/healthz` · `/api/v1/readyz` | 存活与数据库就绪探针 |
 
-完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.0`）为准。
+完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.1`）为准。
 
 ### 常用命令
 
@@ -127,7 +129,8 @@ curl -fsS http://127.0.0.1:8080/api/v1/readyz
 | **V0.4** | `G0–G4` | 私有对象存储、题目/测试集不可变版本、ZIP 安全上传、CAS 缓存与出题后台 | 已完成（[`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)） |
 | **V0.5** | `H0–H4` | Outbox + Redis Streams 分级队列、单条/整题重判、`judge_attempts` 与 `float_eps` | 已完成（[`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md)） |
 | **V1.0** | `R0–R4` | 训练总览首页、命令面板、配额与 XSS 防护、最小权限与红队、联合灾备与正式签收 | **已完成（[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md)）** |
-| **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 规划中 |
+| **V1.0.1** | `P0` | 双环境隔离、多标签题库与页面体验修复、写入可见性加固、本机最小权限发布 | **当前基线（[`P0 验收记录`](./report/2026-12-22/p0_workspace_review.md)）** |
+| **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 暂停 |
 
 ## 运维与架构文档
 

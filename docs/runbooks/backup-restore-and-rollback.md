@@ -74,7 +74,7 @@ make backup-drill
 2. 首次部署或轮换数据库口令时，以管理员连接串执行 `ADMIN_DATABASE_URL=... bash scripts/init-db-roles.sh`。
 3. 以 `MIGRATOR_DATABASE_URL` 运行迁移与测试集归档（`compose.prod.app.yaml` 中 `migrate` 服务会自动串联 `/usr/local/bin/migrate && /usr/local/bin/testset-archive`）。
 4. 滚动更新 `judge-worker`（使用 `WORKER_DATABASE_URL`）与 `api`（使用 `APP_DATABASE_URL`）。
-5. 核验 `/api/v1/healthz`（返回 `"version":"1.0.0"`）、`/api/v1/readyz`、内网 `/metrics` 与一次真实 `make verify-judge`。
+5. 核验 `/api/v1/healthz`（返回 `"version":"1.0.1"`）、`/api/v1/readyz`、内网 `/metrics` 与一次真实 `make verify-judge`。
 
 ### 4.2 回滚步骤
 - **仅应用层异常（Schema 向后兼容）**：直接将 `api`、`judge-worker` 与 `web` 切回上一版本镜像并重启。

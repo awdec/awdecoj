@@ -12,9 +12,10 @@ import (
 )
 
 var requiredComposeVarPattern = regexp.MustCompile(`\$\{([A-Z0-9_]+):\?`)
+var versionLdflagPattern = regexp.MustCompile(`internal/version\.Version=([0-9]+\.[0-9]+\.[0-9]+)`)
 
 // TestV1ReleaseConfigAndVersionParity guards production Compose, Nginx, Dockerfile,
-// GitHub Actions CI env variables, and 1.0.0 version alignment across services.
+// GitHub Actions CI env variables, and 1.0.1 version alignment across services.
 func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 	repoRoot, err := filepath.Abs("..")
 	if err != nil {
@@ -30,9 +31,9 @@ func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 		return string(raw)
 	}
 
-	// 1. Version 1.0.0 parity across Go, Web package.json, and OpenAPI contract.
-	if version.Version != "1.0.0" {
-		t.Fatalf("internal/version.Version = %q, want 1.0.0", version.Version)
+	// 1. Version 1.0.1 parity across Go, Web package.json, and OpenAPI contract.
+	if version.Version != "1.0.1" {
+		t.Fatalf("internal/version.Version = %q, want 1.0.1", version.Version)
 	}
 
 	var pkg struct {
@@ -97,6 +98,19 @@ func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 	} {
 		if !strings.Contains(apiDockerfile, bin) {
 			t.Errorf("infra/Dockerfile.api missing %q", bin)
+		}
+	}
+
+	for _, dockerRel := range []string{"infra/Dockerfile.api", "infra/Dockerfile.worker"} {
+		content := readRepoFile(dockerRel)
+		matches := versionLdflagPattern.FindAllStringSubmatch(content, -1)
+		if len(matches) == 0 {
+			t.Errorf("%s has no explicit runtime version ldflag", dockerRel)
+		}
+		for _, match := range matches {
+			if match[1] != version.Version {
+				t.Errorf("%s builds version %s, want %s", dockerRel, match[1], version.Version)
+			}
 		}
 	}
 

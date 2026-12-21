@@ -8,14 +8,21 @@
 4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
 5. `docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
 
+## 本机 Stable 与 Dev
+
+- 从开发目录工作，先看 [双环境运行手册](docs/runbooks/local-environments.md)。日常开发、调试及自动化测试仅针对 Dev。使用 `make dev-check`、`make dev-verify`，不将测试地址、开发凭据或队列指向 Stable。
+- Stable 由项目负责人使用。功能验收通过后，获得明确发布授权再执行 `make stable-deploy VERSION=...`。未经授权不修改、停止、重置 Stable，不切换其版本，也不在稳定工作区执行开发命令。
+- 运行数据和凭据保存在仓库外，不记录到 Git、测试输出或报告。涉及恢复、重置或版本回退，先核对环境及备份。数据库迁移存在差异时禁止自动降级。
+
 ## 当前阶段
 
-Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）**、**V0.5（H0–H4）** 与首个正式大版本 **V1.0（R0–R4，`v1.0.0`）** 均已完成验收，下一阶段进入 **V1.1**：
+Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）**、**V0.5（H0–H4）** 与首个正式大版本 **V1.0（R0–R4，`v1.0.0`）** 均已完成验收，当前发布基线为 **V1.0.1（P0，`v1.0.1`）**，**V1.1 暂停**：
 - **V0.3（F0–F4，已完成）**：全站登录门禁（未登录一律拦截至 `/login`）、邀请码注册（邮箱选填）、可吊销会话、历史匿名提交统一归档至 `admin`、RBAC + 审计日志、个人主页
 - **V0.4（G0–G4，已完成）**：S3/MinIO 与本地 `file://` 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目不可变版本化、可视化出题工作台 `/admin/problems` 与 `go-judge` 标程验题（详见 `docs/RELEASE_V0_4.md`）
 - **V0.5（H0–H4，已完成）**：Outbox + Redis Streams 分级队列（`contest > realtime > rejudge`）、单条/整题重判、历次评测留痕 `judge_attempts`、`float_eps` 比较器、`/admin/rejudge` 与 `/admin/system`（详见 `docs/RELEASE_V0_5.md`）
 - **V1.0（R0–R4，已完成验收 · `v1.0.0`）**：训练总览首页 `/`、`Ctrl/Cmd + K` 命令面板、`GET /api/v1/stats/judge-activity`、首屏体积门禁（`≤ 250 KiB gzip`）、单用户在途/日提交配额与前后端白名单 XSS 清洗、PostgreSQL 三角色最小权限拆分（`oj_migrator` / `oj_app` / `oj_worker`）与 `go-judge` 红队回归、PostgreSQL + 对象存储跨介质 SHA-256 联合备份恢复演练与 Prometheus 告警规则、混合负载压测与三浏览器 Core Web Vitals 达标签收（详见 `docs/RELEASE_V1_0.md` 与 `ToDoList/2026-11-26/v1_0_implementation_plan.md`）
-- **V1.1（下一阶段）**：ICPC 比赛系统与封榜榜单（已在 V0.4/V0.5 预留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 优先级与重判观察者钩子）
+- **V1.0.1（P0，当前基线 · `v1.0.1`）**：本机双环境与会话隔离、题库多标签筛选与动态分页、编辑器/首页/提交流程修复、提交及样例运行写入时可见性加固、本机最小权限迁移与目标配置发布（详见 `report/2026-12-22/p0_workspace_review.md`）
+- **V1.1（下一阶段，当前暂停）**：ICPC 比赛系统与封榜榜单（已在 V0.4/V0.5 预留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 优先级与重判观察者钩子）
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
 
@@ -92,7 +99,8 @@ D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行
 make setup        # 首次
 make migrate      # 应用 goose 迁移并幂等归档 legacy 测试集（make dev 会自动执行）
 make check        # lint + format check + typecheck + test + build
-make dev          # 本地联调
+make env-init     # 首次配置 Stable 分离工作区和 Dev 分支
+make dev          # 本地 Dev 后台联调
 ```
 
 提交前至少：

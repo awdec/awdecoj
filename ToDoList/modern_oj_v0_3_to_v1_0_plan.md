@@ -1,6 +1,6 @@
 # Modern OJ — V0.3 至 V1.0 小版本规划任务书（附 V1.1 比赛衔接契约）
 
-> 状态：**V0.3（F0–F4）、V0.4（G0–G4）、V0.5（H0–H4）与 V1.0（R0–R4，`v1.0.0`）已全部完成验收**（见 `../docs/RELEASE_V1_0.md`）· 下一阶段 V1.1 比赛系统
+> 状态：**V0.3（F0–F4）、V0.4（G0–G4）、V0.5（H0–H4）、V1.0（R0–R4，`v1.0.0`）与 V1.0.1（P0，`v1.0.1`）已完成验收** · 当前基线 `v1.0.1` · 下一阶段 V1.1 比赛系统暂停
 > 制定日期：2026-11-26
 > 已完成基线：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)（D0–D4） · [`modern_oj_v0_2_spec.md`](./modern_oj_v0_2_spec.md)（E0–E4，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
 > 上位路线：[`modern_oj_roadmap_v1.md`](./modern_oj_roadmap_v1.md)
