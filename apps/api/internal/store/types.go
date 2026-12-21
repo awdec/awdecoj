@@ -279,13 +279,13 @@ type UserProfileStats struct {
 }
 
 type UserLanguageStat struct {
-	Language string
-	Count    int
+	Language string `json:"language"`
+	Count    int    `json:"count"`
 }
 
 type UserHeatmapPoint struct {
-	Date  string
-	Count int
+	Date  string `json:"date"`
+	Count int    `json:"count"`
 }
 
 type ListSubmissionsForUserParams struct {

@@ -306,7 +306,7 @@ func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recent, err := s.store.ListRecentSubmissionsForUser(r.Context(), profile.ID, 10)
+	recent, err := s.store.ListRecentSubmissionsForUser(r.Context(), profile.ID, 5)
 	if err != nil {
 		s.internalError(w, r, "get recent submissions", err)
 		return
