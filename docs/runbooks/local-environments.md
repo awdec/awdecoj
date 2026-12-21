@@ -1,0 +1,90 @@
+# Ubuntu 本机 Stable 与 Dev
+
+本方案面向单机、受控的本地体验。两个环境共享宿主机、Git 对象库、编译工具及操作系统账号，各自使用独立工作目录、进程、数据库、Redis、Cookie 名称及文件存储。它们没有虚拟机级别的安全边界。只使用回环地址，勿向局域网或公网开放。生产节点继续使用原有生产编排。
+
+## 1. 首次准备
+
+在原生 Ubuntu 普通用户终端中运行。需要 Git、Python 3.10+、Go 1.27+、Node 24+、pnpm 12、g++、Nginx、用户级 systemd、Docker Engine 和支持 `up --wait` 的 Compose v2。按 [判题环境说明](../../infra/judge/README.md) 安装 go-judge 到 `~/.local/opt/go-judge/go-judge`。不要用 sudo 运行整套命令。
+
+旧版服务如占用端口，先在原终端按 Ctrl+C，再用 `make legacy-down` 关闭旧版依赖。先核对旧数据，勿删除旧卷或 `.data`。双环境从新的种子数据开始，暂不自动导入旧账号、提交和测试包。
+
+```bash
+cd ~/myoj
+make env-doctor && make env-init && make stable-up && make dev && make env-status
+```
+
+`env-doctor` 检查基本工具及访问权限，不能代替实际启动。初始化需要本地 `v1.0.0` 标签。首次从 main 创建 develop 并保留工作区未提交的改动，不自动提交、合并或推送。如果已有 develop 且当前在 main，先核对本地改动再切换。重复初始化不会覆盖已有分离工作区。所有后续命令均从原开发目录运行。
+
+| 相对开发目录的位置 | 用途 |
+|---|---|
+| `.` | Dev 代码，默认 develop，可继续开功能分支 |
+| `../myoj-stable/` | 从 v1.0.0 分离检出的 Git Worktree，只部署本地发布标签 |
+| `../myoj-runtime/{stable,dev}/config/` | 独立随机密钥、本地服务环境文件，禁止提交或分享 |
+| `../myoj-runtime/{stable,dev}/{postgres,redis}/` | Docker 绑定挂载的独立数据目录，子目录可能归容器用户所有 |
+| `../myoj-runtime/{stable,dev}/{testsets,cache}/` | 私有测试包和 Worker 缓存 |
+| `../myoj-runtime/{stable,dev}/{bin,logs,tmp,backups}/` | 二进制、日志、临时目录、快照 |
+
+## 2. 日常使用
+
+| 服务 | Stable | Dev |
+|---|---:|---:|
+| Web | [3000](http://127.0.0.1:3000) | [5173](http://127.0.0.1:5173) |
+| API | 8081 | 8080 |
+| PostgreSQL | 5433 | 15432 |
+| Redis | 6380 | 6379 |
+| go-judge | 5051 | 5050 |
+| 判题 cgroup 前缀 | myoj-stable-judge | myoj-dev-judge |
+| API / Worker 监控 | 9190 / 9191 | 9090 / 9091 |
+| Compose 项目 | myoj-stable | myoj-dev |
+| 登录 Cookie | modern_oj_session | modern_oj_dev_session |
+
+两个账号的用户名都是 admin。Stable 初始口令仅在本地查看 `../myoj-runtime/stable/config/admin.password`，登录后自行修改，文件只保存初始值。Dev 使用 `admin_dev_password`。在邀请码页面创建邀请。两个环境不要共用真实口令。
+
+| 操作 | 命令 |
+|---|---|
+| 查看环境 | `make env-status`、`make dev-status`、`make stable-status` |
+| 启动 | `make dev` 或 `make stable-up` |
+| 停止并保留数据 | `make dev-down` 或 `make stable-down` |
+| 重建并重启 | `make dev-restart` 或 `make stable-restart` |
+| 最近日志 | `make dev-logs` 或 `make stable-logs` |
+| 检查代码 | `make dev-check` |
+| Dev 可见性并发、实判、提交并发、重判和浏览器验收 | `make dev-verify`，先启动 Dev 并安装 Playwright 浏览器 |
+| 归档并重置 Dev | `make dev-reset CONFIRM=dev` 后运行 `make dev` |
+| 停写并备份 Stable | `make stable-backup`，原先完整运行时会重新拉起服务 |
+
+Web、API、Worker 和沙箱通过用户级 systemd 临时单元运行。关闭当前终端后可继续使用，完整注销或重启后需重新启动。数据库与 Redis 由 Compose 管理。Vite 可热更新，改 Go 代码或迁移后执行 `make dev-restart`。命令不读取根目录旧 `.env`，原有 `make migrate`、`dev-api`、`dev-db` 等单进程命令仍使用旧配置，不用于双环境。
+
+启动时仅角色初始化使用引导账号；随后迁移与测试集归档使用 `oj_migrator`，admin 引导使用 `oj_app`，API 与 Worker 分别使用 `oj_app` / `oj_worker`。Stable 检出中存在 `infra/compose.local.yaml` 或 `infra/nginx/local.conf` 时读取目标版本配置；仅在 `v1.0.0` 引导等旧检出缺少这些文件时回退读取 Dev 配置。
+
+Dev 重置会先停止服务、关闭容器，再将整个 Dev 数据目录改名为同级 `dev-before-reset-时间戳`。没有 Stable 重置命令。磁盘占用需自行定期核对，尤其是备份、日志与归档。
+
+## 3. 发布和回退
+
+1. 在 Dev 执行检查和真实测试，负责人对照两套网页验收。确认目标提交已打本地版本标签、Dev 工作区干净且仓库可信。
+2. 获得发布授权后运行 `make stable-deploy VERSION=v1.0.1`。仅允许沿当前版本历史向前发布。命令会短暂停服，备份、切换分离工作区、构建、迁移、启动并检查 HTTP 就绪状态。
+3. 执行 `make env-status`，验证 Stable 登录、题库、历史记录和一次真实提交。HTTP 就绪不代表判题通过。
+4. 回退示例为 `make stable-rollback VERSION=v1.0.0`。仅接受本机成功启动过的祖先版本，且 `db/migrations` 目录完全一致。回退保留当前数据，仍需人工确认业务数据兼容性。
+5. 备份或构建失败会尝试恢复原工作区和原运行状态。迁移开始后如失败，保持现场，检查日志和已应用的迁移；只在确认能继续向前迁移时重试 `make stable-restart`。禁止自动降级或把旧数据库直接覆盖到新库。`release` 记录只标识目标版本，不代表服务已就绪；启动失败必须按日志人工确认恢复结果。
+
+本机快照保存在 `../myoj-runtime/stable/backups/<时间戳>/`，包含 `db.dump`、`testsets.tar`、`revision` 和 `SHA256SUMS`。进入快照目录执行 `sha256sum -c SHA256SUMS`。恢复时在独立的空 PostgreSQL 18 实例初始化角色，使用 `pg_restore --no-owner` 导入，解包测试集到空目录并核对版本、测试包与提交记录。重新生成权限和缓存，验证后再决定切换。此快照不含 Redis、缓存或密钥，与生产联合备份格式不同，不要直接传给生产恢复脚本。
+
+## 4. 双环境验收
+
+- 用同一浏览器同时登录两个地址，刷新后分别检查登录状态，在 Dev 退出不应影响 Stable。
+- 在 Dev 创建仅用于测试的题目，确认 Stable 搜索不到。分别提交已知正确程序，核对真实 verdict、提交归属及队列。
+- 在 Dev 修改前端并重启后端，保持 Stable 页面可用。检查各自日志和独立监控端口。
+- 经确认重置 Dev 后，检查 Stable 的题目、提交和登录状态，再启动 Dev 验证全新数据。
+- 如果用户级 systemd 或 Docker 无权限，先检查 `make env-doctor`。端口冲突时关闭对应旧服务，勿复用其他环境的进程。查看 `../myoj-runtime/<环境>/logs/` 和 `journalctl --user -u myoj-dev-worker.service` 定位失败。
+
+### PostgreSQL 启动异常
+
+Dev 使用宿主机 15432 端口，容器内部仍为 5432。已有程序占用宿主机 5432 时无需停止它。PostgreSQL 18 的数据位于挂载根下的 `18/docker`。启动时控制器只调整当前用户拥有的挂载根为 0711，允许容器内数据库用户穿过该目录，外层私有目录仍为 0700。不要递归修改数据库目录权限。修复后直接重试 `make stable-up` 和 `make dev`，无需重新初始化或重置数据。
+
+
+### 提交可见性回归
+
+`make dev-verify` 先在 Dev 数据库的临时 schema 中运行真实 PostgreSQL 并发测试，再执行真实判题和浏览器验收。测试覆盖提交和样例运行与题目归档、转为比赛专用同时发生的情况。若可见性更新先取得行锁并提交，等待中的写入应返回未找到，且不产生任务和 Outbox 事件。数据库不可用时验收失败。修改 Go 或 SQL 后先重建 Dev 服务，确保测试的是最新二进制。
+
+### 重判批次准备
+
+`make dev-verify` 在整题重判前按页统计 Dev 的 P1001 已完成提交。若不足 99 条，脚本通过普通提交接口逐条补足，使用已有 C++20 夹具并等待真实 AC。随后再测 1 条基线，保证目标批次至少 100 条。新增提交会保留在 Dev 并消耗正常配额。首次运行可能需要十几分钟，期间会打印进度，重试会复用已经完成的提交。若达到当日配额，待配额恢复后再运行。单独执行 `make verify-rejudge` 默认不自动补数据。验收仍要求批次完整完成、实时样本至少 3 条、均为 AC 且最大延迟在预算内。

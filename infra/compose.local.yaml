@@ -1,0 +1,33 @@
+# 独立的本机环境。项目名和路径由 scripts/local_env.py 生成。
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${LOCAL_DB:?}
+      POSTGRES_USER: ${LOCAL_DB:?}
+      POSTGRES_PASSWORD: ${LOCAL_SECRET:?}
+    ports:
+      - "127.0.0.1:${LOCAL_PG_PORT:?}:5432"
+    volumes:
+      - "${LOCAL_ROOT:?}/postgres:/var/lib/postgresql"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${LOCAL_REDIS_SECRET:?}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${LOCAL_REDIS_SECRET:?}"]
+    ports:
+      - "127.0.0.1:${LOCAL_REDIS_PORT:?}:6379"
+    volumes:
+      - "${LOCAL_ROOT:?}/redis:/data"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -41,7 +42,7 @@ func (m *Manager) Ensure(w http.ResponseWriter, r *http.Request) (string, error)
 	token := base64.RawURLEncoding.EncodeToString(tokenBytes)
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
+		Name:     Name(),
 		Value:    token,
 		Path:     "/",
 		MaxAge:   MaxAge,
@@ -56,7 +57,7 @@ func (m *Manager) Ensure(w http.ResponseWriter, r *http.Request) (string, error)
 
 // HashFromRequest returns the hash for a valid session cookie, if present.
 func HashFromRequest(r *http.Request) (string, bool) {
-	cookie, err := r.Cookie(CookieName)
+	cookie, err := r.Cookie(Name())
 	if err != nil || !validToken(cookie.Value) {
 		return "", false
 	}
@@ -75,4 +76,12 @@ func validToken(token string) bool {
 	}
 	decoded, err := base64.RawURLEncoding.DecodeString(token)
 	return err == nil && len(decoded) == 32
+}
+
+// Name separates local dev sessions from releases sharing the same browser host.
+func Name() string {
+	if os.Getenv("OJ_LOCAL_ENV") == "dev" {
+		return "modern_oj_dev_session"
+	}
+	return CookieName
 }

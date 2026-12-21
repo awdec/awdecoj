@@ -106,7 +106,7 @@ func CSRFProtect(next http.Handler) http.Handler {
 }
 
 func sessionTokenFromRequest(r *http.Request) (string, bool) {
-	cookie, err := r.Cookie(session.CookieName)
+	cookie, err := r.Cookie(session.Name())
 	if err != nil || cookie.Value == "" {
 		return "", false
 	}

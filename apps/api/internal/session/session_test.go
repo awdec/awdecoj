@@ -94,3 +94,14 @@ func TestHashFromRequestRejectsMissingOrMalformedCookies(t *testing.T) {
 		t.Fatal("malformed cookie must not produce a hash")
 	}
 }
+
+func TestDevSessionIsolation(t *testing.T) {
+	t.Setenv("OJ_LOCAL_ENV", "dev")
+	if Name() != "modern_oj_dev_session" {
+		t.Fatal("dev must use an independent session")
+	}
+	t.Setenv("OJ_LOCAL_ENV", "stable")
+	if Name() != CookieName {
+		t.Fatal("stable must preserve the released cookie name")
+	}
+}

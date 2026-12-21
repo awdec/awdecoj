@@ -3,9 +3,12 @@ COMPOSE := docker compose -f infra/compose.yaml
 PNPM := pnpm
 GO := go
 
+LOCAL_TARGETS := env-doctor env-init env-status dev dev-up dev-restart dev-down dev-reset dev-status dev-logs dev-check dev-verify stable-up stable-restart stable-down stable-status stable-logs stable-backup stable-deploy stable-rollback
+ifeq (,$(filter $(LOCAL_TARGETS),$(MAKECMDGOALS))$(OJ_ISOLATED))
 ifneq (,$(wildcard .env))
 include .env
 export
+endif
 endif
 
 .PHONY: help check-tools setup dev judge worker verify-judge test-e2e verify-concurrency verify-rejudge verify-sandbox db-init-roles backup-drill dev-db dev-api dev-web dev-down db-logs migrate migrate-status contract-gen contract-check test-db check lint typecheck test build format admin-bootstrap
@@ -13,7 +16,8 @@ endif
 help:
 	@printf '%s\n' \
 		'make setup      安装前端依赖并下载 Go 模块' \
-		'make dev        启动数据库、迁移、go-judge、Worker、API 与 Web' \
+		'make env-init   初始化双环境工作区与私有数据目录' \
+		'make stable-up / make dev / make env-status   启动与查看双环境' \
 		'make judge      仅启动本地 go-judge' \
 		'make worker     仅启动 Judge Worker' \
 		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具（含 float_eps 比较器）' \
@@ -29,7 +33,7 @@ help:
 		'make dev-db     仅启动 PostgreSQL' \
 		'make dev-api    仅启动 API' \
 		'make dev-web    仅启动 Web' \
-		'make dev-down   停止本地依赖容器' \
+		'make dev-down   停止 Dev 全部服务' \
 		'make migrate    应用 goose 迁移、种子数据与 legacy 测试集归档' \
 		'make migrate-status 查看迁移状态' \
 		'make check      lint + contract-check + typecheck + test + build' \
@@ -46,9 +50,13 @@ check-tools:
 setup: check-tools
 	$(PNPM) --dir apps/web install
 	$(GO) mod download
-	@printf '\n依赖安装完成。运行 make dev 启动开发环境。\n'
+	@printf '\n依赖安装完成。首次请运行 make env-doctor 和 make env-init。\n'
 
-dev:
+.PHONY: $(LOCAL_TARGETS) legacy-dev legacy-down
+$(LOCAL_TARGETS):
+	python3 scripts/local_env.py $@
+
+legacy-dev:
 	./scripts/dev.sh
 
 judge:
@@ -78,7 +86,7 @@ dev-api:
 dev-web:
 	$(PNPM) --dir apps/web dev
 
-dev-down:
+legacy-down:
 	$(COMPOSE) down
 
 db-logs:
@@ -116,6 +124,7 @@ typecheck:
 	$(GO) vet ./...
 
 test:
+	python3 -m unittest discover -s tests -p test_local_env.py
 	$(PNPM) --dir apps/web test
 	$(GO) test ./...
 

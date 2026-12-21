@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 permissions:
@@ -103,6 +103,7 @@ jobs:
       OBJSTORE_S3_SECRET_ACCESS_KEY: ci-secret
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -p test_local_env.py
       - run: docker compose -f infra/compose.yaml config --quiet
       - run: docker compose -f infra/compose.prod.app.yaml config --quiet
       - run: docker compose -f infra/compose.prod.judge.yaml config --quiet

@@ -1,0 +1,238 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import local_env as env
+
+
+class LocalEnvironment(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "myoj"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.invalid")
+        self.commit("v1.0.0", "a")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo, text=True).strip()
+
+    def commit(self, version, schema):
+        path = self.repo / "db/migrations"
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "00001_init.sql").write_text(schema)
+        self.git("add", "db")
+        self.git("commit", "-q", "--allow-empty", "-m", version)
+        self.git("tag", version)
+
+    def test_layout(self):
+        env.initialize(self.repo)
+        env.initialize(self.repo)
+        self.assertEqual(self.git("branch", "--show-current"), "develop")
+        stable = self.repo.parent / "myoj-stable"
+        self.assertEqual(self.git("-C", str(stable), "rev-parse", "HEAD"), self.git("rev-parse", "v1.0.0"))
+        (stable / "unexpected").touch()
+        with self.assertRaises(ValueError):
+            env.initialize(self.repo)
+
+    def test_isolation(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "bad", "REDIS_URL": "bad", "OJ_BASE_URL": "bad"}):
+            dev, stable = [env.Local(self.repo, name) for name in ("dev", "stable")]
+            self.assertFalse(set(dev.ports.values()) & set(stable.ports.values()))
+            for key in ("DATABASE_URL", "REDIS_URL", "OBJSTORE_FILE_ROOT", "WORKER_TESTSET_CACHE_DIR", "JUDGE_URL"):
+                self.assertNotEqual(dev.settings[key], stable.settings[key])
+                self.assertNotIn("bad", dev.settings[key])
+            self.assertEqual(stable.home.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(stable.settings, env.Local(self.repo, "stable").settings)
+            with self.assertRaises(ValueError):
+                stable.reset()
+            with self.assertRaises(ValueError):
+                env.Local(self.repo, "../stable")
+
+    def test_release(self):
+        self.commit("v1.0.1", "a")
+        self.commit("v1.1.0", "b")
+        env.validate_release(self.repo, "v1.0.1", "v1.0.0", True)
+        for invalid in ("main", "--help", "v8.1.0", "v1.1.0"):
+            with self.assertRaises(ValueError):
+                env.validate_release(self.repo, "v1.0.1", invalid, True)
+        with self.assertRaises(ValueError):
+            env.validate_release(self.repo, "v1.1.0", "v1.0.0", True)
+
+    def test_symlink(self):
+        stable = env.Local(self.repo, "stable")
+        (stable.home.parent / "dev").symlink_to(stable.home)
+        with self.assertRaises(ValueError):
+            env.Local(self.repo, "dev")
+
+    def test_reset_keeps_both_data_sets(self):
+        dev, stable = [env.Local(self.repo, name) for name in ("dev", "stable")]
+        for local in (dev, stable):
+            (local.home / "testsets/marker").write_text(local.name)
+        with patch.object(dev, "stop") as stop, patch.object(dev, "compose") as compose:
+            with patch.dict(os.environ, {"CONFIRM": "stable"}), self.assertRaises(ValueError):
+                dev.reset()
+            stop.assert_not_called()
+            with patch.dict(os.environ, {"CONFIRM": "dev"}):
+                dev.reset()
+            compose.assert_called_once_with("down")
+        self.assertEqual((stable.home / "testsets/marker").read_text(), "stable")
+        archive, = stable.home.parent.glob("dev-before-reset-*")
+        self.assertEqual((archive / "testsets/marker").read_text(), "dev")
+        self.assertFalse(dev.home.exists())
+
+    def test_release_and_rollback_use_real_worktree(self):
+        self.commit("v1.0.1", "a")
+        env.initialize(self.repo)
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "stop"), patch.object(stable, "active", return_value=False), \
+             patch.object(stable, "backup") as backup, patch.object(stable, "build"), \
+             patch.object(stable, "start"):
+            stable.activate("v1.0.0")
+            stable.deploy("v1.0.1", False)
+            self.assertEqual(stable.version(), "v1.0.1")
+            stable.deploy("v1.0.0", True)
+            self.assertEqual(stable.version(), "v1.0.0")
+            self.assertEqual(backup.call_count, 2)
+            backup.side_effect = OSError("backup failed")
+            with self.assertRaises(OSError):
+                stable.deploy("v1.0.1", False)
+            self.assertEqual(stable.version(), "v1.0.0")
+
+    @unittest.skipUnless(env.shutil.which("docker"), "Docker Compose 不可用")
+    def test_compose(self):
+        import json
+        (self.repo / "infra").symlink_to(env.ROOT / "infra")
+        env.initialize(self.repo)
+        for name in env.PORTS:
+            local = env.Local(self.repo, name)
+            raw = local.run("docker", "compose", "--env-file", "/dev/null", "-p", local.project,
+                            "-f", self.repo / "infra/compose.local.yaml", "config", "--format", "json",
+                            extra=local.compose_env, stdout=subprocess.PIPE)
+            config = json.loads(raw.stdout)
+            self.assertEqual(config["name"], local.project)
+            for service in ("postgres", "redis"):
+                data = config["services"][service]
+                self.assertEqual(data["ports"][0]["host_ip"], "127.0.0.1")
+                self.assertEqual(int(data["ports"][0]["published"]), local.ports[service])
+                self.assertEqual(data["volumes"][0]["source"], str(local.home / service))
+
+    def test_postgres_host_port_and_mount_permissions(self):
+        for name in env.PORTS:
+            local = env.Local(self.repo, name)
+            self.assertNotEqual(local.ports["postgres"], 5432)
+            self.assertIn(f":{local.ports['postgres']}/", local.role_settings("app")["DATABASE_URL"])
+            mount = local.home / "postgres"
+            mount.chmod(0o700)
+            with patch.object(local, "compose") as compose:
+                local.dependencies()
+                compose.assert_called_once_with("up", "-d", "--wait")
+            self.assertEqual(mount.stat().st_mode & 0o777, 0o711)
+            self.assertEqual(local.home.stat().st_mode & 0o777, 0o700)
+
+    def test_database_commands_use_least_privilege_roles(self):
+        for name in env.PORTS:
+            local = env.Local(self.repo, name)
+            with patch.object(local, "run") as run:
+                local.prepare_database()
+            calls = run.call_args_list
+            self.assertEqual(
+                [call.args[0].name for call in calls],
+                ["migrate", "migrate", "testset-archive", "admin-bootstrap"],
+            )
+            self.assertEqual(calls[0].args[1:], ("-init-roles",))
+            self.assertEqual(calls[0].kwargs["extra"]["DATABASE_URL"], local.settings["DATABASE_URL"])
+            for index, role in ((1, "migrator"), (2, "migrator"), (3, "app")):
+                self.assertIn(f"postgres://oj_{role}:", calls[index].kwargs["extra"]["DATABASE_URL"])
+            self.assertEqual(calls[3].args[1:], ("-if-pending", "-invites=0"))
+
+    def test_stable_config_prefers_target_checkout(self):
+        env.initialize(self.repo)
+        stable = env.Local(self.repo, "stable")
+        relative = Path("infra/compose.local.yaml")
+        dev_config = self.repo / relative
+        dev_config.parent.mkdir(parents=True, exist_ok=True)
+        dev_config.write_text("dev")
+        self.assertEqual(stable.config_file(relative), dev_config)
+        target_config = stable.src / relative
+        target_config.parent.mkdir(parents=True, exist_ok=True)
+        target_config.write_text("stable")
+        self.assertEqual(stable.config_file(relative), target_config)
+        dev = env.Local(self.repo, "dev")
+        self.assertEqual(dev.config_file(relative), dev_config)
+
+    def test_judge_scopes_are_independent(self):
+        for name in env.PORTS:
+            local = env.Local(self.repo, name)
+            with patch.object(local, "launch") as launch, patch.object(local, "wait"):
+                local.start_judge()
+            args = launch.call_args
+            self.assertIn(f"-cgroup-prefix=myoj-{name}-judge", args.args)
+            self.assertEqual(args.kwargs["settings"]["JUDGE_ADDR"], local.addr("judge"))
+
+    def test_visibility_regression_uses_only_dev_database(self):
+        dev = env.Local(self.repo, "dev")
+        with patch.object(dev, "run") as run, patch.object(dev, "active", return_value=True), \
+             patch.object(dev, "wait"):
+            dev.dispatch("verify")
+        checks = [call for call in run.call_args_list if call.args[:2] == ("go", "test")]
+        self.assertEqual(len(checks), 1)
+        self.assertIn("^(TestPostgresProblemHiddenAtWrite|TestPostgresListProblemsTagIntersection)$", checks[0].args)
+        self.assertEqual(checks[0].kwargs["extra"]["REQUIRE_DB_TESTS"], "1")
+        self.assertTrue(checks[0].kwargs["extra"]["TEST_DATABASE_URL"] == dev.settings["DATABASE_URL"])
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "run") as run, self.assertRaises(ValueError):
+            stable.dispatch("verify")
+        run.assert_not_called()
+
+class RejudgePreparation(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import runpy
+        cls.script = runpy.run_path(str(env.ROOT / "scripts/verify-rejudge-priority.py"))
+
+    def test_only_dev_prepares(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "myoj"
+            repo.mkdir()
+            dev = env.Local(repo, "dev")
+            with patch.object(dev, "run") as run, patch.object(dev, "active", return_value=True), \
+                 patch.object(dev, "wait"):
+                dev.dispatch("verify")
+            settings = run.call_args.kwargs["extra"]
+            self.assertEqual(settings["OJ_PREPARE_REJUDGE"], "1")
+            self.assertEqual(settings["OJ_BASE_URL"], "http://127.0.0.1:8080")
+            self.assertNotIn("OJ_PREPARE_REJUDGE", env.clean_env())
+
+    def test_counts_finished_once_and_reserves_baseline(self):
+        missing = self.script["missing_submissions"]
+        pages = [
+            {"items": [{"id": i, "status": "FINISHED"} for i in range(26)], "totalPages": 2},
+            {"items": [{"id": i, "status": status} for i, status in enumerate(
+                ["FINISHED", "CANCELLED", "RUNNING", "PENDING"])], "totalPages": 2},
+        ]
+        seen = []
+
+        def fetch(page):
+            seen.append(page)
+            return pages[page - 1]
+
+        self.assertEqual(missing(fetch, 100), 73)
+        self.assertEqual(seen, [1, 2])
+        self.assertEqual(missing(fetch, 27), 0)
+        self.assertEqual(missing(fetch, 10), 0)
+        self.assertEqual(missing(lambda _: {"items": [], "totalPages": 0}, 100), 99)
+
+    def test_reject_unexpected_target_before_writes(self):
+        prepare = self.script["prepare_dev_batch"]
+        with self.assertRaises(ValueError):
+            prepare(None, 2, 100, "http://127.0.0.1:8080")
+        with self.assertRaises(ValueError):
+            prepare(None, 1, 100, "https://example.invalid")

@@ -380,7 +380,7 @@ func (s *Server) handleAuthError(w http.ResponseWriter, r *http.Request, action 
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, token string) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     session.CookieName,
+		Name:     session.Name(),
 		Value:    token,
 		Path:     "/",
 		MaxAge:   session.MaxAge,
@@ -393,7 +393,7 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, token string) {
 
 func (s *Server) clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     session.CookieName,
+		Name:     session.Name(),
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
