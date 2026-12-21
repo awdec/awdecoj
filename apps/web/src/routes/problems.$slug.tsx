@@ -514,7 +514,8 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         ) : null}
 
         {showCode ? (
-          <section className="min-w-0" aria-label="代码与提交">
+          // 桌面端编辑器列吸附在页头下方：滚动页面时题面正常滚动，编辑器保持可见。
+          <section className="min-w-0 lg:sticky lg:top-20" aria-label="代码与提交">
             <EditorPanel
               problem={problem}
               language={language}
@@ -558,7 +559,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       />
 
       <p className="hidden text-xs text-muted-foreground lg:block">
-        拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局。
+        拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局；滚动页面时编辑器吸附在页头下方，题面随页面滚动。
       </p>
     </div>
   );

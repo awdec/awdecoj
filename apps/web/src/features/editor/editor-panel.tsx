@@ -189,7 +189,8 @@ export function EditorPanel({
           </div>
         </div>
 
-        <div className="h-[400px] bg-editor sm:h-[480px]">
+        {/* 桌面端编辑器列吸附视口时，矮视口下压缩代码区高度，保证底部操作栏始终可见 */}
+        <div className="h-[400px] bg-editor sm:h-[480px] lg:h-[clamp(20rem,calc(100dvh-17rem),30rem)]">
           <Suspense
             fallback={
               <div className="flex h-full flex-col gap-3 p-4" aria-label="编辑器加载中">

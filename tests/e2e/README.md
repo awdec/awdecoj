@@ -30,6 +30,7 @@ make test-e2e
 - C++20 / Python 3 真实 AC 提交、SSE 状态推送、提交详情与跨账号隔离；
 - CE 编译日志及 16 KiB 截断；
 - 移动端题面/代码 Tab；
+- 做题页桌面端编辑器列吸附在页头下方、题面随页面滚动，矮视口下提交按钮保持可见，移动端保持普通文档流（`p0-sticky-editor.spec.ts`）；
 - 出题工作台真实上传 PNG、草稿预览、匿名拒绝、普通用户发布前不可读、发布后显示和归档后不可读（`g4-admin-problems.spec.ts`，每个浏览器额外注册一个普通用户）；
 - 题库页不加载 CodeMirror / KaTeX；
 - `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
