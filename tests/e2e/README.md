@@ -23,15 +23,23 @@ make test-e2e
 
 - 未登录全站拦截、登录/登出、错误凭证与邀请码注册；
 - 非管理员后台访问拦截、个人主页、资料修改与其他会话吊销；
+- 题库、做题页、判题弹窗和提交详情不显示开发阶段标记、服务健康状态或底层技术栈说明；
 - 题库搜索、难度/标签筛选、分页；
-- 题目详情、KaTeX、CodeMirror、按用户隔离的草稿刷新恢复；
+- 题目标题下按题号、难度、标签排列，正式通过后及刷新后显示「已通过」、KaTeX、CodeMirror 单行和多行缩进（Tab 增加 4 个空格，Shift+Tab 减少一级，Esc 后按 Tab 移出焦点）、输入及自动保存时状态栏高度和开关位置保持不变、按用户隔离的草稿刷新恢复；
+- 提交详情保留实际测试点卡片，隐藏提交编号、完成提示和测试点说明；
 - C++20 / Python 3 真实 AC 提交、SSE 状态推送、提交详情与跨账号隔离；
 - CE 编译日志及 16 KiB 截断；
 - 移动端题面/代码 Tab；
 - 题库页不加载 CodeMirror / KaTeX；
 - `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
-- 训练总览首页四块内容与判题脉搏、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，角色用例需设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）。
+- 训练总览首页四块内容与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）。
 
 浏览器可用 `PLAYWRIGHT_CHROMIUM_PATH` 指定；不设置时使用 Playwright 自带的 Chromium。
 
 测试会创建真实账号与提交，需要 Worker 与 go-judge 正常运行。提交默认限流为 IP 30 次/分钟、用户 10 次/分钟，认证接口另有独立 IP 限流。
+
+Dev 服务已经就绪且只需复跑浏览器套件时，在开发目录执行以下命令。它会运行三浏览器的全部用例，不会重新准备百条重判批次。请使用 Dev 专用测试数据。未提供普通用户账号时，命令面板角色用例每个浏览器会新增一个普通账号和一个已使用的邀请码。登录和注册表单只在 HTTP 429 且 Retry-After 有效时最多重试 3 次，其他错误按原断言处理。
+
+```bash
+E2E_BASE_URL=http://127.0.0.1:5173 E2E_BROWSERS=chromium,firefox,webkit make test-e2e OJ_ISOLATED=1
+```

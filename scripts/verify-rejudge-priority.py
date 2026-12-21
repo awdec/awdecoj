@@ -39,6 +39,8 @@ def request(opener, path, *, method="GET", body=None, retry_429=True):
                 raise
             retry_after = int(error.headers.get("Retry-After", "1"))
             error.close()
+            if retry_after > 120:
+                raise RuntimeError(f"限流要求等待 {retry_after} 秒，请检查 Dev 当日提交配额") from None
             time.sleep(max(1, retry_after))
     raise RuntimeError("unreachable")
 
@@ -57,7 +59,6 @@ def login():
 
 def submit_and_time(opener, problem_id, language, source, timeout=120):
     """Return (verdict, seconds from accepted to FINISHED) for one realtime submission."""
-    started = time.monotonic()
     created = request(opener, "/api/v1/submissions", method="POST", body={
         "problemId": problem_id, "language": language, "sourceCode": source,
     })
@@ -72,6 +73,42 @@ def submit_and_time(opener, problem_id, language, source, timeout=120):
     if not submission or submission["status"] != "FINISHED":
         return None, None
     return submission.get("verdict"), time.monotonic() - accepted
+
+
+def missing_submissions(fetch_page, minimum):
+    # 基线也是一次真实提交，整题重判会将其计入批次。
+    target = minimum - 1
+    finished = set()
+    page = 1
+    while len(finished) < target:
+        data = fetch_page(page)
+        finished.update(item["id"] for item in data["items"] if item["status"] == "FINISHED")
+        if page >= data["totalPages"]:
+            break
+        page += 1
+    return max(0, target - len(finished))
+
+
+def prepare_dev_batch(opener, problem_id, minimum, base_url):
+    if base_url != "http://127.0.0.1:8080" or problem_id != 1 or not 1 <= minimum <= 100:
+        raise ValueError("仅允许在本机 Dev 为 P1001 准备最多 100 条重判数据")
+    problem = request(opener, "/api/v1/problems/a-plus-b")
+    if problem["id"] != problem_id or problem["code"] != "P1001":
+        raise ValueError("Dev 种子题目与验收夹具不匹配")
+
+    def fetch_page(page):
+        return request(opener, "/api/v1/submissions?scope=all&problemSlug=a-plus-b"
+                       f"&pageSize=50&page={page}")
+
+    count = missing_submissions(fetch_page, minimum)
+    print(f"Dev 重判准备：需补充 {count} 条真实提交，另有 1 条基线提交", flush=True)
+    source = (FIXTURES / "ac.cpp").read_text()
+    for index in range(1, count + 1):
+        verdict, _ = submit_and_time(opener, problem_id, "cpp20", source)
+        if verdict != "AC":
+            raise RuntimeError(f"准备提交 {index}/{count} 结果为 {verdict}，已停止重判验收")
+        if index % 10 == 0 or index == count:
+            print(f"Dev 重判准备：已完成 {index}/{count}", flush=True)
 
 
 def main():
@@ -89,6 +126,9 @@ def main():
 
     source = (FIXTURES / args.source).read_text()
     opener = login()
+
+    if os.environ.get("OJ_PREPARE_REJUDGE") == "1":
+        prepare_dev_batch(opener, args.problem_id, args.min_batch, BASE_URL)
 
     verdict, baseline = submit_and_time(opener, args.problem_id, args.language, source)
     if verdict != "AC":
@@ -156,6 +196,8 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except (ValueError, RuntimeError) as error:
+        sys.exit(f"REJUDGE_PRIORITY_FAILED: {error}")
     except urllib.error.URLError as error:
         print(f"cannot reach {BASE_URL}: {error}", file=sys.stderr)
         sys.exit(1)

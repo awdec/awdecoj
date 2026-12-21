@@ -1,28 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies } from "./admin-session";
+import { registerRegularUser } from "./admin-session";
 
 test("v1.0 R1: XSS payload in bio does not execute on user profile", async ({
   page,
   browser,
 }) => {
-  // Create a dedicated user via admin invitation so we don't mutate the shared admin bio.
-  const adminContext = await browser.newContext();
-  await adminContext.addCookies(await getAdminCookies(browser));
-  const inviteRes = await adminContext.request.post("/api/v1/admin/invitations", {
-    data: { note: "r1-xss-e2e", maxUses: 1 },
-  });
-  expect(inviteRes.ok()).toBeTruthy();
-  const invite = (await inviteRes.json()) as { code: string };
-  await adminContext.close();
-
-  const username = `r1_${Date.now().toString().slice(-8)}`;
-  await page.goto("/register");
-  await page.getByLabel("邀请码").fill(invite.code);
-  await page.getByLabel("用户名").fill(username);
-  await page.getByLabel("密码").fill("r1_test_pass_123");
-  await page.getByRole("button", { name: "注册", exact: true }).click();
-  await expect(page).toHaveURL(/\/problems/);
+  const username = await registerRegularUser(browser, page, "r1");
   await page.waitForLoadState("networkidle");
 
   // Inject XSS payload into bio via the profile settings form.

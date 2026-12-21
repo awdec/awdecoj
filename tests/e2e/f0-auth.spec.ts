@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { submitAuthForm } from "./admin-session";
+
 const testUsername = process.env.OJ_TEST_USERNAME ?? "admin";
 const testPassword = process.env.OJ_TEST_PASSWORD ?? "admin_dev_password";
 
@@ -13,16 +15,16 @@ test("login with valid credentials redirects to problems", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("用户名").fill(testUsername);
   await page.getByLabel("密码").fill(testPassword);
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await submitAuthForm(page, "login");
   await expect(page).toHaveURL(/\/problems/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("选择一道题");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("题库");
 });
 
 test("login with invalid credentials shows error", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("用户名").fill("nonexistent");
   await page.getByLabel("密码").fill("wrongpassword");
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await submitAuthForm(page, "login");
   await expect(page.getByText("invalid username or password")).toBeVisible();
 });
 
@@ -31,7 +33,7 @@ test("register requires invitation code", async ({ page }) => {
   await page.getByLabel("邀请码").fill("INVALIDCODE");
   await page.getByLabel("用户名").fill("newuser");
   await page.getByLabel("密码").fill("newpassword123");
-  await page.getByRole("button", { name: "注册", exact: true }).click();
+  await submitAuthForm(page, "register");
   await expect(page.getByText(/invitation code is invalid/)).toBeVisible();
 });
 
@@ -39,7 +41,7 @@ test("logout clears session and redirects to login", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("用户名").fill(testUsername);
   await page.getByLabel("密码").fill(testPassword);
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await submitAuthForm(page, "login");
   await expect(page).toHaveURL(/\/problems/);
 
   await page.getByTitle("登出").click();
@@ -53,7 +55,7 @@ test("user profile page displays stats", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("用户名").fill(testUsername);
   await page.getByLabel("密码").fill(testPassword);
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await submitAuthForm(page, "login");
   await expect(page).toHaveURL(/\/problems/);
   await page.waitForLoadState("networkidle");
 
@@ -71,7 +73,7 @@ test("admin creates invitation, new user registers, sees 403 on admin and update
   await page.goto("/login");
   await page.getByLabel("用户名").fill(testUsername);
   await page.getByLabel("密码").fill(testPassword);
-  await page.locator("#main-content").getByRole("button", { name: "登录", exact: true }).click();
+  await submitAuthForm(page, "login");
   await expect(page).toHaveURL(/\/problems/);
   await page.waitForLoadState("networkidle");
 
@@ -97,7 +99,7 @@ test("admin creates invitation, new user registers, sees 403 on admin and update
   await userPage.getByLabel("邀请码").fill((codeText ?? "").trim().toLowerCase());
   await userPage.getByLabel("用户名").fill(username);
   await userPage.getByLabel("密码").fill("register_pass_123");
-  await userPage.getByRole("button", { name: "注册", exact: true }).click();
+  await submitAuthForm(userPage, "register");
   await expect(userPage).toHaveURL(/\/problems/);
   await userPage.waitForLoadState("networkidle");
 

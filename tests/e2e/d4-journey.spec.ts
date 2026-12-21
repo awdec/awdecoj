@@ -19,6 +19,12 @@ test.beforeEach(async ({ context }) => {
   await context.addCookies(adminCookies);
 });
 
+async function expectProductCopy(page: import("@playwright/test").Page) {
+  await expect(page.locator("body")).not.toContainText(
+    /API (正常|离线)|真实判题|[VD]\d+(?:\.\d+)? ·|go-judge|PostgreSQL|Judge Worker|CodeMirror 6|Markdown · KaTeX|入库|落库/,
+  );
+}
+
 async function setEditorSource(
   page: import("@playwright/test").Page,
   source: string,
@@ -32,23 +38,42 @@ test("problem list, draft, real AC submission and session isolation", async ({
   page,
   browser,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/problems");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "选择一道题",
-  );
-  await expect(page.locator('a[href^="/problems/"]')).toHaveCount(6);
-
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("题库");
+  const cards = page.locator('a[href^="/problems/"]');
+  const checkFit = async () => {
+    await expect(page.locator("main ul[aria-busy=false]")).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+  };
+  await checkFit();
+  const size = await cards.count();
+  expect(size).toBeGreaterThan(1);
+  expect(size).toBeLessThan(8);
   await page.getByRole("button", { name: "第 2 页", exact: true }).click();
+  await expect(cards.first()).toContainText(`P${1001 + size}`);
+  await checkFit();
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await expect.poll(() => cards.count()).toBeGreaterThan(size);
+  await checkFit();
   await expect(
-    page.getByRole("button", { name: "第 2 页", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  // Seeds P1007/P1008 lead page 2 (ordered by id); VF001 from verify-judge may follow.
-  const page2Cards = page.locator('a[href^="/problems/"]');
-  await expect(page2Cards.nth(0)).toContainText("P1007");
-  await expect(page2Cards.nth(1)).toContainText("P1008");
+    page.getByText(`P${1001 + size}`, { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(cards.first()).toContainText(`P${1001 + size}`);
   await page.getByRole("button", { name: "第 1 页", exact: true }).click();
-  await expect(page.locator('a[href^="/problems/"]')).toHaveCount(6);
+  await expect(cards).toHaveCount(size);
+  await expect(cards.first()).toContainText("P1001");
 
+  await cards.first().focus();
+  await cards.first().hover();
+  await expectProductCopy(page);
   const resources = await page.evaluate(() =>
     performance.getEntriesByType("resource").map((entry) => entry.name),
   );
@@ -65,13 +90,63 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await page.getByRole("button", { name: "清空搜索" }).click();
   await page.getByRole("button", { name: "困难2" }).click();
   await expect(page.locator('a[href^="/problems/"]')).toHaveCount(2);
-  await page.getByRole("button", { name: "BFS", exact: true }).click();
+  await page.getByRole("button", { name: "更多标签" }).click();
+  const dialog = page.getByRole("dialog", { name: "全部标签" });
+  await dialog.getByRole("searchbox").fill("bfs");
+  const bfs = dialog.getByRole("button", { name: "BFS", exact: true });
+  await expect(bfs).toHaveText(/BFS\s*\d+/);
+  await bfs.click();
+  await dialog.getByRole("searchbox").clear();
+  const graph = dialog.getByRole("button", { name: "图论", exact: true });
+  await graph.click();
+  await expect(graph).toHaveAttribute("aria-pressed", "true");
+  await expect(bfs).toHaveAttribute("aria-pressed", "true");
+  await graph.click();
+  await expect(graph).toHaveAttribute("aria-pressed", "false");
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.locator('a[href^="/problems/"]')).toHaveCount(1);
   await expect(page.locator('a[href^="/problems/"]')).toContainText("P1008");
 
   await page.goto("/problems/a-plus-b");
   await expect(page.locator(".cm-editor")).toBeVisible();
   await expect(page.locator(".katex").first()).toBeVisible();
+  await expect(page.getByText("返回题库", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^\d+ 个公开样例$/)).toHaveCount(0);
+  await expect(
+    page.getByLabel("题目信息").locator("[data-slot=badge]"),
+  ).toHaveText(["P1001", "简单", "入门", "数学"]);
+
+  await expectProductCopy(page);
+  const editor = page.locator(".cm-content");
+  const status = page.getByRole("group", { name: "编辑器状态" });
+  const toggle = status.getByRole("button", { name: "关闭保存" });
+  await expect(status).toContainText("草稿已保存");
+  const layout = () =>
+    status.evaluate((bar) => {
+      const button = bar.querySelector("button")!;
+      return [bar.getBoundingClientRect().height, button.offsetLeft, button.offsetTop];
+    });
+  await expect(toggle).toBeVisible();
+  const before = await layout();
+  await setEditorSource(page, "one\ntwo");
+  await expect(status).toContainText("正在保存草稿");
+  expect(await layout()).toEqual(before);
+  await expect(status).toContainText("草稿已保存");
+  expect(await layout()).toEqual(before);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Tab");
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(".cm-line")).toHaveText([
+    /^    one$/,
+    /^    two$/,
+  ]);
+  await page.keyboard.press("Shift+Tab");
+  await expect(editor.locator(".cm-line")).toHaveText([/^one$/, /^two$/]);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(editor).not.toBeFocused();
 
   const marker = "// e2e-d4-marker";
   await setEditorSource(page, `${fixture("ac.cpp")}\n${marker}\n`);
@@ -99,6 +174,7 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await expect(page.locator("body")).toContainText("已完成");
   await expect(page.getByLabel("测试点明细")).toBeVisible();
 
+  await expectProductCopy(page);
   const detailHref = await page
     .getByRole("link", { name: "查看提交详情" })
     .getAttribute("href");
@@ -106,8 +182,18 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await page.getByRole("link", { name: "查看提交详情" }).click();
   await expect(page.getByRole("heading", { name: "提交详情" })).toBeVisible();
   await expect(page.locator("body")).toContainText("AC");
+  await expect(page.getByLabel("测试点明细")).toContainText("#6");
+  await expect(page.locator("body")).not.toContainText(
+    new URL(page.url()).pathname.split("/").at(-1) ?? "",
+  );
+  await expect(
+    page.getByText(
+      /提交编号/,
+    ),
+  ).toHaveCount(0);
   await expect(page.locator("body")).toContainText("e2e-d4-marker");
 
+  await expectProductCopy(page);
   const absoluteDetailURL = new URL(detailHref ?? "", page.url()).toString();
   const otherContext = await browser.newContext();
   const otherPage = await otherContext.newPage();
@@ -152,6 +238,10 @@ test("v0.2 python3 sample run, submission history, code restore and solved badge
   await expect(page.getByRole("dialog", { name: "提交判题结果" })).toHaveCount(
     0,
   );
+
+  await expect(page.getByText("已通过", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("已通过", { exact: true })).toBeVisible();
 
   // Mutate editor text, then restore code from in-problem history tab.
   await setEditorSource(page, "# overwritten-temp\n");

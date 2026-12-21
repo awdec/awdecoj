@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies } from "./admin-session";
+import { getAdminCookies, registerRegularUser, submitAuthForm } from "./admin-session";
 
 test("v1.0 training overview home and Ctrl+K command palette", async ({
   page,
@@ -26,11 +26,22 @@ test("v1.0 training overview home and Ctrl+K command palette", async ({
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "推荐题单" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "近期提交" })).toBeVisible();
-  // The pulse is server-driven: 24 hourly bars must actually render.
-  await expect(
-    page.getByRole("img", { name: /近 24 小时共完成/ }),
-  ).toBeVisible();
-  await expect(page.locator('[role="img"] > div')).toHaveCount(24);
+  const topCards = page.locator("main [data-slot=card]");
+  const drafts = await topCards.nth(0).boundingBox();
+  const pulse = await topCards.nth(1).boundingBox();
+  expect(drafts?.width).toBeCloseTo(pulse!.width, 0);
+  const chart = page.getByRole("img", { name: /近 24 小时共完成/ });
+  await expect(chart).toBeVisible();
+  await expect(page.getByText("通过率", { exact: true })).toBeVisible();
+  const hour = page.getByRole("slider", { name: "按小时查看判题数据" });
+  await expect(hour).toHaveAttribute("max", "23");
+  await hour.press("Home");
+  await expect(hour).toHaveValue("0");
+  await expect(page.getByRole("tooltip")).toContainText("通过");
+  await hour.press("End");
+  await expect(hour).toHaveValue("23");
+  await hour.press("Escape");
+  await expect(page.getByRole("tooltip")).toBeHidden();
 
   // Ctrl+K opens the palette; typing a page name filters down to the page entry and Enter navigates.
   await page.keyboard.press("Control+k");
@@ -65,27 +76,25 @@ test("v1.0 training overview home and Ctrl+K command palette", async ({
 
 test("v1.0 command palette hides admin destinations from regular users", async ({
   page,
+  browser,
 }) => {
   const username = process.env.OJ_TEST_STUDENT_USERNAME;
   const password = process.env.OJ_TEST_STUDENT_PASSWORD;
-  test.skip(
-    !username || !password,
-    "set OJ_TEST_STUDENT_USERNAME/PASSWORD to run the role check",
-  );
-
-  await page.goto("/login");
-  await page.getByLabel("用户名").fill(username!);
-  await page.getByLabel("密码").fill(password!);
-  await page
-    .locator("#main-content")
-    .getByRole("button", { name: "登录", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/problems/);
+  if (username && password) {
+    await page.goto("/login");
+    await page.getByLabel("用户名").fill(username);
+    await page.getByLabel("密码").fill(password);
+    await submitAuthForm(page, "login");
+    await expect(page).toHaveURL(/\/problems/);
+  } else {
+    await registerRegularUser(browser, page, "r0");
+  }
 
   await page.keyboard.press("Control+k");
   const list = page.getByRole("listbox", { name: "命令" });
   await expect(list.getByRole("option", { name: "题库" })).toBeVisible();
   await expect(list.getByRole("option", { name: "出题后台" })).toHaveCount(0);
+  await expect(list.getByRole("option", { name: "重判中心" })).toHaveCount(0);
   await expect(list.getByRole("option", { name: "队列监控" })).toHaveCount(0);
   await expect(list.getByRole("option", { name: "邀请码管理" })).toHaveCount(0);
 });
