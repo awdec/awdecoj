@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modern OJ · 全站判题脉搏设计对比</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:oklch(.165 .018 258);--panel:oklch(.205 .02 258);--line:#293342;--ink:#f1f6fc;--sub:#a2afbf;--blue:#47c5ea;--green:#54daa1;--soft:#183343;--track:#25303d}
+:root.light{color-scheme:light;--bg:#f4f7fa;--panel:white;--line:#dae3ec;--ink:#162336;--sub:#58687c;--blue:#047eaf;--green:#07885c;--soft:#e5f5fc;--track:#e6edf4}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1144px;margin:0 auto;padding:32px 20px}
+header,.row,nav,.name,.title,.badge,.key,.legend{display:flex;align-items:center;gap:8px}
+header,.row,.name{justify-content:space-between}
+header{flex-wrap:wrap;margin-bottom:24px}
+small,.axis,.key,.legend,.foot{font-size:12px;color:var(--sub)}
+small{letter-spacing:1px}
+h1,h2,p{margin:0}h1{font-size:22px;letter-spacing:-.5px;margin-top:4px}
+nav{flex-wrap:wrap}button{font:inherit;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;color:inherit;cursor:pointer}
+button[aria-pressed=true]{color:var(--blue);background:var(--soft);border-color:var(--blue)}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+section{min-width:0;container-type:inline-size}
+.name{margin-bottom:10px;font-size:14px;font-weight:600}
+.name em{display:inline-block;color:var(--blue);font:600 14px monospace;margin-right:9px}
+.name small{letter-spacing:0;font-weight:400}
+article{padding:21px 23px;background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:0 10px 28px -20px #0004;min-height:296px}
+h2{font-size:16px;letter-spacing:.1px}
+.badge{font-size:12px;border-radius:30px;padding:4px 10px;background:var(--soft);color:var(--blue);white-space:nowrap}
+.title svg{width:19px;height:19px;color:var(--blue)}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;margin:19px 0 12px}
+.stats>div+div{border-left:1px solid var(--line);padding-left:18px}
+strong,b,.axis,.foot{font-variant-numeric:tabular-nums}
+strong{display:block;font-size:25px;font-weight:600;letter-spacing:-.8px;line-height:1.3}
+.key:before,.legend i{content:"";height:7px;width:7px;border-radius:50%;background:var(--c,var(--blue));display:inline-block}
+.key.rate:before{display:none}
+.plot{height:111px;position:relative;touch-action:pan-y}
+.plot svg{display:block;width:100%;height:100%;overflow:visible}
+.axis{display:flex;justify-content:space-between;margin-top:6px;font:11px ui-monospace,monospace}
+.foot{display:flex;justify-content:space-between;gap:6px;margin-top:11px}
+.tip{pointer-events:none;position:absolute;z-index:2;border:1px solid var(--line);padding:7px 10px;white-space:nowrap;border-radius:8px;box-shadow:0 3px 18px #0002;background:var(--panel);color:var(--ink);font-size:12px;bottom:85%;transform:translateX(-50%)}
+.ring{width:116px;aspect-ratio:1;display:grid;place-content:center;text-align:center;border-radius:50%;background:radial-gradient(closest-side,var(--panel) 82%,transparent 83%),conic-gradient(var(--green) var(--pct),var(--track) 0)}
+.ring strong{font-size:22px}
+.split{display:grid;grid-template-columns:auto minmax(0,1fr);gap:30px;align-items:center;margin-top:23px}
+.split .plot{height:76px;margin-top:15px}
+.split .stats{grid-template-columns:1fr 1fr;margin:0}
+.split strong{font-size:21px}
+.bottom{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+.heat{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-top:19px}
+.heat span{height:34px;border-radius:6px;display:grid;place-content:center;font:12px monospace;cursor:crosshair}
+.heat span:hover{outline:2px solid var(--ink);outline-offset:1px}
+.legend{gap:4px}.legend i{width:11px;height:11px;border-radius:3px}
+@media(max-width:910px){#grid{grid-template-columns:1fr}main{max-width:580px}}
+@container(max-width:425px){article{padding:16px 13px}.split{gap:12px}.ring{width:90px}.ring strong{font-size:17px}.stats>div+div{padding-left:10px}strong{font-size:21px}.heat{gap:3px}.heat span{font-size:11px}.name small{display:none}.foot{flex-wrap:wrap}.split .stats strong{font-size:18px}.axis{font-size:10px}}
+@media(max-width:480px){main{padding:18px 10px}button{padding:6px 9px}}
+</style>
+<main>
+<header><div><small>MODERN OJ　/　首页设计预览 · 示例数据</small><h1>全站判题脉搏</h1></div>
+<nav aria-label="预览设置"><button aria-pressed="true">活跃时段</button><button aria-pressed="false">零星提交</button><button aria-pressed="false">暂无提交</button><button id="theme">切换浅色</button></nav></header>
+<div id="grid"></div>
+</main>
+<script>
+const grid=document.getElementById('grid'),theme=document.getElementById('theme')
+const formats=[['双色柱状图','逐小时比较判题量与通过量'],['渐变脉搏线','观察活跃高峰与变化趋势'],['通过率圆环','突出整体通过率，保留趋势'],['小时热力格','快速定位有提交的时段']]
+const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>'
+const pad=i=>String(i).padStart(2,'0'),sum=x=>x.reduce((a,b)=>a+b,0)
+const color=(c,n)=>'color-mix(in srgb,var(--'+c+') '+n+'%,var(--track))'
+function show(mode){
+const v=[[14,8,4,2,0,1,3,9,18,36,42,31,23,40,58,49,35,28,47,68,84,71,42,24],[0,0,0,0,0,0,0,1,0,0,3,0,0,0,1,0,0,0,0,2,5,0,1,0],Array(24).fill(0)][mode]
+const ac=v.map((x,i)=>Math.round(x*[.48,.72,.53,.64,.57,.39,.69][i%7])),n=sum(v),a=sum(ac),r=n?(100*a/n).toFixed(1)+'%':'—',peak=Math.max(...v),max=peak||1
+const info=i=>pad(i)+':00　判题 '+v[i]+' · AC '+ac[i]
+const stat=(label,val,c='')=>'<div><div class="key '+(c?'':'rate')+'" style="--c:'+c+'">'+label+'</div><strong>'+val+'</strong></div>'
+const stats=stat('判题次数',n,'var(--blue)')+stat('通过次数',a,'var(--green)')
+const times=mini=>'<div class="axis">'+(mini?[0,8,16,23]:[0,6,12,18,23]).map(i=>'<span>'+pad(i)+':00</span>').join('')+'</div>'
+const caption=n?'峰值 '+pad(v.indexOf(peak))+':00 · '+peak+' 次':'暂无判题记录'
+function plot(k){
+const x=i=>i*20+10,y=t=>104-t/max*96
+let svg='<defs><linearGradient id="fade'+k+'" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".30"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".01"/></linearGradient></defs>'
+for(const h of [8,56,104])svg+='<path d="M0 '+h+'H480" stroke="var(--line)" stroke-width="1"/>'
+if(k===0)v.forEach((t,i)=>{for(const [num,c] of [[t,'blue'],[ac[i],'green']])if(num)svg+='<rect x="'+(x(i)-7)+'" width="14" y="'+y(num)+'" height="'+(104-y(num))+'" rx="2" fill="var(--'+c+')"/>'})
+else if(n)for(const [series,c] of [[v,'blue'],[ac,'green']]){
+const path='M'+series.map((t,i)=>x(i)+' '+y(t)).join(' L')
+if(c==='blue')svg+='<path d="'+path+' L470 104 H10 Z" fill="url(#fade'+k+')"/>'
+svg+='<path d="'+path+'" fill="none" stroke="var(--'+c+')" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+}
+if(n&&k===1)svg+='<circle cx="'+x(v.indexOf(peak))+'" cy="8" r="4" fill="var(--blue)" stroke="var(--panel)" stroke-width="2"/>'
+return '<div class="plot"><svg viewBox="0 0 480 112" preserveAspectRatio="none" aria-label="每小时判题与通过次数" role="img">'+svg+'<rect class="cursor" width="20" height="110" fill="var(--blue)" opacity="0"/></svg><div class="tip" hidden></div></div>'+times(k===2)
+}
+grid.innerHTML=formats.map(([name,desc],k)=>{
+let content='<div class="stats">'+stats+stat('通过率',r)+'</div>'
+if(k<2)content+=plot(k)+'<div class="foot"><span>近 24 小时</span><span>'+caption+'</span></div>'
+if(k===2)content='<div class="split"><div class="ring" style="--pct:'+(n?r:'0%')+'"><strong>'+r+'</strong><small>通过率</small></div><div><div class="stats">'+stats+'</div>'+plot(k)+'</div></div><div class="foot bottom"><span>近 24 小时</span><span>'+caption+'</span></div>'
+if(k===3)content+='<div class="heat">'+v.map((t,i)=>'<span data-i="'+i+'" aria-label="'+info(i)+'" style="background:'+color('blue',Math.round(100*t/max))+';color:'+(t/max>.56?'light-dark(white,#081723)':'var(--ink)')+'">'+pad(i)+'</span>').join('')+'</div><div class="foot"><span id="hour">近 24 小时 · 按整点</span><div class="legend">少 '+[0,25,50,75,100].map(t=>'<i style="background:'+color('blue',t)+'"></i>').join('')+' 多</div></div>'
+return '<section><div class="name"><div><em>'+String.fromCharCode(65+k)+'</em>'+name+'</div><small>'+desc+'</small></div><article><div class="row"><div class="title">'+icon+'<h2>全站判题脉搏</h2></div><span class="badge">排队中 '+[3,0,0][mode]+'</span></div>'+content+'</article></section>'
+}).join('')
+grid.querySelectorAll('.plot').forEach(el=>{
+const tip=el.querySelector('.tip'),cursor=el.querySelector('.cursor')
+el.onpointermove=el.onpointerdown=e=>{
+const b=el.getBoundingClientRect(),i=Math.max(0,Math.min(23,Math.floor(24*(e.clientX-b.left)/b.width)))
+tip.textContent=info(i);tip.hidden=false;tip.style.left='clamp(85px,'+(i+.5)*100/24+'%,calc(100% - 85px))';cursor.setAttribute('x',20*i);cursor.setAttribute('opacity','.14')
+}
+el.onpointerleave=()=>{tip.hidden=true;cursor.setAttribute('opacity','0')}
+})
+const heat=grid.querySelector('.heat'),hour=document.getElementById('hour')
+heat.onpointerover=heat.onpointerdown=e=>{if(e.target.dataset.i)hour.textContent=info(+e.target.dataset.i)}
+heat.onpointerleave=()=>hour.textContent='近 24 小时 · 按整点'
+}
+const buttons=[...document.querySelectorAll('nav button[aria-pressed]')]
+buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach(t=>t.setAttribute('aria-pressed',t===b));show(i)})
+theme.onclick=()=>theme.textContent=document.documentElement.classList.toggle('light')?'切换深色':'切换浅色'
+show(0)
+</script>
+</html>
