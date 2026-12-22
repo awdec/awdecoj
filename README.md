@@ -1,9 +1,10 @@
 # Modern OJ
 
-现代化在线判题系统（**V1.0.3 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
+现代化在线判题系统（**V1.0.4 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
-- 当前基线：**V1.0.3（`v1.0.3`）**；V1.0（R0–R4，`v1.0.0`）已完成验收；**V1.1 ICPC 比赛系统暂停**。
+- 当前基线：**V1.0.4（`v1.0.4`）**；V1.0（R0–R4，`v1.0.0`）已完成验收；**V1.1 ICPC 比赛系统暂停**。
 - V1.0 发行与运维手册：[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) · [`v1_0_implementation_plan.md`](./ToDoList/2026-11-26/v1_0_implementation_plan.md)
+- V1.0.4 发布与 Stable 验收：[`RELEASE_V1_0_4.md`](./docs/RELEASE_V1_0_4.md) · [`v1_0_4_stable_verification.md`](./report/2026-12-22/v1_0_4_stable_verification.md)
 - V1.0.3 发布与 Stable 验收：[`RELEASE_V1_0_3.md`](./docs/RELEASE_V1_0_3.md) · [`v1_0_3_stable_verification.md`](./report/2026-12-22/v1_0_3_stable_verification.md)
 - V1.0.2 私有题面图片与运行规则：[`statement_images_review.md`](./report/2026-12-22/statement_images_review.md) · [双环境运行手册](./docs/runbooks/local-environments.md)
 - V1.0.1 发布与 Stable 验收：[`RELEASE_V1_0_1.md`](./docs/RELEASE_V1_0_1.md) · [`v1_0_1_stable_verification.md`](./report/2026-12-22/v1_0_1_stable_verification.md)
@@ -17,8 +18,9 @@
 
 > 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 核心能力（V1.0.3）
+## 核心能力（V1.0.4）
 
+- **V1.0.4 做题页体验**：桌面端工作区占满页头以下区域，整页不滚动；左侧题面独立滚动，右侧编辑器与上方时空限制从分隔条起固定；极矮视口仅编辑器区域滚动，移动端 Tab 布局不变。
 - **V1.0.3 做题页体验**：桌面端编辑器列吸附在页头下方，题面随页面滚动；矮视口下代码区自适应并保持提交按钮可见，移动端 Tab 布局不变。
 - **V1.0.2 私有题面图片**：出题 Markdown 插图与粘贴上传、PNG/JPEG 重编码及元数据清理、私有对象存储鉴权预览、公开题面按 slug 授权与备份摘要校验。
 - **V1.0.1 修复与体验增强**：本机 Dev/Stable 会话与运行数据隔离、题库多标签交集筛选与动态分页、编辑器 Tab/状态栏、首页判题脉搏、题目与提交流程修复；提交和样例运行在写入时复核公开可见性，本机迁移与引导命令落实最小权限角色。
@@ -72,7 +74,7 @@ corepack prepare pnpm@12.23.0 --activate
 
 ### 本机双环境
 
-在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.0.3`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
+在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.0.4`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
 
 ```bash
 make env-doctor && make env-init
@@ -81,7 +83,7 @@ make dev
 make env-status
 ```
 
-- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.0.3` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
+- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.0.4` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
 - [Dev](http://127.0.0.1:5173) 使用当前工作区的 `develop` 分支和 Vite 热更新，开发管理员为 `admin` / `admin_dev_password`。
 - 两套服务在后台运行。分别使用 `make stable-down` 和 `make dev-down` 关闭。旧版单环境保留为 `make legacy-dev` 和 `make legacy-down`，请勿与 Dev 同时运行。
 - 双环境使用独立的新数据库。旧的 Compose 卷与 `.data` 不会自动导入。正式生产部署仍按 [V1.0 手册](docs/RELEASE_V1_0.md) 执行。
@@ -104,7 +106,7 @@ make env-status
 | `GET` / `POST` / `PATCH` | `/api/v1/admin/invitations` · `/admin/users` | 邀请码管理与用户启停/角色分配 |
 | `GET` | `/api/v1/healthz` · `/api/v1/readyz` | 存活与数据库就绪探针 |
 
-完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.3`）为准。
+完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.4`）为准。
 
 ### 常用命令
 
@@ -136,11 +138,13 @@ make env-status
 | **V1.0** | `R0–R4` | 训练总览首页、命令面板、配额与 XSS 防护、最小权限与红队、联合灾备与正式签收 | **已完成（[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md)）** |
 | **V1.0.1** | `P0` | 双环境隔离、多标签题库与页面体验修复、写入可见性加固、本机最小权限发布 | 已完成（[`RELEASE_V1_0_1.md`](./docs/RELEASE_V1_0_1.md)） |
 | **V1.0.2** | 补丁 | 私有题面图片上传、鉴权预览与备份摘要校验 | 已完成（`v1.0.2`） |
-| **V1.0.3** | 补丁 | 做题页编辑器列吸附、题面滚动与矮视口提交按钮可见性 | **当前基线（[`RELEASE_V1_0_3.md`](./docs/RELEASE_V1_0_3.md)）** |
+| **V1.0.3** | 补丁 | 做题页编辑器列吸附、题面滚动与矮视口提交按钮可见性 | 已完成（[`RELEASE_V1_0_3.md`](./docs/RELEASE_V1_0_3.md)） |
+| **V1.0.4** | 补丁 | 做题页整页不滚动、左栏题面独立滚动、右栏编辑器与时空限制固定 | **当前基线（[`RELEASE_V1_0_4.md`](./docs/RELEASE_V1_0_4.md)）** |
 | **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 暂停 |
 
 ## 运维与架构文档
 
+- [V1.0.4 发布验收记录](./docs/RELEASE_V1_0_4.md)
 - [V1.0.3 发布验收记录](./docs/RELEASE_V1_0_3.md)
 - [V1.0.1 发布验收记录](./docs/RELEASE_V1_0_1.md)
 - [V1.0 发布验收与运维交付手册](./docs/RELEASE_V1_0.md)
