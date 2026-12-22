@@ -58,7 +58,7 @@ Web、API、Worker 和沙箱通过用户级 systemd 临时单元运行。关闭�
 
 Dev 重置会先停止服务、关闭容器，再将整个 Dev 数据目录改名为同级 `dev-before-reset-时间戳`。没有 Stable 重置命令。磁盘占用需自行定期核对，尤其是备份、日志与归档。
 
-如 Dev 当日提交配额已用尽，经授权可执行 `OJ_DEV_VERIFY_TEMP_QUOTA=1 make dev-verify`。仅本轮 Dev API 临时关闭每日提交配额，仍执行并发和频率限制。退出验收时重新启动原配置的 API 并检查就绪状态。强制终止或掉电后请执行 `make dev-restart`，临时进程最长运行一小时。Stable 不接受此开关。
+根据项目测试约定，需要真实提交的 Dev 自动化测试不受每日提交配额限制，可执行 `OJ_DEV_VERIFY_TEMP_QUOTA=1 make dev-verify`。仅本轮 Dev API 临时关闭每日提交配额，仍执行并发和频率限制。退出验收时自动恢复原配置、重新启动 API 并检查就绪状态。强制终止或掉电后请执行 `make dev-restart`，临时进程最长运行一小时。Stable 不接受此开关，也不得将豁免写入产品默认配置。
 
 ## 题面图片
 

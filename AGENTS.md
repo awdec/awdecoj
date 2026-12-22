@@ -11,6 +11,7 @@
 ## 本机 Stable 与 Dev
 
 - 从开发目录工作，先看 [双环境运行手册](docs/runbooks/local-environments.md)。日常开发、调试及自动化测试仅针对 Dev。使用 `make dev-check`、`make dev-verify`，不将测试地址、开发凭据或队列指向 Stable。
+- 测试配额约定：需要真实提交的 Dev 自动化测试不受每日提交配额限制。执行完整验收时使用 `OJ_DEV_VERIFY_TEMP_QUOTA=1 make dev-verify`，仅本轮 Dev API 临时设置 `SUBMIT_DAILY_QUOTA=0`；必须保留频率和在途并发限制，结束时立即恢复原配置并确认 API 就绪。该豁免仅限 Dev 测试，不得用于 Stable、生产或产品默认配置。
 - Stable 由项目负责人使用。功能验收通过后，获得明确发布授权再执行 `make stable-deploy VERSION=...`。未经授权不修改、停止、重置 Stable，不切换其版本，也不在稳定工作区执行开发命令。
 - 运行数据和凭据保存在仓库外，不记录到 Git、测试输出或报告。涉及恢复、重置或版本回退，先核对环境及备份。数据库迁移存在差异时禁止自动降级。
 
