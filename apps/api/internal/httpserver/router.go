@@ -20,20 +20,22 @@ import (
 
 // Options configures the HTTP handler.
 type Options struct {
-	Objects            objstore.Store
-	Logger             *slog.Logger
-	Version            string
-	Store              store.Store
-	Redis              *redisclient.Client
-	Sessions           *session.Manager
-	CookieSecure       bool
-	SubmitIPLimit      int
-	SubmitSessionLimit int
-	SubmitMaxInFlight  int
-	SubmitDailyQuota   int
-	SampleIPLimit      int
-	SampleSessionLimit int
-	AuthIPLimit        int
+	Objects                       objstore.Store
+	Logger                        *slog.Logger
+	Version                       string
+	Store                         store.Store
+	Redis                         *redisclient.Client
+	Sessions                      *session.Manager
+	CookieSecure                  bool
+	SubmitIPLimit                 int
+	SubmitSessionLimit            int
+	SubmitMaxInFlight             int
+	SubmitDailyQuota              int
+	SubmitDailyQuotaProblemSetter int
+	SubmitDailyQuotaAdmin         int
+	SampleIPLimit                 int
+	SampleSessionLimit            int
+	AuthIPLimit                   int
 	// Now overrides time.Now in tests (optional).
 	Now func() time.Time
 	// SampleWaitTimeout caps synchronous waiting on POST /run-samples.
@@ -42,30 +44,32 @@ type Options struct {
 }
 
 type Server struct {
-	objects              objstore.Store
-	imageLimiter         *ratelimit.Limiter
-	imageSlots           chan struct{}
-	logger               *slog.Logger
-	version              string
-	store                store.Store
-	redis                *redisclient.Client
-	sessions             *session.Manager
-	authService          *auth.Service
-	cookieSecure         bool
-	ipLimiter            *ratelimit.Limiter
-	sessionLimiter       *ratelimit.Limiter
-	submitMaxInFlight    int
-	submitDailyQuota     int
-	sampleIPLimiter      *ratelimit.Limiter
-	sampleSessionLimiter *ratelimit.Limiter
-	authIPLimiter        *ratelimit.Limiter
-	sampleWaitTimeout    time.Duration
-	now                  func() time.Time
-	totalRequests        atomic.Int64
-	submissionsCreated   atomic.Int64
-	sampleRunsCreated    atomic.Int64
-	inFlightRejected     atomic.Int64
-	dailyQuotaRejected   atomic.Int64
+	objects                       objstore.Store
+	imageLimiter                  *ratelimit.Limiter
+	imageSlots                    chan struct{}
+	logger                        *slog.Logger
+	version                       string
+	store                         store.Store
+	redis                         *redisclient.Client
+	sessions                      *session.Manager
+	authService                   *auth.Service
+	cookieSecure                  bool
+	ipLimiter                     *ratelimit.Limiter
+	sessionLimiter                *ratelimit.Limiter
+	submitMaxInFlight             int
+	submitDailyQuota              int
+	submitDailyQuotaProblemSetter int
+	submitDailyQuotaAdmin         int
+	sampleIPLimiter               *ratelimit.Limiter
+	sampleSessionLimiter          *ratelimit.Limiter
+	authIPLimiter                 *ratelimit.Limiter
+	sampleWaitTimeout             time.Duration
+	now                           func() time.Time
+	totalRequests                 atomic.Int64
+	submissionsCreated            atomic.Int64
+	sampleRunsCreated             atomic.Int64
+	inFlightRejected              atomic.Int64
+	dailyQuotaRejected            atomic.Int64
 }
 
 // New builds the API router. All public endpoints live under /api/v1.
@@ -92,25 +96,27 @@ func NewServer(opts Options) *Server {
 	}
 
 	return &Server{
-		objects:              opts.Objects,
-		imageLimiter:         ratelimit.NewWithRedis("oj:rl:statement-image", 20, time.Minute, opts.Redis),
-		imageSlots:           make(chan struct{}, 2),
-		logger:               opts.Logger,
-		version:              opts.Version,
-		store:                opts.Store,
-		redis:                opts.Redis,
-		sessions:             opts.Sessions,
-		authService:          auth.NewService(opts.Store),
-		cookieSecure:         opts.CookieSecure,
-		ipLimiter:            ratelimit.NewWithRedis("oj:rl:submit:ip", opts.SubmitIPLimit, time.Minute, opts.Redis),
-		sessionLimiter:       ratelimit.NewWithRedis("oj:rl:submit:sess", opts.SubmitSessionLimit, time.Minute, opts.Redis),
-		submitMaxInFlight:    opts.SubmitMaxInFlight,
-		submitDailyQuota:     opts.SubmitDailyQuota,
-		sampleIPLimiter:      ratelimit.NewWithRedis("oj:rl:sample:ip", opts.SampleIPLimit, time.Minute, opts.Redis),
-		sampleSessionLimiter: ratelimit.NewWithRedis("oj:rl:sample:sess", opts.SampleSessionLimit, time.Minute, opts.Redis),
-		authIPLimiter:        ratelimit.NewWithRedis("oj:rl:auth:ip", opts.AuthIPLimit, time.Minute, opts.Redis),
-		sampleWaitTimeout:    waitTimeout,
-		now:                  nowFn,
+		objects:                       opts.Objects,
+		imageLimiter:                  ratelimit.NewWithRedis("oj:rl:statement-image", 20, time.Minute, opts.Redis),
+		imageSlots:                    make(chan struct{}, 2),
+		logger:                        opts.Logger,
+		version:                       opts.Version,
+		store:                         opts.Store,
+		redis:                         opts.Redis,
+		sessions:                      opts.Sessions,
+		authService:                   auth.NewService(opts.Store),
+		cookieSecure:                  opts.CookieSecure,
+		ipLimiter:                     ratelimit.NewWithRedis("oj:rl:submit:ip", opts.SubmitIPLimit, time.Minute, opts.Redis),
+		sessionLimiter:                ratelimit.NewWithRedis("oj:rl:submit:sess", opts.SubmitSessionLimit, time.Minute, opts.Redis),
+		submitMaxInFlight:             opts.SubmitMaxInFlight,
+		submitDailyQuota:              opts.SubmitDailyQuota,
+		submitDailyQuotaProblemSetter: opts.SubmitDailyQuotaProblemSetter,
+		submitDailyQuotaAdmin:         opts.SubmitDailyQuotaAdmin,
+		sampleIPLimiter:               ratelimit.NewWithRedis("oj:rl:sample:ip", opts.SampleIPLimit, time.Minute, opts.Redis),
+		sampleSessionLimiter:          ratelimit.NewWithRedis("oj:rl:sample:sess", opts.SampleSessionLimit, time.Minute, opts.Redis),
+		authIPLimiter:                 ratelimit.NewWithRedis("oj:rl:auth:ip", opts.AuthIPLimit, time.Minute, opts.Redis),
+		sampleWaitTimeout:             waitTimeout,
+		now:                           nowFn,
 	}
 }
 

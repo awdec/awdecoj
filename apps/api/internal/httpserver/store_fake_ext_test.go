@@ -16,6 +16,9 @@ func (f *fakeStore) GetUserByUsername(_ context.Context, _ string) (store.User, 
 }
 
 func (f *fakeStore) GetUserByID(_ context.Context, id uuid.UUID) (store.User, error) {
+	if f.actor != nil && id == f.actor.ID {
+		return *f.actor, nil
+	}
 	if id == testUser.ID {
 		return testUser, nil
 	}

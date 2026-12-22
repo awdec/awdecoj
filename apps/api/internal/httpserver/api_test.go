@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/awdec/modern-oj/apps/api/internal/auth"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 	"github.com/awdec/modern-oj/internal/redisclient"
@@ -46,6 +47,8 @@ type fakeStore struct {
 	sampleRun         store.SampleRun
 	sampleRunErr      error
 	pingErr           error
+
+	actor *store.User
 
 	createSubmissionForUserParams store.CreateSubmissionForUserParams
 	createSampleRunForUserParams  store.CreateSampleRunForUserParams
@@ -1039,6 +1042,50 @@ func TestSubmissionInFlightAndDailyQuotaErrors(t *testing.T) {
 			t.Fatalf("error.code = %q, want daily_quota_exceeded", body.Error.Code)
 		}
 	})
+}
+
+func TestSubmissionDailyQuotaByRole(t *testing.T) {
+	cases := []struct {
+		name      string
+		roles     []string
+		wantQuota int
+	}{
+		{name: "regular user", roles: []string{auth.RoleUser}, wantQuota: 200},
+		{name: "problem setter", roles: []string{auth.RoleUser, auth.RoleProblemSetter}, wantQuota: 500},
+		{name: "admin only", roles: []string{auth.RoleAdmin}, wantQuota: 2000},
+		{name: "admin with setter role prefers admin quota", roles: []string{auth.RoleUser, auth.RoleProblemSetter, auth.RoleAdmin}, wantQuota: 2000},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			actor := testUser
+			actor.Roles = tc.roles
+			fake := &fakeStore{
+				actor:             &actor,
+				problemSummary:    store.ProblemSummary{ID: 1, Code: "P1001"},
+				createdSubmission: store.Submission{ID: uuid.New(), Status: "QUEUED"},
+			}
+			handler := newTestServerWithOptions(t, Options{
+				Store:                         fake,
+				SubmitMaxInFlight:             3,
+				SubmitDailyQuota:              200,
+				SubmitDailyQuotaProblemSetter: 500,
+				SubmitDailyQuotaAdmin:         2000,
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/submissions", strings.NewReader(`{"problemId":1,"language":"cpp20","sourceCode":"int main(){}"}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("status = %d, want 202; body=%s", rec.Code, rec.Body.String())
+			}
+			if fake.createSubmissionForUserParams.DailyQuota != tc.wantQuota {
+				t.Fatalf("DailyQuota = %d, want %d", fake.createSubmissionForUserParams.DailyQuota, tc.wantQuota)
+			}
+		})
+	}
 }
 
 func TestProblemHiddenAtWrite(t *testing.T) {

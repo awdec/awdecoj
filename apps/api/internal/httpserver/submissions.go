@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/awdec/modern-oj/apps/api/internal/auth"
 	"github.com/awdec/modern-oj/apps/api/internal/store"
 )
 
@@ -291,7 +292,7 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		SourceCode:  request.SourceCode,
 		UserID:      user.ID,
 		MaxInFlight: s.submitMaxInFlight,
-		DailyQuota:  s.submitDailyQuota,
+		DailyQuota:  s.dailyQuotaForUser(user),
 	})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -381,6 +382,16 @@ func (s *Server) getSubmissionForActor(ctx context.Context, id uuid.UUID, user s
 		return s.store.GetSubmissionByID(ctx, id)
 	}
 	return s.store.GetSubmissionForUser(ctx, id, user.ID)
+}
+
+func (s *Server) dailyQuotaForUser(user store.User) int {
+	if s.authService.HasRole(user, auth.RoleAdmin) {
+		return s.submitDailyQuotaAdmin
+	}
+	if s.authService.HasRole(user, auth.RoleProblemSetter) {
+		return s.submitDailyQuotaProblemSetter
+	}
+	return s.submitDailyQuota
 }
 
 func secondsUntilNextUTCDay(now time.Time) int {

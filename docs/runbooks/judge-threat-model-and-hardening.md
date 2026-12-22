@@ -28,7 +28,7 @@
 | **文件句柄耗尽** | 循环 `open()` 耗尽宿主 fd | 沙箱 `RLIMIT_NOFILE = (256, 256)` 限制单进程打开句柄数 | `make verify-sandbox`（`EMFILE` 拦截） |
 | **Symlink 逃逸与敏感文件探测** | 创建指向 `/etc/shadow` 的符号链接并经 `copyOut` 带出，或 `#include "/etc/shadow"` | `go-judge` 开启 `fixSymlinkEscape: true`；沙箱仅挂载伪造 `containerPasswd.txt` 与只读 `/judge-rootfs`；`/proc/1/environ`、`/var/run/docker.sock` 均不可达 | `make verify-sandbox` |
 | **沙箱外网 / 内网横向探测** | 连接 `1.1.1.1`、云元数据 `169.254.169.254` 或回环 `127.0.0.1:5432` | 每次执行处于独立无网卡 network namespace，`go-judge` 容器仅挂载 `internal: true` 的 `judge_sandbox` 网络 | `make verify-sandbox`（`ENETUNREACH`） |
-| **单账号算力耗尽 / DoS** | 脚本高频刷提交塞满判题队列 | IP/会话 Redis 限流 + 单用户并发在途上限（`SUBMIT_MAX_IN_FLIGHT=3`）+ UTC 自然日配额（`SUBMIT_DAILY_QUOTA=200`）+ Outbox 分级队列隔离低优重判 | `r1-security-and-quota.spec.ts` + `postgres_quota_test.go` |
+| **单账号算力耗尽 / DoS** | 脚本高频刷提交塞满判题队列 | IP/会话 Redis 限流 + 单用户并发在途上限（`SUBMIT_MAX_IN_FLIGHT=3`）+ UTC 自然日配额（普通用户 `SUBMIT_DAILY_QUOTA=200`、出题人 `SUBMIT_DAILY_QUOTA_PROBLEM_SETTER=500`、管理员 `SUBMIT_DAILY_QUOTA_ADMIN=2000`）+ Outbox 分级队列隔离低优重判 | `r1-security-and-quota.spec.ts` + `postgres_quota_test.go` |
 | **存储型 XSS / 危险协议** | 在题面、昵称、简介、邀请码备注或标签中注入 `<script>`、`onerror=`、`javascript:` | 后端 `internal/sanitize` 入库清洗 + 前端 `rehypeSanitizeProblemMarkdown`、`rehypeKatex(trust:false)` 与 `urlTransform` 双重白名单拦截 | `sanitize_test.go` + `problem-statement.test.tsx` + E2E |
 | **ZIP 测试包上传攻击** | ZIP Slip（`../`）、符号链接、超大压缩炸弹 | 限制上传体 `≤ 64 MiB`（Nginx `66m` 精确仅对 `/admin/problems/{id}/testsets` 开放，其余路由 `256k`）、解压总大小 `≤ 256 MiB`、文件数 `≤ 400`，拒绝路径穿越与 symlink | `internal/testset` 单测 |
 | **隐藏测试点数据泄露** | 通过公开 API、SSE 或测试点明细窃取隐藏用例 | `submission_test_results` 物理无输入输出列；管理端测试集详情仅返回 SHA-256 与字节数，仅 `isSample=true` 下发样例文本 | `verify-judge.py` 字段黑名单断言 |

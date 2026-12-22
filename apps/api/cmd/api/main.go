@@ -78,20 +78,22 @@ func run() error {
 	}
 
 	apiServer := httpserver.NewServer(httpserver.Options{
-		Objects:            objects,
-		Logger:             logger,
-		Version:            version.Version,
-		Store:              dataStore,
-		Redis:              redisClient,
-		Sessions:           session.New(cfg.CookieSecure),
-		CookieSecure:       cfg.CookieSecure,
-		SubmitIPLimit:      cfg.SubmitIPLimit,
-		SubmitSessionLimit: cfg.SubmitSessionLimit,
-		SubmitMaxInFlight:  cfg.SubmitMaxInFlight,
-		SubmitDailyQuota:   cfg.SubmitDailyQuota,
-		SampleIPLimit:      cfg.SampleIPLimit,
-		SampleSessionLimit: cfg.SampleSessionLimit,
-		AuthIPLimit:        cfg.AuthIPLimit,
+		Objects:                       objects,
+		Logger:                        logger,
+		Version:                       version.Version,
+		Store:                         dataStore,
+		Redis:                         redisClient,
+		Sessions:                      session.New(cfg.CookieSecure),
+		CookieSecure:                  cfg.CookieSecure,
+		SubmitIPLimit:                 cfg.SubmitIPLimit,
+		SubmitSessionLimit:            cfg.SubmitSessionLimit,
+		SubmitMaxInFlight:             cfg.SubmitMaxInFlight,
+		SubmitDailyQuota:              cfg.SubmitDailyQuota,
+		SubmitDailyQuotaProblemSetter: cfg.SubmitDailyQuotaProblemSetter,
+		SubmitDailyQuotaAdmin:         cfg.SubmitDailyQuotaAdmin,
+		SampleIPLimit:                 cfg.SampleIPLimit,
+		SampleSessionLimit:            cfg.SampleSessionLimit,
+		AuthIPLimit:                   cfg.AuthIPLimit,
 	})
 	handler := apiServer.Handler()
 

@@ -12,20 +12,22 @@ const developmentDatabaseURL = "postgres://oj:oj_dev_password@127.0.0.1:5432/mod
 
 // Config is the API runtime configuration.
 type Config struct {
-	Addr               string
-	MetricsAddr        string
-	Env                string
-	LogLevel           slog.Level
-	DatabaseURL        string
-	RedisURL           string
-	CookieSecure       bool
-	SubmitIPLimit      int
-	SubmitSessionLimit int
-	SubmitMaxInFlight  int
-	SubmitDailyQuota   int
-	SampleIPLimit      int
-	SampleSessionLimit int
-	AuthIPLimit        int
+	Addr                          string
+	MetricsAddr                   string
+	Env                           string
+	LogLevel                      slog.Level
+	DatabaseURL                   string
+	RedisURL                      string
+	CookieSecure                  bool
+	SubmitIPLimit                 int
+	SubmitSessionLimit            int
+	SubmitMaxInFlight             int
+	SubmitDailyQuota              int
+	SubmitDailyQuotaProblemSetter int
+	SubmitDailyQuotaAdmin         int
+	SampleIPLimit                 int
+	SampleSessionLimit            int
+	AuthIPLimit                   int
 }
 
 // Load reads configuration from environment variables and applies safe defaults.
@@ -68,6 +70,22 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	setterDailyQuotaDefault := 0
+	if submitDailyQuota > 0 {
+		setterDailyQuotaDefault = max(500, submitDailyQuota)
+	}
+	submitDailyQuotaProblemSetter, err := intEnv("SUBMIT_DAILY_QUOTA_PROBLEM_SETTER", setterDailyQuotaDefault, 0, 1000000)
+	if err != nil {
+		return Config{}, err
+	}
+	adminDailyQuotaDefault := 0
+	if submitDailyQuota > 0 {
+		adminDailyQuotaDefault = max(2000, submitDailyQuotaProblemSetter)
+	}
+	submitDailyQuotaAdmin, err := intEnv("SUBMIT_DAILY_QUOTA_ADMIN", adminDailyQuotaDefault, 0, 1000000)
+	if err != nil {
+		return Config{}, err
+	}
 	sampleIPLimit, err := intEnv("SAMPLE_RATE_IP_PER_MIN", 15, 0, 10000)
 	if err != nil {
 		return Config{}, err
@@ -82,19 +100,21 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		Addr:               envOrDefault("API_ADDR", "127.0.0.1:8080"),
-		MetricsAddr:        os.Getenv("API_METRICS_ADDR"),
-		Env:                env,
-		DatabaseURL:        databaseURL,
-		RedisURL:           os.Getenv("REDIS_URL"),
-		CookieSecure:       cookieSecure,
-		SubmitIPLimit:      submitIPLimit,
-		SubmitSessionLimit: submitSessionLimit,
-		SubmitMaxInFlight:  submitMaxInFlight,
-		SubmitDailyQuota:   submitDailyQuota,
-		SampleIPLimit:      sampleIPLimit,
-		SampleSessionLimit: sampleSessionLimit,
-		AuthIPLimit:        authIPLimit,
+		Addr:                          envOrDefault("API_ADDR", "127.0.0.1:8080"),
+		MetricsAddr:                   os.Getenv("API_METRICS_ADDR"),
+		Env:                           env,
+		DatabaseURL:                   databaseURL,
+		RedisURL:                      os.Getenv("REDIS_URL"),
+		CookieSecure:                  cookieSecure,
+		SubmitIPLimit:                 submitIPLimit,
+		SubmitSessionLimit:            submitSessionLimit,
+		SubmitMaxInFlight:             submitMaxInFlight,
+		SubmitDailyQuota:              submitDailyQuota,
+		SubmitDailyQuotaProblemSetter: submitDailyQuotaProblemSetter,
+		SubmitDailyQuotaAdmin:         submitDailyQuotaAdmin,
+		SampleIPLimit:                 sampleIPLimit,
+		SampleSessionLimit:            sampleSessionLimit,
+		AuthIPLimit:                   authIPLimit,
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(envOrDefault("LOG_LEVEL", "info"))); err != nil {
