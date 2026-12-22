@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, Clock3, MemoryStick } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { DifficultyBadge } from "./difficulty-badge";
+import { TagBadge } from "./tag-badge";
 import type { ProblemSummary } from "./types";
 
 function AttemptedIcon({ className }: { className?: string }) {
@@ -90,9 +91,7 @@ export function ProblemRow({ problem }: { problem: ProblemSummary }) {
           {problem.tags.length > 0 ? (
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
               {problem.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="text-[10px] font-normal">
-                  {tag}
-                </Badge>
+                <TagBadge key={tag} tag={tag} />
               ))}
             </div>
           ) : null}

@@ -11,6 +11,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { classifyTag, TAG_CATEGORY_LABELS, type TagCategory } from "./tag-category";
+
+// 未选中芯片按分类着色（来源=黄、年份=蓝、算法=绿）；选中态统一为实心主色，
+// 避免年份芯片的浅蓝底与选中高亮混淆。
+const CATEGORY_CHIP_CLASSES: Record<TagCategory, string> = {
+  source: "border-warning/40 bg-warning/10 text-warning hover:bg-warning/20",
+  year: "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
+  algorithm: "border-success/40 bg-success/10 text-success hover:bg-success/20",
+};
 
 interface TagFilterProps {
   tags: string[];
@@ -52,22 +61,26 @@ export function TagFilter({ tags, counts, value, onChange }: TagFilterProps) {
   function chip(tag: string) {
     const active = value.includes(tag);
     const count = counts[tag];
+    const category = classifyTag(tag);
+    const categoryLabel = TAG_CATEGORY_LABELS[category];
     return (
       <button
         key={tag}
         type="button"
         aria-label={tag}
-        aria-description={count == null ? undefined : `${count} 道题`}
+        aria-description={
+          count == null ? `${categoryLabel}标签` : `${count} 道题 · ${categoryLabel}标签`
+        }
         aria-pressed={active}
         onClick={() => onChange(active ? value.filter((item) => item !== tag) : [...value, tag])}
         className={cn(
           "inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none",
           active
-            ? "border-primary/40 bg-primary/12 text-primary"
-            : "border-border/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+            ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+            : CATEGORY_CHIP_CLASSES[category],
         )}
       >
-        <span className="truncate" title={tag}>
+        <span className="truncate" title={`${tag}（${categoryLabel}标签）`}>
           {tag}
         </span>
         {count != null && (

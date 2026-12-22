@@ -2,6 +2,7 @@ import { CheckCircle2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { DifficultyBadge } from "./difficulty-badge";
+import { TagBadge } from "./tag-badge";
 import type { ProblemDetail } from "./types";
 
 interface ProblemHeadingProps {
@@ -29,9 +30,7 @@ export function ProblemHeading({ problem, solved }: ProblemHeadingProps) {
         </Badge>
         <DifficultyBadge difficulty={problem.difficulty} />
         {problem.tags.map((tag) => (
-          <Badge key={tag} variant="secondary" className="text-[10px] font-normal">
-            {tag}
-          </Badge>
+          <TagBadge key={tag} tag={tag} />
         ))}
       </div>
     </div>

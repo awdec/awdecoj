@@ -222,7 +222,7 @@ export function EditorPanel({
           aria-label="编辑器状态"
           className="@container border-t border-border/60 bg-muted/10 px-4 py-2 text-[11px] leading-4 text-muted-foreground"
         >
-          <div className="grid items-center gap-x-3 gap-y-1 @min-[21rem]:grid-cols-[1fr_auto] @min-[40rem]:grid-cols-[auto_1fr_auto]">
+          <div className="grid items-center gap-x-3 gap-y-1 @min-[21rem]:grid-cols-[1fr_auto]">
             <div className="flex items-center gap-2 whitespace-nowrap">
               <div className="w-[12em] shrink-0 tabular-nums">
                 {!draftEnabled ? (
@@ -255,9 +255,6 @@ export function EditorPanel({
                 </>
               ) : null}
             </div>
-            <span className="hidden whitespace-nowrap @min-[21rem]:col-span-2 @min-[21rem]:row-start-2 @min-[21rem]:inline @min-[40rem]:col-span-1 @min-[40rem]:row-start-auto @min-[40rem]:text-center">
-              Tab 缩进 · Shift+Tab 反缩进 · Esc 后按 Tab 移出焦点
-            </span>
             <span className="w-[19ch] whitespace-nowrap font-mono text-[10px] tabular-nums @min-[21rem]:text-right">
               {sourceBytes.toLocaleString("zh-CN")} /{" "}
               {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
