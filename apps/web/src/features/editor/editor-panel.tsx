@@ -1,13 +1,15 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import {
   Code2,
   LoaderCircle,
   Minus,
+  NotebookTabs,
   Play,
   Plus,
   RotateCcw,
   Send,
   TriangleAlert,
+  WandSparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/features/editor/preferences";
 import type { ProblemDetail } from "@/features/problems/types";
 import { languageLabels, type Language } from "@/features/submissions/types";
+import type { CodeEditorHandle, FormatStatus } from "./code-editor";
+import { TemplateDialog } from "./template-dialog";
 
 // CodeMirror is route-lazy and only fetched when the editor actually mounts.
 const CodeEditor = lazy(() => import("./code-editor"));
@@ -34,6 +38,7 @@ const MAX_SOURCE_BYTES = 64 * 1024;
 
 export interface EditorPanelProps {
   problem: ProblemDetail;
+  userId?: string;
   language: Language;
   onLanguageChange: (language: Language) => void;
   source: string;
@@ -50,10 +55,12 @@ export interface EditorPanelProps {
   runningSamples: boolean;
   onSubmit: () => void;
   submitting: boolean;
+  onSaveShortcut?: (source: string) => void;
 }
 
 export function EditorPanel({
   problem,
+  userId = "anon",
   language,
   onLanguageChange,
   source,
@@ -70,11 +77,49 @@ export function EditorPanel({
   runningSamples,
   onSubmit,
   submitting,
+  onSaveShortcut,
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [formatStatus, setFormatStatus] = useState<FormatStatus>("idle");
+  const [formatMessage, setFormatMessage] = useState<string | null>(null);
+  const [editorReady, setEditorReady] = useState(false);
+  const codeEditorRef = useRef<CodeEditorHandle>(null);
+  const templateButtonRef = useRef<HTMLButtonElement>(null);
   const sourceBytes = new TextEncoder().encode(source).length;
   const tooLarge = sourceBytes > MAX_SOURCE_BYTES;
   const empty = source.trim().length === 0;
+  const formatting = formatStatus === "formatting";
+
+  function handleEditorSourceChange(next: string) {
+    if (!formatting) {
+      setFormatStatus("idle");
+      setFormatMessage(null);
+    }
+    onSourceChange(next);
+  }
+
+  function handleFormatStatusChange(status: FormatStatus, message?: string) {
+    setFormatStatus(status);
+    setFormatMessage(message ?? null);
+  }
+
+  function handleInsertTemplate(templateSource: string): boolean {
+    const inserted = codeEditorRef.current?.insertText(templateSource) ?? false;
+    if (inserted && !formatting) {
+      setFormatStatus("idle");
+      setFormatMessage(null);
+    }
+    return inserted;
+  }
+
+  function handleTemplateRestoreFocus(inserted: boolean) {
+    if (inserted) {
+      codeEditorRef.current?.focus();
+    } else {
+      templateButtonRef.current?.focus();
+    }
+  }
 
   return (
     <div className="space-y-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:space-y-0">
@@ -111,6 +156,45 @@ export function EditorPanel({
           </div>
 
           <div className="flex items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={templateButtonRef}
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground"
+                  onClick={() => setTemplateOpen(true)}
+                  disabled={formatting || !editorReady}
+                  aria-label="代码模板"
+                >
+                  <NotebookTabs aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>自定义代码模板</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 text-muted-foreground"
+                  onClick={() => void codeEditorRef.current?.formatAndSave()}
+                  disabled={formatting || empty || !editorReady}
+                  aria-label="格式化代码"
+                  aria-keyshortcuts="Control+S Meta+S"
+                >
+                  {formatting ? (
+                    <LoaderCircle className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <WandSparkles aria-hidden="true" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>格式化并保存（Ctrl/⌘+S）</TooltipContent>
+            </Tooltip>
+
+            <span className="mx-1 h-4 w-px bg-border/80" aria-hidden="true" />
+
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -203,13 +287,17 @@ export function EditorPanel({
             }
           >
             <CodeEditor
+              ref={codeEditorRef}
               value={source}
-              onChange={onSourceChange}
+              onChange={handleEditorSourceChange}
               fontSize={fontSize}
               language={language}
               ariaLabel={`${problem.title} 的 ${languageLabels[language]} 代码编辑器`}
+              onSaveShortcut={onSaveShortcut}
+              onFormatStatusChange={handleFormatStatusChange}
+              onReadyChange={setEditorReady}
               onSubmitShortcut={() => {
-                if (!empty && !tooLarge && !submitting) {
+                if (!empty && !tooLarge && !submitting && !formatting) {
                   onSubmit();
                 }
               }}
@@ -260,6 +348,15 @@ export function EditorPanel({
               {(MAX_SOURCE_BYTES / 1024).toLocaleString("zh-CN")} KiB
             </span>
           </div>
+          {formatStatus !== "idle" ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className={`mt-1 text-[11px] ${formatStatus === "error" ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {formatting ? "正在格式化…" : formatMessage}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-4 border-t border-border/60 bg-gradient-to-br from-primary/[0.045] via-transparent to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -282,7 +379,7 @@ export function EditorPanel({
               variant="outline"
               className="h-10 rounded-lg border-border/80 bg-background/70 px-4 shadow-none hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
               onClick={onRunSamples}
-              disabled={empty || tooLarge || runningSamples}
+              disabled={empty || tooLarge || runningSamples || formatting}
               title={tooLarge ? "代码超过 64 KiB 限制" : "使用公开样例或自定义输入自测"}
             >
               {runningSamples ? (
@@ -295,7 +392,7 @@ export function EditorPanel({
             <Button
               className="h-10 rounded-lg px-5 shadow-[0_10px_24px_-14px_var(--primary)] hover:shadow-[0_12px_28px_-12px_var(--primary)]"
               onClick={onSubmit}
-              disabled={empty || tooLarge || submitting}
+              disabled={empty || tooLarge || submitting || formatting}
               title={tooLarge ? "代码超过 64 KiB 限制" : "快捷键 Ctrl/Cmd + Enter"}
               aria-keyshortcuts="Control+Enter Meta+Enter"
             >
@@ -315,6 +412,18 @@ export function EditorPanel({
           </p>
         ) : null}
       </div>
+
+      {templateOpen ? (
+        <TemplateDialog
+          open
+          onOpenChange={setTemplateOpen}
+          userId={userId}
+          language={language}
+          currentSource={source}
+          onInsert={handleInsertTemplate}
+          onRestoreFocus={handleTemplateRestoreFocus}
+        />
+      ) : null}
     </div>
   );
 }

@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: ^6.20.4
+        version: 6.20.4
       '@codemirror/commands':
         specifier: ^6.11.1
         version: 6.11.1
@@ -221,6 +224,12 @@ importers:
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(@types/react@19.3.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@wasm-fmt/clang-format':
+        specifier: ^23.1.7
+        version: 23.1.7
+      '@wasm-fmt/ruff_fmt':
+        specifier: ^0.17.7
+        version: 0.17.7
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -1332,6 +1341,17 @@ packages:
 
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
+
+  '@wasm-fmt/clang-format@23.1.7':
+    resolution: {integrity: sha512-XWDxKTSLIMP/N/KnmnjasFma8Hcj9PgxFbOur0PF+ns6chDy+efVygxPmE0NiXI7ies973+SaS3jtXCGFQSvcg==}
+    engines: {node: '>=16.17.0'}
+    hasBin: true
+
+  '@wasm-fmt/ruff_fmt@0.17.7':
+    resolution: {integrity: sha512-GXrDQtQ0Q5rwm3Zfh1QlL2glAXUUV5vKZ5hNRWwQw/XVX3zn7/jrM37fKin1WUO8AWtdx9yLCB9IkXh+KUUEIQ==}
+
+  '@wasm-fmt/runtime@0.2.1':
+    resolution: {integrity: sha512-MMEcnEKGtUmxga18vgGVUXFl4zBeDV8OC5b7us0lOZOF1N7Rfk/u8Y3MgOVzj3f7J7+nbFIt6OPBX9nFsfJ+4g==}
 
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
@@ -3672,6 +3692,14 @@ snapshots:
       vite: 8.3.8(@types/node@26.6.6)(jiti@2.7.0)
 
   '@vitest/spy@5.1.1': {}
+
+  '@wasm-fmt/clang-format@23.1.7': {}
+
+  '@wasm-fmt/ruff_fmt@0.17.7':
+    dependencies:
+      '@wasm-fmt/runtime': 0.2.1
+
+  '@wasm-fmt/runtime@0.2.1': {}
 
   acorn-jsx@5.3.2(acorn@8.19.0):
     dependencies:

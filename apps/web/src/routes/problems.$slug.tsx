@@ -295,6 +295,35 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     }
   }
 
+  function handleSaveShortcut(formattedSource: string) {
+    // Ctrl/Cmd+S is an explicit draft save, not a submission. Update the ref
+    // synchronously so an immediate navigation cannot persist the pre-format text.
+    sourceRef.current = formattedSource;
+    setSource(formattedSource);
+    if (createSubmissionMutation.isError) {
+      createSubmissionMutation.reset();
+    }
+    if (!draftEnabledRef.current) {
+      setSaving(false);
+      return;
+    }
+    const saved = saveDraft(
+      userId,
+      problem.slug,
+      formattedSource,
+      undefined,
+      Date.now(),
+      languageRef.current,
+    );
+    if (saved) {
+      setSavedAt(saved.updatedAt);
+      setStorageError(false);
+    } else {
+      setStorageError(true);
+    }
+    setSaving(false);
+  }
+
   function handleFontSizeChange(value: number) {
     const next = clampFontSize(value);
     setFontSize(next);
@@ -528,6 +557,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         >
           <EditorPanel
             problem={problem}
+            userId={userId}
             language={language}
             onLanguageChange={handleLanguageChange}
             source={source}
@@ -544,6 +574,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
             runningSamples={sampleRunMutation.isPending}
             onSubmit={handleSubmit}
             submitting={createSubmissionMutation.isPending}
+            onSaveShortcut={handleSaveShortcut}
           />
         </section>
       ) : null}

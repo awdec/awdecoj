@@ -34,7 +34,8 @@ make test-e2e
 - 出题工作台真实上传 PNG、草稿预览、匿名拒绝、普通用户发布前不可读、发布后显示和归档后不可读（`g4-admin-problems.spec.ts`，每个浏览器额外注册一个普通用户）；
 - 题库页不加载 CodeMirror / KaTeX；
 - `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
-- 训练总览首页四块内容与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）。
+- 训练总览首页四块内容与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）；
+- 编辑器竞赛 snippet 展开、C++/Python 真实 WASM 格式化、`Ctrl+S` 立即草稿保存及失败保留原文、重复快捷键串行保存、格式化期间提交/样例运行保护与之后的 `Ctrl+Enter` 真实判题、WASM 网络错误重试、懒加载就绪态、公用设备模式、自定义模板新增/插入/持久化/编辑/删除、跨语言拦截与焦点恢复（`editor-enhancements.spec.ts`）。
 
 浏览器可用 `PLAYWRIGHT_CHROMIUM_PATH` 指定；不设置时使用 Playwright 自带的 Chromium。
 
