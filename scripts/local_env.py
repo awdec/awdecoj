@@ -22,6 +22,112 @@ PORTS = {
 }
 
 
+STATEMENT_IMAGE_RE = re.compile(r"/api/v1/statement-images/([A-Za-z0-9._-]+)")
+PRUNE_DEV_SQL = """
+BEGIN;
+
+CREATE TEMP TABLE _prune_problems ON COMMIT DROP AS
+SELECT id FROM problems
+WHERE slug ~ '^(e2e-prob|float-e2e)-[0-9]+$';
+
+DELETE FROM submissions
+WHERE problem_id IN (SELECT id FROM _prune_problems);
+
+DELETE FROM problems
+WHERE id IN (SELECT id FROM _prune_problems);
+
+CREATE TEMP TABLE _prune_users ON COMMIT DROP AS
+SELECT id FROM users
+WHERE username <> 'admin'
+  AND username ~ '^(u|r0|r1|g4|h4|f0|e2e)_[a-z0-9]+$';
+
+DELETE FROM submissions WHERE user_id IN (SELECT id FROM _prune_users);
+DELETE FROM sample_runs WHERE user_id IN (SELECT id FROM _prune_users);
+DELETE FROM audit_logs WHERE actor_user_id IN (SELECT id FROM _prune_users);
+DELETE FROM solution_verifications WHERE requested_by IN (SELECT id FROM _prune_users);
+DELETE FROM rejudge_batches WHERE requested_by IN (SELECT id FROM _prune_users);
+UPDATE problem_tags SET created_by = NULL WHERE created_by IN (SELECT id FROM _prune_users);
+UPDATE invitation_codes SET created_by = NULL WHERE created_by IN (SELECT id FROM _prune_users);
+DELETE FROM users WHERE id IN (SELECT id FROM _prune_users);
+
+-- P1001 保留最近 99 条已完成提交（+1 基线恰好满足 verify-rejudge 100 条门槛），避免整题重判耗时滚雪球。
+WITH ranked AS (
+    SELECT s.id,
+           ROW_NUMBER() OVER (
+               ORDER BY CASE WHEN u.username = 'admin' THEN 0 ELSE 1 END,
+                        s.created_at DESC,
+                        s.id DESC
+           ) AS rn
+    FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    LEFT JOIN users u ON u.id = s.user_id
+    WHERE p.slug = 'a-plus-b'
+      AND s.status IN ('FINISHED', 'CANCELLED')
+)
+DELETE FROM submissions
+WHERE id IN (SELECT id FROM ranked WHERE rn > 99);
+
+-- VF001 (verify-float-eps) 仅保留最近 5 条已完成提交。
+WITH ranked_float AS (
+    SELECT s.id,
+           ROW_NUMBER() OVER (ORDER BY s.created_at DESC, s.id DESC) AS rn
+    FROM submissions s
+    JOIN problems p ON p.id = s.problem_id
+    WHERE p.slug = 'verify-float-eps'
+      AND s.status IN ('FINISHED', 'CANCELLED')
+)
+DELETE FROM submissions
+WHERE id IN (SELECT id FROM ranked_float WHERE rn > 5);
+
+-- 每条保留下来的提交仅保留最新 1 次评测尝试，不回退 submissions.judge_attempt_seq。
+WITH ranked_attempts AS (
+    SELECT id,
+           ROW_NUMBER() OVER (PARTITION BY submission_id ORDER BY attempt_no DESC) AS rn
+    FROM judge_attempts
+)
+DELETE FROM judge_attempts
+WHERE id IN (SELECT id FROM ranked_attempts WHERE rn > 1);
+
+DELETE FROM rejudge_batches WHERE status IN ('FINISHED', 'CANCELLED');
+DELETE FROM outbox_events WHERE published_at IS NOT NULL;
+DELETE FROM user_sessions
+WHERE revoked_at IS NOT NULL
+   OR expires_at < now()
+   OR user_agent LIKE 'Python-urllib/%';
+WITH ranked_sessions AS (
+    SELECT id,
+           ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY expires_at DESC, created_at DESC, id DESC) AS rn
+    FROM user_sessions
+)
+DELETE FROM user_sessions
+WHERE id IN (SELECT id FROM ranked_sessions WHERE rn > 5);
+DELETE FROM invitation_codes ic
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.invite_code_id = ic.id)
+  AND (
+      ic.disabled_at IS NOT NULL
+      OR (ic.max_uses > 0 AND ic.used_count >= ic.max_uses)
+      OR (ic.expires_at IS NOT NULL AND ic.expires_at < now())
+  );
+
+WITH ranked_samples AS (
+    SELECT id, ROW_NUMBER() OVER (ORDER BY created_at DESC, id DESC) AS rn
+    FROM sample_runs
+    WHERE status = 'FINISHED'
+)
+DELETE FROM sample_runs
+WHERE id IN (SELECT id FROM ranked_samples WHERE rn > 10);
+
+WITH ranked_audit AS (
+    SELECT id, ROW_NUMBER() OVER (ORDER BY created_at DESC, id DESC) AS rn
+    FROM audit_logs
+)
+DELETE FROM audit_logs
+WHERE id IN (SELECT id FROM ranked_audit WHERE rn > 100);
+
+COMMIT;
+"""
+
+
 def git(repo, *args):
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
@@ -162,8 +268,8 @@ class Local:
         return subprocess.run(cmd, cwd=self.src, env=clean_env() | (extra or {}), check=True, **kwargs)
 
     def compose(self, *args, **kwargs):
-        self.run("docker", "compose", "--env-file", "/dev/null", "-p", self.project,
-                 "-f", self.config_file("infra/compose.local.yaml"), *args, extra=self.compose_env, **kwargs)
+        return self.run("docker", "compose", "--env-file", "/dev/null", "-p", self.project,
+                        "-f", self.config_file("infra/compose.local.yaml"), *args, extra=self.compose_env, **kwargs)
 
     def dependencies(self):
         # PG18 在挂载点下用 18/docker 存数据。容器切换到 postgres 用户后
@@ -310,6 +416,73 @@ class Local:
             raise
         print(f"{self.name} 已就绪 http://{self.addr('web')}")
 
+    def psql(self, sql):
+        return self.compose("exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1",
+                            "-At", "-U", self.db, "-d", self.db,
+                            input=sql, capture_output=True, text=True).stdout
+
+    def prune_files(self, keep_keys, keep_testset_ids):
+        removed_objects = 0
+        root = (self.home / "testsets").resolve()
+        if root.is_dir():
+            for path in sorted(root.rglob("*"), reverse=True):
+                resolved = path.resolve()
+                resolved.relative_to(root)
+                if path.is_file():
+                    rel = path.relative_to(root).as_posix()
+                    if rel not in keep_keys:
+                        path.unlink()
+                        removed_objects += 1
+                elif path.is_dir():
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+        removed_cache = 0
+        cache_root = (self.home / "cache").resolve()
+        if cache_root.is_dir():
+            for entry in cache_root.iterdir():
+                if not entry.is_dir() or entry.is_symlink():
+                    continue
+                entry.resolve().relative_to(cache_root)
+                if not any(entry.name == tid or entry.name.startswith(tid + "-") for tid in keep_testset_ids):
+                    shutil.rmtree(entry)
+                    removed_cache += 1
+        return removed_objects, removed_cache
+
+    def prune(self):
+        if self.stable:
+            raise ValueError("dev-prune 仅允许用于 Dev 环境")
+        self.dependencies()
+        in_flight = int(self.psql(
+            "SELECT COUNT(*) FROM submissions WHERE status IN ('PENDING', 'COMPILING', 'RUNNING', 'JUDGING');"
+        ).strip() or "0")
+        if in_flight > 0:
+            raise ValueError(f"Dev 当前有 {in_flight} 条在途提交，请等待判题完成后再执行 dev-prune")
+        summary_sql = (
+            "SELECT "
+            "(SELECT COUNT(*) FROM problems) || ',' || "
+            "(SELECT COUNT(*) FROM submissions s JOIN problems p ON p.id = s.problem_id WHERE p.slug = 'a-plus-b') || ',' || "
+            "(SELECT COUNT(*) FROM submissions) || ',' || "
+            "(SELECT COUNT(*) FROM users);"
+        )
+        before = self.psql(summary_sql).strip().split(",")
+        self.psql(PRUNE_DEV_SQL)
+        self.psql("VACUUM ANALYZE;")
+        keep_keys = {line.strip() for line in self.psql("SELECT storage_key FROM test_sets;").splitlines() if line.strip()}
+        keep_testset_ids = {line.strip() for line in self.psql("SELECT id::text FROM test_sets;").splitlines() if line.strip()}
+        statements = self.psql("SELECT statement_md FROM problems UNION ALL SELECT statement_md FROM problem_versions;")
+        for name in STATEMENT_IMAGE_RE.findall(statements):
+            keep_keys.add("statement-images/" + name)
+        removed_objects, removed_cache = self.prune_files(keep_keys, keep_testset_ids)
+        after = self.psql(summary_sql).strip().split(",")
+        print(
+            f"Dev 冗余数据清理完成：题目 {before[0]}→{after[0]}，P1001 提交 {before[1]}→{after[1]}，"
+            f"总提交 {before[2]}→{after[2]}，用户 {before[3]}→{after[3]}，"
+            f"孤立对象文件 -{removed_objects}，旧缓存目录 -{removed_cache}。",
+            flush=True,
+        )
+
     def reset(self):
         if self.stable or os.getenv("CONFIRM") != "dev":
             raise ValueError("仅允许 make dev-reset CONFIRM=dev")
@@ -382,6 +555,8 @@ class Local:
     def dispatch(self, action):
         if self.stable and action == "verify":
             raise ValueError("验收测试仅允许使用 Dev")
+        if self.stable and action == "prune":
+            raise ValueError("dev-prune 仅允许用于 Dev 环境")
         if action == "logs":
             for log in sorted((self.home / "logs").glob("*.log")):
                 print(f"--- {log} ---", flush=True)
@@ -401,6 +576,8 @@ class Local:
         elif action == "down":
             self.stop()
             self.compose("down")
+        elif action == "prune":
+            self.prune()
         elif action == "reset":
             self.reset()
         elif action == "verify":
@@ -416,6 +593,7 @@ class Local:
                          "OJ_ISOLATED=1", extra={"OJ_PREPARE_REJUDGE": "1",
                                                  "OJ_BASE_URL": "http://" + self.addr("api"),
                                                  "E2E_BASE_URL": "http://" + self.addr("web")})
+            print("提示：多轮验收后可执行 make dev-prune 裁剪 Dev 历史冗余提交与临时测试数据。", flush=True)
         elif action in ("deploy", "rollback"):
             self.deploy(os.getenv("VERSION", ""), action == "rollback")
         elif action == "backup":
@@ -442,7 +620,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=(
         "env-init", "env-status", "env-doctor", "dev", "dev-up", "dev-down", "dev-restart", "dev-status",
-        "dev-logs", "dev-reset", "dev-check", "dev-verify", "stable-up", "stable-down",
+        "dev-logs", "dev-prune", "dev-reset", "dev-check", "dev-verify", "stable-up", "stable-down",
         "stable-restart", "stable-status", "stable-logs", "stable-backup", "stable-deploy",
         "stable-rollback"))
     task = parser.parse_args().task

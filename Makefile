@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/compose.yaml
 PNPM := pnpm
 GO := go
 
-LOCAL_TARGETS := env-doctor env-init env-status dev dev-up dev-restart dev-down dev-reset dev-status dev-logs dev-check dev-verify stable-up stable-restart stable-down stable-status stable-logs stable-backup stable-deploy stable-rollback
+LOCAL_TARGETS := env-doctor env-init env-status dev dev-up dev-restart dev-down dev-prune dev-reset dev-status dev-logs dev-check dev-verify stable-up stable-restart stable-down stable-status stable-logs stable-backup stable-deploy stable-rollback
 ifeq (,$(filter $(LOCAL_TARGETS),$(MAKECMDGOALS))$(OJ_ISOLATED))
 ifneq (,$(wildcard .env))
 include .env
@@ -18,6 +18,7 @@ help:
 		'make setup      安装前端依赖并下载 Go 模块' \
 		'make env-init   初始化双环境工作区与私有数据目录' \
 		'make stable-up / make dev / make env-status   启动与查看双环境' \
+		'make dev-prune  清理 Dev 历史冗余测试数据与超额旧提交（保留 P1001 重判基数）' \
 		'make judge      仅启动本地 go-judge' \
 		'make worker     仅启动 Judge Worker' \
 		'make verify-judge 提交 AC/WA/CE/TLE/MLE/RE 诊断夹具（含 float_eps 比较器）' \

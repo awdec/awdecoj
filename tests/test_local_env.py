@@ -241,6 +241,49 @@ class LocalEnvironment(unittest.TestCase):
             stable.dispatch("verify")
         run.assert_not_called()
 
+    def test_dev_prune_rejects_stable_and_in_flight_and_cleans_orphans(self):
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "run") as run, self.assertRaises(ValueError):
+            stable.dispatch("prune")
+        run.assert_not_called()
+
+        dev = env.Local(self.repo, "dev")
+        with patch.object(dev, "dependencies"), patch.object(dev, "psql", return_value="2\n"):
+            with self.assertRaisesRegex(ValueError, "2 条在途提交"):
+                dev.prune()
+
+        keep_zip = dev.home / "testsets/testsets/tid-keep/archive.zip"
+        orphan_zip = dev.home / "testsets/uploads/testsets/tid-old/archive.zip"
+        keep_img = dev.home / "testsets/statement-images/keep.png"
+        orphan_img = dev.home / "testsets/statement-images/old.png"
+        for f in (keep_zip, orphan_zip, keep_img, orphan_img):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"data")
+        keep_cache = dev.home / "cache/tid-keep-deadbeef"
+        orphan_cache = dev.home / "cache/tid-old-deadbeef"
+        keep_cache.mkdir(parents=True, exist_ok=True)
+        orphan_cache.mkdir(parents=True, exist_ok=True)
+
+        sql_outputs = [
+            "0\n",
+            "54,757,829,79\n",
+            "",
+            "",
+            "testsets/tid-keep/archive.zip\n",
+            "tid-keep\n",
+            "![fig](/api/v1/statement-images/keep.png)\n",
+            "9,99,114,1\n",
+        ]
+        with patch.object(dev, "dependencies"), patch.object(dev, "psql", side_effect=sql_outputs):
+            dev.prune()
+
+        self.assertTrue(keep_zip.is_file())
+        self.assertFalse(orphan_zip.exists())
+        self.assertTrue(keep_img.is_file())
+        self.assertFalse(orphan_img.exists())
+        self.assertTrue(keep_cache.is_dir())
+        self.assertFalse(orphan_cache.exists())
+
 class RejudgePreparation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -49,6 +49,7 @@ make env-doctor && make env-init && make stable-up && make dev && make env-statu
 | 最近日志 | `make dev-logs` 或 `make stable-logs` |
 | 检查代码 | `make dev-check` |
 | Dev 可见性并发、实判、提交并发、重判和浏览器验收 | `make dev-verify`，先启动 Dev 并安装 Playwright 浏览器 |
+| 清理 Dev 冗余测试数据 | `make dev-prune`（仅 Dev，保留种子题、`VF001`、手工数据及 `P1001` 最近 99 条已完成提交） |
 | 归档并重置 Dev | `make dev-reset CONFIRM=dev` 后运行 `make dev` |
 | 停写并备份 Stable | `make stable-backup`，原先完整运行时会重新拉起服务 |
 
@@ -99,3 +100,5 @@ Dev 使用宿主机 15432 端口，容器内部仍为 5432。已有程序占用�
 ### 重判批次准备
 
 `make dev-verify` 在整题重判前按页统计 Dev 的 P1001 已完成提交。若不足 99 条，脚本通过普通提交接口逐条补足，使用已有 C++20 夹具并等待真实 AC。随后再测 1 条基线，保证目标批次至少 100 条。新增提交会保留在 Dev 并消耗正常配额。首次运行可能需要十几分钟，期间会打印进度，重试会复用已经完成的提交。若达到当日配额，待配额恢复后再运行。单独执行 `make verify-rejudge` 默认不自动补数据。验收仍要求批次完整完成、实时样本至少 3 条、均为 AC 且最大延迟在预算内。
+
+多轮验收后，`P1001` 提交与 E2E 临时题目/账号/对象存储会逐步累积并显著拖慢后续 `verify-rejudge` 耗时。建议在一轮或多轮完整验收结束后运行 `make dev-prune`，将 Dev 裁剪回精简开发态（保留种子题、`VF001`、手工创建的数据以及 `P1001` 最近 99 条已完成提交，既保持下次重判无需重补数据，又避免批次无限膨胀）。`dev-prune` 严禁用于 Stable。
