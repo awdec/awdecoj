@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createSubmission, getSubmission } from "./api";
+import { createSubmission, getSubmission, listSubmissions } from "./api";
 
 function mockResponse(body: unknown, status = 200): Response {
   return {
@@ -43,5 +43,28 @@ describe("submission API client", () => {
     await getSubmission("a b/c");
 
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/submissions/a%20b%2Fc");
+  });
+
+  it("trims and encodes the submission username filter", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        mockResponse({ items: [], page: 1, pageSize: 10, total: 0, totalPages: 1 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listSubmissions({
+      page: 1,
+      pageSize: 10,
+      problemSlug: " a-plus-b ",
+      username: " AdMin ",
+      scope: "all",
+    });
+
+    const [url] = fetchMock.mock.calls[0]! as [string, RequestInit];
+    const parsed = new URL(url, "http://oj.local");
+    expect(parsed.searchParams.get("problemSlug")).toBe("a-plus-b");
+    expect(parsed.searchParams.get("username")).toBe("AdMin");
+    expect(parsed.searchParams.get("scope")).toBe("all");
   });
 });

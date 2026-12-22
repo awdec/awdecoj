@@ -4,16 +4,18 @@ INSERT INTO submissions (
     language,
     source_code,
     session_token_hash,
+    user_id,
     problem_version_id,
     testset_id,
     status,
     total_count
 )
-VALUES (
+SELECT
     sqlc.arg(problem_id),
     sqlc.arg(language),
     sqlc.arg(source_code),
-    sqlc.arg(session_token_hash),
+    us.token_hash,
+    us.user_id,
     (SELECT active_version_id FROM problems WHERE id = sqlc.arg(problem_id)),
     (SELECT active_testset_id FROM problems WHERE id = sqlc.arg(problem_id)),
     'PENDING',
@@ -23,12 +25,17 @@ VALUES (
         JOIN test_sets ts ON ts.id = p.active_testset_id
         WHERE p.id = sqlc.arg(problem_id)
     ), 0)
-)
-RETURNING id, status, total_count, created_at;
+FROM user_sessions us
+WHERE us.token_hash = sqlc.arg(session_token_hash)
+  AND us.revoked_at IS NULL
+  AND us.expires_at > now()
+RETURNING id, status, total_count, created_at,
+    (SELECT u.username FROM users u WHERE u.id = submissions.user_id) AS username;
 
 -- name: GetSubmissionForSession :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -48,6 +55,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = sqlc.arg(id) AND s.session_token_hash = sqlc.arg(session_token_hash);
 
 -- name: ListSubmissionTestResults :many
@@ -64,6 +72,7 @@ ORDER BY ordinal;
 -- name: ListSubmissionsForSession :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -80,10 +89,12 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = sqlc.arg(session_token_hash)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
   AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -91,14 +102,17 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = sqlc.arg(session_token_hash)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
-  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text);
+  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text);
 
 -- name: GetSubmissionByID :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -118,11 +132,13 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = sqlc.arg(id);
 
 -- name: ListAllSubmissions :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -139,9 +155,11 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
   AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -149,6 +167,8 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
-  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text);
+  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text);

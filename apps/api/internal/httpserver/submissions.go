@@ -59,6 +59,7 @@ type submissionTestResultResponse struct {
 
 type submissionResponse struct {
 	ID              uuid.UUID                      `json:"id"`
+	Username        string                         `json:"username"`
 	Problem         submissionProblem              `json:"problem"`
 	Language        string                         `json:"language"`
 	SourceCode      string                         `json:"sourceCode"`
@@ -78,6 +79,7 @@ type submissionResponse struct {
 
 type submissionListItemResponse struct {
 	ID          uuid.UUID         `json:"id"`
+	Username    string            `json:"username"`
 	Problem     submissionProblem `json:"problem"`
 	Language    string            `json:"language"`
 	Status      string            `json:"status"`
@@ -121,6 +123,12 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	username := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("username")))
+	if len([]rune(username)) > 24 {
+		writeError(w, http.StatusBadRequest, "invalid_username", "username is too long")
+		return
+	}
+
 	verdict := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("verdict")))
 	if verdict == "ALL" {
 		verdict = ""
@@ -160,6 +168,7 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 	)
 	if scope == "all" {
 		result, err = s.store.ListAllSubmissions(r.Context(), store.ListSubmissionsParams{
+			Username:    username,
 			ProblemSlug: problemSlug,
 			Verdict:     verdict,
 			Language:    language,
@@ -169,6 +178,7 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 	} else {
 		result, err = s.store.ListSubmissionsForUser(r.Context(), store.ListSubmissionsForUserParams{
 			UserID:      user.ID,
+			Username:    username,
 			ProblemSlug: problemSlug,
 			Verdict:     verdict,
 			Language:    language,
@@ -184,7 +194,8 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 	items := make([]submissionListItemResponse, 0, len(result.Items))
 	for _, row := range result.Items {
 		items = append(items, submissionListItemResponse{
-			ID: row.ID,
+			ID:       row.ID,
+			Username: row.Username,
 			Problem: submissionProblem{
 				ID:    row.ProblemID,
 				Code:  row.ProblemCode,
@@ -353,7 +364,8 @@ func (s *Server) handleGetSubmission(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, submissionResponse{
-		ID: submission.ID,
+		ID:       submission.ID,
+		Username: submission.Username,
 		Problem: submissionProblem{
 			ID:    submission.ProblemID,
 			Code:  submission.ProblemCode,

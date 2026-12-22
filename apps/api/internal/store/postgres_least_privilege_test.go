@@ -143,6 +143,50 @@ func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 	if sub.ID == uuid.Nil {
 		t.Fatal("expected non-nil submission ID")
 	}
+	if sub.Username != "admin" {
+		t.Fatalf("created submission username = %q, want admin", sub.Username)
+	}
+	detail, err := appStore.GetSubmissionByID(ctx, sub.ID)
+	if err != nil {
+		t.Fatalf("GetSubmissionByID as oj_app: %v", err)
+	}
+	if detail.Username != "admin" {
+		t.Fatalf("detail username = %q, want admin", detail.Username)
+	}
+	ownDetail, err := appStore.GetSubmissionForUser(ctx, sub.ID, adminID)
+	if err != nil {
+		t.Fatalf("GetSubmissionForUser as oj_app: %v", err)
+	}
+	if ownDetail.Username != "admin" {
+		t.Fatalf("owner detail username = %q, want admin", ownDetail.Username)
+	}
+	list, err := appStore.ListAllSubmissions(ctx, store.ListSubmissionsParams{Username: "admin", Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListAllSubmissions as oj_app: %v", err)
+	}
+	if len(list.Items) != 1 || list.Items[0].Username != "admin" || list.Total != 1 {
+		t.Fatalf("filtered submissions = %+v, want one admin item", list)
+	}
+	const legacySessionHash = "legacy-least-privilege"
+	if _, err := appStore.CreateSession(ctx, store.CreateSessionParams{
+		UserID:    adminID,
+		TokenHash: legacySessionHash,
+		ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("CreateSession as oj_app: %v", err)
+	}
+	legacySubmission, err := appStore.CreateSubmission(ctx, store.CreateSubmissionParams{
+		ProblemID:        problem.ID,
+		Language:         "cpp20",
+		SourceCode:       "int main(){return 0;}",
+		SessionTokenHash: legacySessionHash,
+	})
+	if err != nil {
+		t.Fatalf("CreateSubmission as oj_app: %v", err)
+	}
+	if legacySubmission.Username != "admin" {
+		t.Fatalf("legacy created username = %q, want admin", legacySubmission.Username)
+	}
 
 	// DDL and destructive deletes must be rejected by PostgreSQL (42501).
 	forbiddenQueries := []struct {

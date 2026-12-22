@@ -1625,6 +1625,14 @@ paths:
             type: "string"
             maxLength: 100
         -
+          name: "username"
+          in: "query"
+          required: false
+          description: "按提交用户名精确筛选；始终叠加在 mine/all 可见范围上，不改变权限"
+          schema:
+            type: "string"
+            maxLength: 24
+        -
           name: "verdict"
           in: "query"
           required: false
@@ -1721,7 +1729,7 @@ paths:
   "/api/v1/submissions/{id}":
     get:
       operationId: "getSubmission"
-      summary: "获取当前登录用户创建的判题提交状态与结果"
+      summary: "获取判题提交详情（仅提交者和管理员）"
       security:
         - userSession: []
       parameters:
@@ -2320,11 +2328,15 @@ components:
     SubmissionListItem:
       type: "object"
       additionalProperties: false
-      required: ["id", "problem", "language", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "createdAt", "finishedAt"]
+      required: ["id", "username", "problem", "language", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "createdAt", "finishedAt"]
       properties:
         id:
           type: "string"
           format: "uuid"
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 24
         problem:
           "$ref": "#/components/schemas/SubmissionProblem"
         language:
@@ -2376,11 +2388,15 @@ components:
     Submission:
       type: "object"
       additionalProperties: false
-      required: ["id", "problem", "language", "sourceCode", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "compileLog", "judgeEnvVersion", "testResults", "createdAt", "finishedAt"]
+      required: ["id", "username", "problem", "language", "sourceCode", "status", "verdict", "passedCount", "totalCount", "currentCase", "timeMs", "memoryKb", "compileLog", "judgeEnvVersion", "testResults", "createdAt", "finishedAt"]
       properties:
         id:
           type: "string"
           format: "uuid"
+        username:
+          type: "string"
+          minLength: 3
+          maxLength: 24
         problem:
           "$ref": "#/components/schemas/SubmissionProblem"
         language:

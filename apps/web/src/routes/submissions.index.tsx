@@ -26,20 +26,32 @@ function SubmissionsPage() {
   const { isAdmin } = useAuth();
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const [problemSlug, setProblemSlug] = useState("");
+  const [username, setUsername] = useState("");
   const [verdict, setVerdict] = useState<Verdict | "all">("all");
   const [language, setLanguage] = useState<Language | "all">("all");
   const [page, setPage] = useState(1);
   const debouncedSlug = useDebouncedValue(problemSlug, 250);
+  const debouncedUsername = useDebouncedValue(username, 250);
   const effectiveScope = isAdmin ? scope : "mine";
 
   const query = useQuery({
-    queryKey: ["submissions", "global", effectiveScope, debouncedSlug, verdict, language, page],
+    queryKey: [
+      "submissions",
+      "global",
+      effectiveScope,
+      debouncedSlug,
+      debouncedUsername,
+      verdict,
+      language,
+      page,
+    ],
     queryFn: ({ signal }) =>
       listSubmissions(
         {
           page,
           pageSize: PAGE_SIZE,
           problemSlug: debouncedSlug,
+          username: debouncedUsername,
           verdict,
           language,
           scope: effectiveScope,
@@ -55,6 +67,7 @@ function SubmissionsPage() {
 
   function resetFilters() {
     setProblemSlug("");
+    setUsername("");
     setVerdict("all");
     setLanguage("all");
     setPage(1);
@@ -95,7 +108,7 @@ function SubmissionsPage() {
       </div>
 
       <Card className="shrink-0 bg-card/60">
-        <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:flex-wrap sm:items-center">
           <Input
             value={problemSlug}
             onChange={(event) => {
@@ -104,6 +117,18 @@ function SubmissionsPage() {
             }}
             placeholder="按题目 slug 筛选（如 a-plus-b）"
             aria-label="按题目 slug 筛选"
+            className="sm:max-w-xs"
+          />
+
+          <Input
+            type="search"
+            value={username}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setPage(1);
+            }}
+            placeholder="按提交用户名搜索（如 admin）"
+            aria-label="按提交用户名搜索"
             className="sm:max-w-xs"
           />
 
@@ -138,7 +163,7 @@ function SubmissionsPage() {
             <option value="python3">Python 3</option>
           </select>
 
-          {problemSlug || verdict !== "all" || language !== "all" ? (
+          {problemSlug || username || verdict !== "all" || language !== "all" ? (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <RotateCcw className="size-3.5" aria-hidden="true" />
               重置筛选
@@ -172,60 +197,121 @@ function SubmissionsPage() {
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border/70 bg-card/60">
-            <div className="divide-y divide-border/60">
-              {query.data.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {item.verdict ? (
-                      <VerdictBadge verdict={item.verdict} showDescription={false} />
-                    ) : (
-                      <Badge variant="secondary" className="gap-1">
-                        <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
-                        {item.status}
-                      </Badge>
-                    )}
-                    <Link
-                      to="/problems/$slug"
-                      params={{ slug: item.problem.slug }}
-                      className="text-sm font-medium hover:text-primary hover:underline"
-                    >
-                      <span className="mr-1.5 font-mono text-xs text-muted-foreground">
-                        {item.problem.code}
+          <div
+            role="region"
+            aria-label="提交记录列表"
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-auto rounded-xl border border-border/70 bg-card/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <table className="w-full min-w-[68rem] table-fixed text-left text-xs">
+              <caption className="sr-only">提交记录列表</caption>
+              <colgroup>
+                <col className="w-28" />
+                <col />
+                <col className="w-40" />
+                <col className="w-24" />
+                <col className="w-20" />
+                <col className="w-20" />
+                <col className="w-24" />
+                <col className="w-40" />
+                <col className="w-20" />
+              </colgroup>
+              <thead className="bg-muted/30 text-muted-foreground">
+                <tr className="border-b border-border/60">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    结果
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    题目
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    提交用户
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    语言
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    通过
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    耗时
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    内存
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    提交时间
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    操作
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {query.data.items.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/20"
+                  >
+                    <td className="px-3 py-3 align-middle">
+                      {item.verdict ? (
+                        <VerdictBadge verdict={item.verdict} showDescription={false} />
+                      ) : (
+                        <Badge variant="secondary" className="gap-1 px-2 text-[10px]">
+                          <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
+                          {item.status}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <Link
+                        to="/problems/$slug"
+                        params={{ slug: item.problem.slug }}
+                        title={`${item.problem.code} ${item.problem.title}`}
+                        className="block truncate text-sm font-medium hover:text-primary hover:underline"
+                      >
+                        <span className="mr-1.5 font-mono text-xs text-muted-foreground">
+                          {item.problem.code}
+                        </span>
+                        {item.problem.title}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <span className="block truncate font-medium" title={item.username}>
+                        {item.username}
                       </span>
-                      {item.problem.title}
-                    </Link>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {languageLabels[item.language]}
-                    </Badge>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                    <span className="font-mono">
-                      通过 {item.passedCount}/{item.totalCount}
-                    </span>
-                    <span className="font-mono">
+                    </td>
+                    <td className="px-3 py-3 align-middle">
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        {languageLabels[item.language]}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono whitespace-nowrap text-muted-foreground align-middle">
+                      {item.passedCount}/{item.totalCount}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono whitespace-nowrap text-muted-foreground align-middle">
                       {item.timeMs === null ? "—" : `${item.timeMs} ms`}
-                    </span>
-                    <span className="font-mono">
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono whitespace-nowrap text-muted-foreground align-middle">
                       {item.memoryKb === null ? "—" : `${(item.memoryKb / 1024).toFixed(1)} MiB`}
-                    </span>
-                    <span className="font-mono text-[11px]">{formatDateTime(item.createdAt)}</span>
-                    <Link
-                      to="/submissions/$id"
-                      params={{ id: item.id }}
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      详情
-                      <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
+                    </td>
+                    <td className="px-3 py-3 font-mono text-[11px] whitespace-nowrap text-muted-foreground align-middle">
+                      {formatDateTime(item.createdAt)}
+                    </td>
+                    <td className="px-3 py-3 text-right align-middle">
+                      <Link
+                        to="/submissions/$id"
+                        params={{ id: item.id }}
+                        className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-primary hover:underline"
+                      >
+                        详情
+                        <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className="h-8 shrink-0">

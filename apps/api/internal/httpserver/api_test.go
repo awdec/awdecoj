@@ -405,6 +405,7 @@ func TestGetSubmissionRequiresOwnSession(t *testing.T) {
 	fake := &fakeStore{
 		submission: store.Submission{
 			ID:           submissionID,
+			Username:     testUser.Username,
 			ProblemID:    1,
 			ProblemCode:  "P1001",
 			ProblemSlug:  "a-plus-b",
@@ -456,8 +457,35 @@ func TestGetSubmissionRequiresOwnSession(t *testing.T) {
 		if response.ID != submissionID || response.Problem.Slug != "a-plus-b" {
 			t.Errorf("response = %+v", response)
 		}
+		if response.Username != testUser.Username {
+			t.Errorf("response username = %q, want %q", response.Username, testUser.Username)
+		}
 		if recorder.Header().Get("Cache-Control") != "no-store" {
 			t.Error("submission responses must not be cached")
+		}
+	})
+
+	t.Run("admin reads detail by submission id", func(t *testing.T) {
+		actor := testUser
+		actor.Roles = []string{auth.RoleAdmin}
+		adminFake := &fakeStore{actor: &actor, submission: fake.submission}
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/submissions/"+submissionID.String(), nil)
+		request.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+		recorder := httptest.NewRecorder()
+		newTestServer(t, adminFake).ServeHTTP(recorder, request)
+
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", recorder.Code, recorder.Body.String())
+		}
+		if adminFake.submissionID != submissionID || adminFake.getSubmissionForUserID != uuid.Nil {
+			t.Error("admin detail must use the unscoped by-id store read")
+		}
+		var response submissionResponse
+		if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if response.Username != testUser.Username {
+			t.Errorf("response username = %q, want %q", response.Username, testUser.Username)
 		}
 	})
 }
@@ -682,6 +710,7 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 		submissionsList: store.ListSubmissionsResult{
 			Items: []store.SubmissionListItem{{
 				ID:           subID,
+				Username:     testUser.Username,
 				ProblemID:    1,
 				ProblemCode:  "P1001",
 				ProblemSlug:  "a-plus-b",
@@ -724,7 +753,7 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 	}
 
 	t.Run("authenticated user gets own submission list", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemSlug=a-plus-b&verdict=AC&language=python3", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemSlug=a-plus-b&verdict=AC&language=python3&username=TESTUSER", nil)
 		rec := httptest.NewRecorder()
 		newTestServer(t, fake).ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -736,12 +765,45 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 		if fake.listSubmissionsForUserParams.ProblemSlug != "a-plus-b" || fake.listSubmissionsForUserParams.Verdict != "AC" || fake.listSubmissionsForUserParams.Language != "python3" {
 			t.Errorf("listSubmissionsForUserParams = %+v", fake.listSubmissionsForUserParams)
 		}
+		if fake.listSubmissionsForUserParams.Username != testUser.Username {
+			t.Errorf("username = %q, want normalized %q", fake.listSubmissionsForUserParams.Username, testUser.Username)
+		}
 		var body listSubmissionsResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
 		if body.Total != 1 || len(body.Items) != 1 {
 			t.Fatalf("expected one submission, got %+v", body)
+		}
+		if body.Items[0].Username != testUser.Username {
+			t.Errorf("item username = %q, want %q", body.Items[0].Username, testUser.Username)
+		}
+	})
+
+	t.Run("admin filters all submissions by normalized username", func(t *testing.T) {
+		actor := testUser
+		actor.Roles = []string{auth.RoleAdmin}
+		adminFake := &fakeStore{actor: &actor, submissionsList: fake.submissionsList}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?scope=all&username=TESTUSER", nil)
+		rec := httptest.NewRecorder()
+		newTestServer(t, adminFake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+		}
+		if adminFake.listSubParams.Username != testUser.Username {
+			t.Errorf("all-scope username = %q, want %q", adminFake.listSubParams.Username, testUser.Username)
+		}
+		if adminFake.listSubmissionsForUserParams.UserID != uuid.Nil {
+			t.Error("admin all-scope search must not use the owner-scoped query")
+		}
+	})
+
+	t.Run("username filter rejects values longer than 24 characters", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?username="+strings.Repeat("x", 25), nil)
+		rec := httptest.NewRecorder()
+		newTestServer(t, fake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 		}
 	})
 

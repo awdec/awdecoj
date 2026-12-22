@@ -121,6 +121,7 @@ func TestRouterAndResponsesMatchOpenAPIContract(t *testing.T) {
 		},
 		submission: store.Submission{
 			ID:           submissionID,
+			Username:     "contract_user",
 			ProblemID:    1,
 			ProblemCode:  "P1001",
 			ProblemSlug:  "a-plus-b",
@@ -143,6 +144,7 @@ func TestRouterAndResponsesMatchOpenAPIContract(t *testing.T) {
 		submissionsList: store.ListSubmissionsResult{
 			Items: []store.SubmissionListItem{{
 				ID:           submissionID,
+				Username:     "contract_user",
 				ProblemID:    1,
 				ProblemCode:  "P1001",
 				ProblemSlug:  "a-plus-b",

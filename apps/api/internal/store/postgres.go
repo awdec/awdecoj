@@ -281,12 +281,16 @@ func (p *Postgres) CreateSubmission(
 		SourceCode:       params.SourceCode,
 		SessionTokenHash: params.SessionTokenHash,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Submission{}, ErrNotFound
+	}
 	if err != nil {
 		return Submission{}, fmt.Errorf("create submission: %w", err)
 	}
 
 	return Submission{
 		ID:         row.ID,
+		Username:   row.Username,
 		ProblemID:  params.ProblemID,
 		Language:   params.Language,
 		SourceCode: params.SourceCode,
@@ -329,6 +333,7 @@ func (p *Postgres) GetSubmission(
 
 	submission := Submission{
 		ID:              row.ID,
+		Username:        row.Username,
 		ProblemID:       row.ProblemID,
 		ProblemCode:     row.ProblemCode,
 		ProblemSlug:     row.ProblemSlug,
@@ -361,6 +366,7 @@ func (p *Postgres) ListSubmissions(
 ) (ListSubmissionsResult, error) {
 	total, err := p.q.CountSubmissionsForSession(ctx, sqldb.CountSubmissionsForSessionParams{
 		SessionTokenHash: params.SessionTokenHash,
+		Username:         params.Username,
 		ProblemSlug:      params.ProblemSlug,
 		Verdict:          params.Verdict,
 		Language:         params.Language,
@@ -371,6 +377,7 @@ func (p *Postgres) ListSubmissions(
 
 	rows, err := p.q.ListSubmissionsForSession(ctx, sqldb.ListSubmissionsForSessionParams{
 		SessionTokenHash: params.SessionTokenHash,
+		Username:         params.Username,
 		ProblemSlug:      params.ProblemSlug,
 		Verdict:          params.Verdict,
 		Language:         params.Language,
@@ -385,6 +392,7 @@ func (p *Postgres) ListSubmissions(
 	for _, row := range rows {
 		item := SubmissionListItem{
 			ID:           row.ID,
+			Username:     row.Username,
 			ProblemID:    row.ProblemID,
 			ProblemCode:  row.ProblemCode,
 			ProblemSlug:  row.ProblemSlug,
@@ -863,6 +871,7 @@ func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid
 	for _, row := range rows {
 		item := SubmissionListItem{
 			ID:           row.ID,
+			Username:     row.Username,
 			ProblemID:    row.ProblemID,
 			ProblemCode:  row.ProblemCode,
 			ProblemSlug:  row.ProblemSlug,
@@ -889,6 +898,7 @@ func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid
 func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmissionsForUserParams) (ListSubmissionsResult, error) {
 	total, err := p.q.CountSubmissionsForUser(ctx, sqldb.CountSubmissionsForUserParams{
 		UserID:      params.UserID,
+		Username:    params.Username,
 		ProblemSlug: params.ProblemSlug,
 		Verdict:     params.Verdict,
 		Language:    params.Language,
@@ -898,6 +908,7 @@ func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmis
 	}
 	rows, err := p.q.ListSubmissionsForUser(ctx, sqldb.ListSubmissionsForUserParams{
 		UserID:      params.UserID,
+		Username:    params.Username,
 		ProblemSlug: params.ProblemSlug,
 		Verdict:     params.Verdict,
 		Language:    params.Language,
@@ -911,6 +922,7 @@ func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmis
 	for _, row := range rows {
 		item := SubmissionListItem{
 			ID:           row.ID,
+			Username:     row.Username,
 			ProblemID:    row.ProblemID,
 			ProblemCode:  row.ProblemCode,
 			ProblemSlug:  row.ProblemSlug,
@@ -936,6 +948,7 @@ func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmis
 
 func (p *Postgres) ListAllSubmissions(ctx context.Context, params ListSubmissionsParams) (ListSubmissionsResult, error) {
 	total, err := p.q.CountAllSubmissions(ctx, sqldb.CountAllSubmissionsParams{
+		Username:    params.Username,
 		ProblemSlug: params.ProblemSlug,
 		Verdict:     params.Verdict,
 		Language:    params.Language,
@@ -944,6 +957,7 @@ func (p *Postgres) ListAllSubmissions(ctx context.Context, params ListSubmission
 		return ListSubmissionsResult{}, fmt.Errorf("count all submissions: %w", err)
 	}
 	rows, err := p.q.ListAllSubmissions(ctx, sqldb.ListAllSubmissionsParams{
+		Username:    params.Username,
 		ProblemSlug: params.ProblemSlug,
 		Verdict:     params.Verdict,
 		Language:    params.Language,
@@ -957,6 +971,7 @@ func (p *Postgres) ListAllSubmissions(ctx context.Context, params ListSubmission
 	for _, row := range rows {
 		item := SubmissionListItem{
 			ID:           row.ID,
+			Username:     row.Username,
 			ProblemID:    row.ProblemID,
 			ProblemCode:  row.ProblemCode,
 			ProblemSlug:  row.ProblemSlug,
@@ -1015,6 +1030,7 @@ func (p *Postgres) GetSubmissionForUser(ctx context.Context, id, userID uuid.UUI
 	}
 	submission := Submission{
 		ID:              row.ID,
+		Username:        row.Username,
 		ProblemID:       row.ProblemID,
 		ProblemCode:     row.ProblemCode,
 		ProblemSlug:     row.ProblemSlug,
@@ -1054,6 +1070,7 @@ func (p *Postgres) GetSubmissionByID(ctx context.Context, id uuid.UUID) (Submiss
 	}
 	submission := Submission{
 		ID:              row.ID,
+		Username:        row.Username,
 		ProblemID:       row.ProblemID,
 		ProblemCode:     row.ProblemCode,
 		ProblemSlug:     row.ProblemSlug,
@@ -1161,6 +1178,7 @@ func (p *Postgres) CreateSubmissionForUser(ctx context.Context, params CreateSub
 		}
 		created = Submission{
 			ID:         row.ID,
+			Username:   row.Username,
 			ProblemID:  params.ProblemID,
 			Language:   params.Language,
 			SourceCode: params.SourceCode,

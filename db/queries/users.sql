@@ -218,6 +218,7 @@ ORDER BY date;
 -- name: ListRecentSubmissionsForUser :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -234,6 +235,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(row_limit)::int;
@@ -241,6 +243,7 @@ LIMIT sqlc.arg(row_limit)::int;
 -- name: ListSubmissionsForUser :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -257,10 +260,12 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
   AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -268,14 +273,17 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
-  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text);
+  AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
+  AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text);
 
 -- name: GetSubmissionForUser :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -295,6 +303,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = sqlc.arg(id) AND s.user_id = sqlc.arg(user_id);
 
 -- name: GetSampleRunForUser :one
@@ -354,7 +363,8 @@ SELECT
 FROM problems p
 WHERE p.id = sqlc.arg(problem_id) AND p.published AND p.visibility = 'PUBLIC'
 FOR SHARE OF p
-RETURNING id, status, total_count, created_at;
+RETURNING id, status, total_count, created_at,
+    (SELECT u.username FROM users u WHERE u.id = submissions.user_id) AS username;
 
 -- name: CreateSampleRunForUser :one
 INSERT INTO sample_runs (

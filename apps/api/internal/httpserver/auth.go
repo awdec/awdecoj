@@ -469,7 +469,8 @@ func toSubmissionListItemResponses(items []store.SubmissionListItem) []submissio
 	result := make([]submissionListItemResponse, 0, len(items))
 	for _, row := range items {
 		result = append(result, submissionListItemResponse{
-			ID: row.ID,
+			ID:       row.ID,
+			Username: row.Username,
 			Problem: submissionProblem{
 				ID:    row.ProblemID,
 				Code:  row.ProblemCode,

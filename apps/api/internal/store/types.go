@@ -91,6 +91,7 @@ type CreateSubmissionParams struct {
 
 type Submission struct {
 	ID              uuid.UUID
+	Username        string
 	ProblemID       int64
 	ProblemCode     string
 	ProblemSlug     string
@@ -113,6 +114,7 @@ type Submission struct {
 
 type ListSubmissionsParams struct {
 	SessionTokenHash string
+	Username         string
 	ProblemSlug      string
 	Verdict          string
 	Language         string
@@ -122,6 +124,7 @@ type ListSubmissionsParams struct {
 
 type SubmissionListItem struct {
 	ID           uuid.UUID
+	Username     string
 	ProblemID    int64
 	ProblemCode  string
 	ProblemSlug  string
@@ -291,6 +294,7 @@ type UserHeatmapPoint struct {
 
 type ListSubmissionsForUserParams struct {
 	UserID      uuid.UUID
+	Username    string
 	ProblemSlug string
 	Verdict     string
 	Language    string

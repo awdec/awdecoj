@@ -211,6 +211,7 @@ export interface components {
     };
     SubmissionListItem: {
       id: string;
+      username: string;
       problem: components["schemas"]["SubmissionProblem"];
       language: components["schemas"]["Language"];
       status: components["schemas"]["SubmissionStatus"];
@@ -232,6 +233,7 @@ export interface components {
     };
     Submission: {
       id: string;
+      username: string;
       problem: components["schemas"]["SubmissionProblem"];
       language: components["schemas"]["Language"];
       sourceCode: string;

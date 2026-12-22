@@ -137,6 +137,10 @@ function SubmissionPage() {
             {submission.problem.title} · {submission.language.toUpperCase()} ·{" "}
             {formatDateTime(submission.createdAt)}
           </p>
+          <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+            <span>提交用户</span>
+            <span className="font-medium text-foreground">{submission.username}</span>
+          </p>
         </div>
 
         {canManageProblems ? (

@@ -78,10 +78,12 @@ const countSubmissionsForUser = `-- name: CountSubmissionsForUser :one
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR p.slug = $2::text)
   AND ($3::text = '' OR s.verdict = $3::text)
   AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 `
 
 type CountSubmissionsForUserParams struct {
@@ -89,6 +91,7 @@ type CountSubmissionsForUserParams struct {
 	ProblemSlug string    `json:"problem_slug"`
 	Verdict     string    `json:"verdict"`
 	Language    string    `json:"language"`
+	Username    string    `json:"username"`
 }
 
 func (q *Queries) CountSubmissionsForUser(ctx context.Context, arg CountSubmissionsForUserParams) (int32, error) {
@@ -97,6 +100,7 @@ func (q *Queries) CountSubmissionsForUser(ctx context.Context, arg CountSubmissi
 		arg.ProblemSlug,
 		arg.Verdict,
 		arg.Language,
+		arg.Username,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -354,7 +358,8 @@ SELECT
 FROM problems p
 WHERE p.id = $4 AND p.published AND p.visibility = 'PUBLIC'
 FOR SHARE OF p
-RETURNING id, status, total_count, created_at
+RETURNING id, status, total_count, created_at,
+    (SELECT u.username FROM users u WHERE u.id = submissions.user_id) AS username
 `
 
 type CreateSubmissionForUserParams struct {
@@ -369,6 +374,7 @@ type CreateSubmissionForUserRow struct {
 	Status     string             `json:"status"`
 	TotalCount int32              `json:"total_count"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Username   string             `json:"username"`
 }
 
 // 两种任务都对题目加共享行锁，允许并发创建，同时与归档、切换版本互斥。
@@ -385,6 +391,7 @@ func (q *Queries) CreateSubmissionForUser(ctx context.Context, arg CreateSubmiss
 		&i.Status,
 		&i.TotalCount,
 		&i.CreatedAt,
+		&i.Username,
 	)
 	return i, err
 }
@@ -588,6 +595,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (
 const getSubmissionForUser = `-- name: GetSubmissionForUser :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -607,6 +615,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = $1 AND s.user_id = $2
 `
 
@@ -617,6 +626,7 @@ type GetSubmissionForUserParams struct {
 
 type GetSubmissionForUserRow struct {
 	ID              uuid.UUID          `json:"id"`
+	Username        string             `json:"username"`
 	ProblemID       int64              `json:"problem_id"`
 	ProblemCode     string             `json:"problem_code"`
 	ProblemSlug     string             `json:"problem_slug"`
@@ -641,6 +651,7 @@ func (q *Queries) GetSubmissionForUser(ctx context.Context, arg GetSubmissionFor
 	var i GetSubmissionForUserRow
 	err := row.Scan(
 		&i.ID,
+		&i.Username,
 		&i.ProblemID,
 		&i.ProblemCode,
 		&i.ProblemSlug,
@@ -845,6 +856,7 @@ func (q *Queries) ListProblemProgressForUser(ctx context.Context, userID uuid.UU
 const listRecentSubmissionsForUser = `-- name: ListRecentSubmissionsForUser :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -861,6 +873,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT $2::int
@@ -873,6 +886,7 @@ type ListRecentSubmissionsForUserParams struct {
 
 type ListRecentSubmissionsForUserRow struct {
 	ID           uuid.UUID          `json:"id"`
+	Username     string             `json:"username"`
 	ProblemID    int64              `json:"problem_id"`
 	ProblemCode  string             `json:"problem_code"`
 	ProblemSlug  string             `json:"problem_slug"`
@@ -900,6 +914,7 @@ func (q *Queries) ListRecentSubmissionsForUser(ctx context.Context, arg ListRece
 		var i ListRecentSubmissionsForUserRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Username,
 			&i.ProblemID,
 			&i.ProblemCode,
 			&i.ProblemSlug,
@@ -928,6 +943,7 @@ func (q *Queries) ListRecentSubmissionsForUser(ctx context.Context, arg ListRece
 const listSubmissionsForUser = `-- name: ListSubmissionsForUser :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -944,12 +960,14 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR p.slug = $2::text)
   AND ($3::text = '' OR s.verdict = $3::text)
   AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $6::int OFFSET $5::int
+LIMIT $7::int OFFSET $6::int
 `
 
 type ListSubmissionsForUserParams struct {
@@ -957,12 +975,14 @@ type ListSubmissionsForUserParams struct {
 	ProblemSlug string    `json:"problem_slug"`
 	Verdict     string    `json:"verdict"`
 	Language    string    `json:"language"`
+	Username    string    `json:"username"`
 	PageOffset  int32     `json:"page_offset"`
 	PageSize    int32     `json:"page_size"`
 }
 
 type ListSubmissionsForUserRow struct {
 	ID           uuid.UUID          `json:"id"`
+	Username     string             `json:"username"`
 	ProblemID    int64              `json:"problem_id"`
 	ProblemCode  string             `json:"problem_code"`
 	ProblemSlug  string             `json:"problem_slug"`
@@ -985,6 +1005,7 @@ func (q *Queries) ListSubmissionsForUser(ctx context.Context, arg ListSubmission
 		arg.ProblemSlug,
 		arg.Verdict,
 		arg.Language,
+		arg.Username,
 		arg.PageOffset,
 		arg.PageSize,
 	)
@@ -997,6 +1018,7 @@ func (q *Queries) ListSubmissionsForUser(ctx context.Context, arg ListSubmission
 		var i ListSubmissionsForUserRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Username,
 			&i.ProblemID,
 			&i.ProblemCode,
 			&i.ProblemSlug,

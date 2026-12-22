@@ -16,19 +16,27 @@ const countAllSubmissions = `-- name: CountAllSubmissions :one
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE ($1::text = '' OR p.slug = $1::text)
   AND ($2::text = '' OR s.verdict = $2::text)
   AND ($3::text = '' OR s.language = $3::text)
+  AND ($4::text = '' OR u.username = $4::text)
 `
 
 type CountAllSubmissionsParams struct {
 	ProblemSlug string `json:"problem_slug"`
 	Verdict     string `json:"verdict"`
 	Language    string `json:"language"`
+	Username    string `json:"username"`
 }
 
 func (q *Queries) CountAllSubmissions(ctx context.Context, arg CountAllSubmissionsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countAllSubmissions, arg.ProblemSlug, arg.Verdict, arg.Language)
+	row := q.db.QueryRow(ctx, countAllSubmissions,
+		arg.ProblemSlug,
+		arg.Verdict,
+		arg.Language,
+		arg.Username,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -38,10 +46,12 @@ const countSubmissionsForSession = `-- name: CountSubmissionsForSession :one
 SELECT count(*)::int
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = $1
   AND ($2::text = '' OR p.slug = $2::text)
   AND ($3::text = '' OR s.verdict = $3::text)
   AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 `
 
 type CountSubmissionsForSessionParams struct {
@@ -49,6 +59,7 @@ type CountSubmissionsForSessionParams struct {
 	ProblemSlug      string `json:"problem_slug"`
 	Verdict          string `json:"verdict"`
 	Language         string `json:"language"`
+	Username         string `json:"username"`
 }
 
 func (q *Queries) CountSubmissionsForSession(ctx context.Context, arg CountSubmissionsForSessionParams) (int32, error) {
@@ -57,6 +68,7 @@ func (q *Queries) CountSubmissionsForSession(ctx context.Context, arg CountSubmi
 		arg.ProblemSlug,
 		arg.Verdict,
 		arg.Language,
+		arg.Username,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -69,16 +81,18 @@ INSERT INTO submissions (
     language,
     source_code,
     session_token_hash,
+    user_id,
     problem_version_id,
     testset_id,
     status,
     total_count
 )
-VALUES (
+SELECT
     $1,
     $2,
     $3,
-    $4,
+    us.token_hash,
+    us.user_id,
     (SELECT active_version_id FROM problems WHERE id = $1),
     (SELECT active_testset_id FROM problems WHERE id = $1),
     'PENDING',
@@ -88,8 +102,12 @@ VALUES (
         JOIN test_sets ts ON ts.id = p.active_testset_id
         WHERE p.id = $1
     ), 0)
-)
-RETURNING id, status, total_count, created_at
+FROM user_sessions us
+WHERE us.token_hash = $4
+  AND us.revoked_at IS NULL
+  AND us.expires_at > now()
+RETURNING id, status, total_count, created_at,
+    (SELECT u.username FROM users u WHERE u.id = submissions.user_id) AS username
 `
 
 type CreateSubmissionParams struct {
@@ -104,6 +122,7 @@ type CreateSubmissionRow struct {
 	Status     string             `json:"status"`
 	TotalCount int32              `json:"total_count"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Username   string             `json:"username"`
 }
 
 func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionParams) (CreateSubmissionRow, error) {
@@ -119,6 +138,7 @@ func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionPara
 		&i.Status,
 		&i.TotalCount,
 		&i.CreatedAt,
+		&i.Username,
 	)
 	return i, err
 }
@@ -126,6 +146,7 @@ func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionPara
 const getSubmissionByID = `-- name: GetSubmissionByID :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -145,11 +166,13 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = $1
 `
 
 type GetSubmissionByIDRow struct {
 	ID              uuid.UUID          `json:"id"`
+	Username        string             `json:"username"`
 	ProblemID       int64              `json:"problem_id"`
 	ProblemCode     string             `json:"problem_code"`
 	ProblemSlug     string             `json:"problem_slug"`
@@ -174,6 +197,7 @@ func (q *Queries) GetSubmissionByID(ctx context.Context, id uuid.UUID) (GetSubmi
 	var i GetSubmissionByIDRow
 	err := row.Scan(
 		&i.ID,
+		&i.Username,
 		&i.ProblemID,
 		&i.ProblemCode,
 		&i.ProblemSlug,
@@ -198,6 +222,7 @@ func (q *Queries) GetSubmissionByID(ctx context.Context, id uuid.UUID) (GetSubmi
 const getSubmissionForSession = `-- name: GetSubmissionForSession :one
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -217,6 +242,7 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.id = $1 AND s.session_token_hash = $2
 `
 
@@ -227,6 +253,7 @@ type GetSubmissionForSessionParams struct {
 
 type GetSubmissionForSessionRow struct {
 	ID              uuid.UUID          `json:"id"`
+	Username        string             `json:"username"`
 	ProblemID       int64              `json:"problem_id"`
 	ProblemCode     string             `json:"problem_code"`
 	ProblemSlug     string             `json:"problem_slug"`
@@ -251,6 +278,7 @@ func (q *Queries) GetSubmissionForSession(ctx context.Context, arg GetSubmission
 	var i GetSubmissionForSessionRow
 	err := row.Scan(
 		&i.ID,
+		&i.Username,
 		&i.ProblemID,
 		&i.ProblemCode,
 		&i.ProblemSlug,
@@ -275,6 +303,7 @@ func (q *Queries) GetSubmissionForSession(ctx context.Context, arg GetSubmission
 const listAllSubmissions = `-- name: ListAllSubmissions :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -291,23 +320,27 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE ($1::text = '' OR p.slug = $1::text)
   AND ($2::text = '' OR s.verdict = $2::text)
   AND ($3::text = '' OR s.language = $3::text)
+  AND ($4::text = '' OR u.username = $4::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $5::int OFFSET $4::int
+LIMIT $6::int OFFSET $5::int
 `
 
 type ListAllSubmissionsParams struct {
 	ProblemSlug string `json:"problem_slug"`
 	Verdict     string `json:"verdict"`
 	Language    string `json:"language"`
+	Username    string `json:"username"`
 	PageOffset  int32  `json:"page_offset"`
 	PageSize    int32  `json:"page_size"`
 }
 
 type ListAllSubmissionsRow struct {
 	ID           uuid.UUID          `json:"id"`
+	Username     string             `json:"username"`
 	ProblemID    int64              `json:"problem_id"`
 	ProblemCode  string             `json:"problem_code"`
 	ProblemSlug  string             `json:"problem_slug"`
@@ -329,6 +362,7 @@ func (q *Queries) ListAllSubmissions(ctx context.Context, arg ListAllSubmissions
 		arg.ProblemSlug,
 		arg.Verdict,
 		arg.Language,
+		arg.Username,
 		arg.PageOffset,
 		arg.PageSize,
 	)
@@ -341,6 +375,7 @@ func (q *Queries) ListAllSubmissions(ctx context.Context, arg ListAllSubmissions
 		var i ListAllSubmissionsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Username,
 			&i.ProblemID,
 			&i.ProblemCode,
 			&i.ProblemSlug,
@@ -415,6 +450,7 @@ func (q *Queries) ListSubmissionTestResults(ctx context.Context, submissionID uu
 const listSubmissionsForSession = `-- name: ListSubmissionsForSession :many
 SELECT
     s.id,
+    u.username,
     s.problem_id,
     p.code AS problem_code,
     p.slug AS problem_slug,
@@ -431,12 +467,14 @@ SELECT
     s.finished_at
 FROM submissions s
 JOIN problems p ON p.id = s.problem_id
+JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = $1
   AND ($2::text = '' OR p.slug = $2::text)
   AND ($3::text = '' OR s.verdict = $3::text)
   AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $6::int OFFSET $5::int
+LIMIT $7::int OFFSET $6::int
 `
 
 type ListSubmissionsForSessionParams struct {
@@ -444,12 +482,14 @@ type ListSubmissionsForSessionParams struct {
 	ProblemSlug      string `json:"problem_slug"`
 	Verdict          string `json:"verdict"`
 	Language         string `json:"language"`
+	Username         string `json:"username"`
 	PageOffset       int32  `json:"page_offset"`
 	PageSize         int32  `json:"page_size"`
 }
 
 type ListSubmissionsForSessionRow struct {
 	ID           uuid.UUID          `json:"id"`
+	Username     string             `json:"username"`
 	ProblemID    int64              `json:"problem_id"`
 	ProblemCode  string             `json:"problem_code"`
 	ProblemSlug  string             `json:"problem_slug"`
@@ -472,6 +512,7 @@ func (q *Queries) ListSubmissionsForSession(ctx context.Context, arg ListSubmiss
 		arg.ProblemSlug,
 		arg.Verdict,
 		arg.Language,
+		arg.Username,
 		arg.PageOffset,
 		arg.PageSize,
 	)
@@ -484,6 +525,7 @@ func (q *Queries) ListSubmissionsForSession(ctx context.Context, arg ListSubmiss
 		var i ListSubmissionsForSessionRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Username,
 			&i.ProblemID,
 			&i.ProblemCode,
 			&i.ProblemSlug,
