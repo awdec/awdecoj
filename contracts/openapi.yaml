@@ -1,8 +1,8 @@
 openapi: "3.1.0"
 info:
   title: "Modern OJ Public API"
-  version: "1.0.4"
-  description: "Modern OJ V1.0.4 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。涵盖实名认证与邀请码、题库与在线样例自测、双语言真实判题与 SSE、私有测试包与出题工作台、分级队列与重判、全站判题吞吐统计及单用户提交配额门禁。"
+  version: "1.0.5"
+  description: "Modern OJ V1.0.5 公开与管理 REST API 契约（单一事实源，严禁下发隐藏测试点数据）。涵盖实名认证与邀请码、题库与在线样例自测、双语言真实判题与 SSE、私有测试包与出题工作台、分级队列与重判、全站判题吞吐统计及单用户提交配额门禁。"
 servers:
   -
     url: "http://127.0.0.1:8080"

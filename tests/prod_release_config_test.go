@@ -15,7 +15,7 @@ var requiredComposeVarPattern = regexp.MustCompile(`\$\{([A-Z0-9_]+):\?`)
 var versionLdflagPattern = regexp.MustCompile(`internal/version\.Version=([0-9]+\.[0-9]+\.[0-9]+)`)
 
 // TestV1ReleaseConfigAndVersionParity guards production Compose, Nginx, Dockerfile,
-// GitHub Actions CI env variables, and 1.0.4 version alignment across services.
+// GitHub Actions CI env variables, and 1.0.5 version alignment across services.
 func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 	repoRoot, err := filepath.Abs("..")
 	if err != nil {
@@ -31,9 +31,9 @@ func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 		return string(raw)
 	}
 
-	// 1. Version 1.0.4 parity across Go, Web package.json, and OpenAPI contract.
-	if version.Version != "1.0.4" {
-		t.Fatalf("internal/version.Version = %q, want 1.0.4", version.Version)
+	// 1. Version 1.0.5 parity across Go, Web package.json, and OpenAPI contract.
+	if version.Version != "1.0.5" {
+		t.Fatalf("internal/version.Version = %q, want 1.0.5", version.Version)
 	}
 
 	var pkg struct {
