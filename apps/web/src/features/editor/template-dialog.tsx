@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,9 @@ import { languageLabels, type Language } from "@/features/submissions/types";
 import {
   createTemplate,
   deleteTemplate,
-  loadTemplates,
   updateTemplate,
   MAX_TEMPLATE_NAME_LENGTH,
+  MAX_TEMPLATE_PROMPT_LENGTH,
   type CodeTemplate,
   type TemplateInput,
 } from "./templates";
@@ -29,12 +29,14 @@ export interface TemplateDialogProps {
   userId: string;
   language: Language;
   currentSource: string;
-  onInsert: (source: string) => boolean;
-  onRestoreFocus: (inserted: boolean) => void;
+  templates: readonly CodeTemplate[];
+  onTemplatesChange: (templates: CodeTemplate[]) => void;
+  onRestoreFocus: () => void;
 }
 
 const emptyForm = (language: Language): TemplateInput => ({
   name: "",
+  prompt: "",
   language,
   source: "",
 });
@@ -45,11 +47,10 @@ export function TemplateDialog({
   userId,
   language,
   currentSource,
-  onInsert,
+  templates,
+  onTemplatesChange,
   onRestoreFocus,
 }: TemplateDialogProps) {
-  const insertedRef = useRef(false);
-  const [templates, setTemplates] = useState<CodeTemplate[]>(() => loadTemplates(userId));
   const [form, setForm] = useState<TemplateInput>(() => emptyForm(language));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<string | null>(null);
@@ -73,14 +74,19 @@ export function TemplateDialog({
       setError(result.error);
       return;
     }
-    setTemplates(result.templates);
+    onTemplatesChange(result.templates);
     // Keep the saved language selected so a cross-language template does not
     // appear to vanish immediately after a successful save.
     resetForm(savedLanguage);
   }
 
   function handleEdit(template: CodeTemplate) {
-    setForm({ name: template.name, language: template.language, source: template.source });
+    setForm({
+      name: template.name,
+      prompt: template.prompt,
+      language: template.language,
+      source: template.source,
+    });
     setEditingId(template.id);
     setDeleteCandidate(null);
     setError(null);
@@ -92,22 +98,9 @@ export function TemplateDialog({
       setError(result.error);
       return;
     }
-    setTemplates(result.templates);
+    onTemplatesChange(result.templates);
     if (editingId === id) resetForm();
     else setDeleteCandidate(null);
-  }
-
-  function handleInsert(template: CodeTemplate) {
-    if (template.language !== language) {
-      setError(`请先将编辑器切换到 ${languageLabels[template.language]}，再插入该模板。`);
-      return;
-    }
-    if (!onInsert(template.source)) {
-      setError("编辑器尚未就绪，请稍后重试。");
-      return;
-    }
-    insertedRef.current = true;
-    onOpenChange(false);
   }
 
   return (
@@ -116,13 +109,13 @@ export function TemplateDialog({
         className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          onRestoreFocus(insertedRef.current);
+          onRestoreFocus();
         }}
       >
         <DialogHeader>
           <DialogTitle>代码模板</DialogTitle>
           <DialogDescription>
-            将常用代码保存为模板，插入时替换编辑器当前选区。列表跟随下方语言选择，插入前需与编辑器语言一致。模板按当前账号隔离，仅保存在此浏览器中，不会上传服务器。
+            保存名字、提示词和代码后，在编辑器输入提示词，从补全菜单选择模板名称即可插入；插入会替换已输入的提示词。模板按当前账号隔离，仅保存在此浏览器中，不会上传服务器。
           </DialogDescription>
         </DialogHeader>
 
@@ -152,17 +145,18 @@ export function TemplateDialog({
                         {languageLabels[template.language]} · 更新于{" "}
                         {new Date(template.updatedAt).toLocaleString("zh-CN")}
                       </p>
+                      {template.prompt ? (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          提示词：
+                          <code className="font-mono text-foreground">{template.prompt}</code>
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-warning">
+                          尚未设置提示词，请点击编辑补充后使用。
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label={`插入模板 ${template.name}`}
-                        onClick={() => handleInsert(template)}
-                      >
-                        插入
-                      </Button>
                       <Button
                         type="button"
                         size="sm"
@@ -231,7 +225,7 @@ export function TemplateDialog({
               </Button>
             ) : null}
           </div>
-          <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_10rem]">
             <div className="space-y-1.5">
               <Label htmlFor="template-name">名称</Label>
               <Input
@@ -240,6 +234,16 @@ export function TemplateDialog({
                 maxLength={MAX_TEMPLATE_NAME_LENGTH}
                 placeholder="例如：并查集模板"
                 onChange={(event) => setForm({ ...form, name: event.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="template-prompt">提示词</Label>
+              <Input
+                id="template-prompt"
+                value={form.prompt}
+                maxLength={MAX_TEMPLATE_PROMPT_LENGTH}
+                placeholder="例如：dsu、fastio、ios::"
+                onChange={(event) => setForm({ ...form, prompt: event.target.value })}
               />
             </div>
             <div className="space-y-1.5">

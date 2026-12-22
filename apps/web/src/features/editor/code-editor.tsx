@@ -16,6 +16,7 @@ import { basicSetup } from "codemirror";
 import { useTheme } from "@/components/theme-provider";
 import type { Language } from "@/features/submissions/types";
 import { competitionCompletionExtension } from "./completions";
+import type { CodeTemplate } from "./templates";
 
 const editorTheme = EditorView.theme({
   "&": {
@@ -75,7 +76,6 @@ export type FormatStatus = "idle" | "formatting" | "success" | "error";
 
 export interface CodeEditorHandle {
   formatAndSave: () => Promise<boolean>;
-  insertText: (text: string) => boolean;
   focus: () => void;
 }
 
@@ -84,6 +84,7 @@ export interface CodeEditorProps {
   onChange: (value: string) => void;
   fontSize: number;
   language?: Language;
+  templates?: readonly CodeTemplate[];
   ariaLabel?: string;
   onSubmitShortcut?: () => void;
   onSaveShortcut?: (source: string) => void;
@@ -97,6 +98,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     onChange,
     fontSize,
     language = "cpp20",
+    templates,
     ariaLabel,
     onSubmitShortcut,
     onSaveShortcut,
@@ -131,6 +133,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   const initialThemeRef = useRef(theme);
   const initialAriaLabelRef = useRef(ariaLabel);
   const initialLanguageRef = useRef(language);
+  const initialTemplatesRef = useRef(templates);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -281,28 +284,11 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     formatAndSaveRef.current = formatAndSave;
   }, [formatAndSave]);
 
-  const insertText = useCallback((text: string): boolean => {
-    const view = viewRef.current;
-    if (!view) return false;
-    const { from, to } = view.state.selection.main;
-    view.dispatch({
-      changes: { from, to, insert: text },
-      selection: { anchor: from + text.length },
-      scrollIntoView: true,
-      userEvent: "input.type",
-    });
-    return true;
-  }, []);
-
   const focus = useCallback(() => {
     viewRef.current?.focus();
   }, []);
 
-  useImperativeHandle(ref, () => ({ formatAndSave, insertText, focus }), [
-    formatAndSave,
-    insertText,
-    focus,
-  ]);
+  useImperativeHandle(ref, () => ({ formatAndSave, focus }), [formatAndSave, focus]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -315,7 +301,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
       extensions: [
         basicSetup,
         completionCompartmentRef.current.of(
-          competitionCompletionExtension(initialLanguageRef.current),
+          competitionCompletionExtension(initialLanguageRef.current, initialTemplatesRef.current),
         ),
         languageCompartmentRef.current.of([]),
         EditorState.tabSize.of(4),
@@ -380,7 +366,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     }
     view.dispatch({
       effects: completionCompartmentRef.current.reconfigure(
-        competitionCompletionExtension(language),
+        competitionCompletionExtension(language, templates),
       ),
     });
 
@@ -396,7 +382,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     return () => {
       cancelled = true;
     };
-  }, [language]);
+  }, [language, templates]);
 
   useEffect(() => {
     const view = viewRef.current;

@@ -24,6 +24,28 @@ async function setEditorSource(page: Page, source: string) {
   await page.keyboard.insertText(source);
 }
 
+async function acceptTypedCompletion(
+  page: Page,
+  typed: string,
+  menuText: string,
+  insertedText = menuText,
+) {
+  const editor = page.locator(".cm-content");
+  await editor.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(typed, { delay: 35 });
+  const completions = page.locator(".cm-tooltip-autocomplete");
+  await expect(completions).toBeVisible();
+  await expect(completions).toContainText(menuText);
+  await completions
+    .getByRole("option")
+    .filter({ hasText: menuText })
+    .first()
+    .click();
+  await expect(editor).toContainText(insertedText);
+}
+
 async function readStoredSource(page: Page, language: "cpp20" | "python3") {
   const raw = await page.evaluate(
     (key) => localStorage.getItem(key),
@@ -40,25 +62,23 @@ async function readStoredSource(page: Page, language: "cpp20" | "python3") {
   return source;
 }
 
-test("C++ competition snippet can be selected and expanded", async ({
+test("C++ prefix completions suggest identifiers and fast IO statements", async ({
   page,
 }) => {
   await page.goto("/problems/a-plus-b");
   const editor = page.locator(".cm-content");
   await expect(editor).toBeVisible();
+  await expect(page.getByText("验证代码", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("快速提交", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "运行样例" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "提交代码" })).toBeVisible();
 
-  await setEditorSource(page, "dsu");
-  await page.keyboard.press("Control+Space");
-  const completions = page.locator(".cm-tooltip-autocomplete");
-  await expect(completions).toBeVisible();
-  await expect(completions).toContainText("dsu · 并查集");
-  // CodeMirror ignores acceptance during its 75ms interaction-delay window.
-  await page.waitForTimeout(150);
-  await page.keyboard.press("Enter");
+  await acceptTypedCompletion(page, "push", "push_back");
+  await expect(editor).toContainText("push_back");
+  await expect(editor).not.toContainText("struct DSU");
 
-  await expect(editor).toContainText("struct DSU {");
-  await expect(editor).toContainText("vector<int> parent;");
-  await expect(editor).toContainText("int find(int x)");
+  await acceptTypedCompletion(page, "ios::", "ios::sync_with_stdio(false);");
+  await expect(editor).toContainText("ios::sync_with_stdio(false);");
 });
 
 test("Ctrl+S formats C++ with WASM and saves the formatted draft without submitting", async ({
@@ -225,7 +245,9 @@ test("repeated Ctrl+S saves the latest source immediately and formats it next", 
   await expect(editor).toContainText("return 1;");
 });
 
-test("queued formatting is cancelled when switching language", async ({ page }) => {
+test("queued formatting is cancelled when switching language", async ({
+  page,
+}) => {
   let releaseWasm: () => void = () => {};
   const wasmGate = new Promise<void>((resolve) => {
     releaseWasm = resolve;
@@ -312,7 +334,7 @@ test("format and template actions wait for the lazy editor to become ready", asy
   await expect(templates).toBeEnabled();
 });
 
-test("custom templates cannot be inserted into a different language editor", async ({
+test("custom template prompts are isolated by editor language", async ({
   page,
 }) => {
   await page.goto("/problems/a-plus-b");
@@ -322,6 +344,7 @@ test("custom templates cannot be inserted into a different language editor", asy
   const dialog = page.getByRole("dialog", { name: "代码模板" });
   await dialog.getByLabel("语言").selectOption("python3");
   await dialog.getByLabel("名称").fill("Python 模板");
+  await dialog.getByLabel("提示词").fill("push");
   await dialog
     .getByLabel("模板代码")
     .fill("# python-template-marker\nprint(1)\n");
@@ -329,19 +352,31 @@ test("custom templates cannot be inserted into a different language editor", asy
 
   const row = dialog.locator("li").filter({ hasText: "Python 模板" });
   await expect(row).toBeVisible();
-  await row
-    .getByRole("button", { name: "插入模板 Python 模板", exact: true })
-    .click();
-  await expect(dialog.getByRole("alert")).toContainText(
-    "请先将编辑器切换到 Python 3",
-  );
+  await expect(row).toContainText("push");
+  await dialog.getByText("关闭", { exact: true }).click();
+
+  await setEditorSource(page, "push");
+  await page.keyboard.press("Control+Space");
+  const completions = page.locator(".cm-tooltip-autocomplete");
+  await expect(completions).toBeVisible();
+  await expect(completions).toContainText("push_back");
+  await expect(
+    completions.getByText("Python 模板", { exact: false }),
+  ).toHaveCount(0);
   await expect(editor).not.toContainText("python-template-marker");
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "代码模板" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Python 3", exact: true }).click();
+  await acceptTypedCompletion(
+    page,
+    "push",
+    "Python 模板",
+    "python-template-marker",
+  );
+  await expect(editor).not.toContainText("push");
 });
 
-test("custom templates insert, persist, edit and delete in the current browser", async ({
+test("custom templates use prompts and persist, edit and delete in the current browser", async ({
   page,
 }) => {
   await page.goto("/problems/a-plus-b");
@@ -352,16 +387,19 @@ test("custom templates insert, persist, edit and delete in the current browser",
   await dialog.getByLabel("名称").fill("E2E 模板");
   await dialog
     .getByLabel("模板代码")
-    .fill("// e2e-custom-template\nint main() { return 0; }\n");
+    .fill("// e2e-old-marker\nint main() { return 0; }\n");
+  await dialog.getByRole("button", { name: "保存模板" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("请输入模板提示词");
+  await dialog.getByLabel("提示词").fill("push");
   await dialog.getByRole("button", { name: "保存模板" }).click();
 
   let row = dialog.locator("li").filter({ hasText: "E2E 模板" });
   await expect(row).toBeVisible();
-  await row
-    .getByRole("button", { name: "插入模板 E2E 模板", exact: true })
-    .click();
-  await expect(dialog).toHaveCount(0);
-  await expect(editor).toContainText("e2e-custom-template");
+  await expect(row).toContainText("push");
+  await expect(row.getByRole("button", { name: /插入模板/ })).toHaveCount(0);
+  await dialog.getByText("关闭", { exact: true }).click();
+  await acceptTypedCompletion(page, "push", "E2E 模板", "e2e-old-marker");
+  await expect(editor).not.toContainText("push");
   await expect(editor).toBeFocused();
 
   await page.reload();
@@ -372,19 +410,86 @@ test("custom templates insert, persist, edit and delete in the current browser",
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "编辑模板 E2E 模板" }).click();
   await dialog.getByLabel("名称").fill("E2E 模板（已编辑）");
+  await dialog.getByLabel("提示词").fill("ios::");
+  await dialog
+    .getByLabel("模板代码")
+    .fill("// e2e-new-marker\nint main() { return 0; }\n");
   await dialog.getByRole("button", { name: "保存修改" }).click();
 
   row = dialog.locator("li").filter({ hasText: "E2E 模板（已编辑）" });
   await expect(row).toBeVisible();
+  await expect(row).toContainText("ios::");
+  await dialog.getByText("关闭", { exact: true }).click();
+  await acceptTypedCompletion(
+    page,
+    "ios::",
+    "E2E 模板（已编辑）",
+    "e2e-new-marker",
+  );
+  await expect(editor).not.toContainText("e2e-old-marker");
+
+  await setEditorSource(page, "push");
+  await page.keyboard.press("Control+Space");
+  const oldPromptMenu = page.locator(".cm-tooltip-autocomplete");
+  await expect(oldPromptMenu).toBeVisible();
+  await expect(oldPromptMenu).toContainText("push_back");
+  await expect(
+    oldPromptMenu.getByText("E2E 模板", { exact: false }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "代码模板" }).click();
+  dialog = page.getByRole("dialog", { name: "代码模板" });
+  row = dialog.locator("li").filter({ hasText: "E2E 模板（已编辑）" });
   await row
     .getByRole("button", { name: "删除模板 E2E 模板（已编辑）" })
     .click();
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog).toContainText("当前语言还没有自定义模板");
+  await dialog.getByText("关闭", { exact: true }).click();
 
+  await setEditorSource(page, "ios::");
+  await page.keyboard.press("Control+Space");
+  const deletedMenu = page.locator(".cm-tooltip-autocomplete");
+  await expect(deletedMenu).toBeVisible();
+  await expect(deletedMenu).toContainText("ios::sync_with_stdio(false);");
+  await expect(
+    deletedMenu.getByText("E2E 模板（已编辑）", { exact: false }),
+  ).toHaveCount(0);
   const stored = await page.evaluate(
     (key) => localStorage.getItem(key),
     templatesKey,
   );
   expect(JSON.parse(stored ?? "[]")).toHaveLength(0);
+});
+
+test("digit-led and single-character prompts replace text through CodeMirror", async ({
+  page,
+}) => {
+  await page.goto("/problems/a-plus-b");
+  const editor = page.locator(".cm-content");
+  await expect(editor).toBeVisible();
+  await page.getByRole("button", { name: "代码模板" }).click();
+  const dialog = page.getByRole("dialog", { name: "代码模板" });
+
+  await dialog.getByLabel("名称").fill("数字模板");
+  await dialog.getByLabel("提示词").fill("123");
+  await dialog.getByLabel("模板代码").fill("// digit-template-marker\n");
+  await dialog.getByRole("button", { name: "保存模板" }).click();
+  await dialog.getByLabel("名称").fill("单字符模板");
+  await dialog.getByLabel("提示词").fill("x");
+  await dialog.getByLabel("模板代码").fill("// single-template-marker\n");
+  await dialog.getByRole("button", { name: "保存模板" }).click();
+  await expect(dialog.locator("li")).toHaveCount(2);
+  await dialog.getByText("关闭", { exact: true }).click();
+
+  await acceptTypedCompletion(page, "123", "数字模板", "digit-template-marker");
+  await expect(editor).not.toContainText("123");
+  await acceptTypedCompletion(
+    page,
+    "x",
+    "单字符模板",
+    "single-template-marker",
+  );
+  await expect(editor).not.toContainText("x");
 });

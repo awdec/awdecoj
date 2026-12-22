@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import {
   Code2,
   LoaderCircle,
@@ -30,6 +30,7 @@ import type { ProblemDetail } from "@/features/problems/types";
 import { languageLabels, type Language } from "@/features/submissions/types";
 import type { CodeEditorHandle, FormatStatus } from "./code-editor";
 import { TemplateDialog } from "./template-dialog";
+import { loadTemplates, type CodeTemplate } from "./templates";
 
 // CodeMirror is route-lazy and only fetched when the editor actually mounts.
 const CodeEditor = lazy(() => import("./code-editor"));
@@ -81,11 +82,15 @@ export function EditorPanel({
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const initialTemplates = useMemo(() => loadTemplates(userId), [userId]);
+  const [templateEdits, setTemplateEdits] = useState<Record<string, CodeTemplate[]>>({});
+  const templates = templateEdits[userId] ?? initialTemplates;
   const [formatStatus, setFormatStatus] = useState<FormatStatus>("idle");
   const [formatMessage, setFormatMessage] = useState<string | null>(null);
   const [editorReady, setEditorReady] = useState(false);
   const codeEditorRef = useRef<CodeEditorHandle>(null);
   const templateButtonRef = useRef<HTMLButtonElement>(null);
+
   const sourceBytes = new TextEncoder().encode(source).length;
   const tooLarge = sourceBytes > MAX_SOURCE_BYTES;
   const empty = source.trim().length === 0;
@@ -104,21 +109,12 @@ export function EditorPanel({
     setFormatMessage(message ?? null);
   }
 
-  function handleInsertTemplate(templateSource: string): boolean {
-    const inserted = codeEditorRef.current?.insertText(templateSource) ?? false;
-    if (inserted && !formatting) {
-      setFormatStatus("idle");
-      setFormatMessage(null);
-    }
-    return inserted;
+  function handleTemplatesChange(next: CodeTemplate[]) {
+    setTemplateEdits((current) => ({ ...current, [userId]: next }));
   }
 
-  function handleTemplateRestoreFocus(inserted: boolean) {
-    if (inserted) {
-      codeEditorRef.current?.focus();
-    } else {
-      templateButtonRef.current?.focus();
-    }
+  function handleTemplateRestoreFocus() {
+    templateButtonRef.current?.focus();
   }
 
   return (
@@ -292,6 +288,7 @@ export function EditorPanel({
               onChange={handleEditorSourceChange}
               fontSize={fontSize}
               language={language}
+              templates={templates}
               ariaLabel={`${problem.title} 的 ${languageLabels[language]} 代码编辑器`}
               onSaveShortcut={onSaveShortcut}
               onFormatStatusChange={handleFormatStatusChange}
@@ -359,21 +356,7 @@ export function EditorPanel({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-4 border-t border-border/60 bg-gradient-to-br from-primary/[0.045] via-transparent to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-foreground">验证代码</p>
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <kbd className="rounded border border-border/70 bg-background/70 px-1.5 py-0.5 font-sans text-[10px] shadow-xs">
-                Ctrl / ⌘
-              </kbd>
-              <span>+</span>
-              <kbd className="rounded border border-border/70 bg-background/70 px-1.5 py-0.5 font-sans text-[10px] shadow-xs">
-                Enter
-              </kbd>
-              <span>快速提交</span>
-            </p>
-          </div>
-
+        <div className="flex flex-col gap-4 border-t border-border/60 bg-gradient-to-br from-primary/[0.045] via-transparent to-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-end">
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center">
             <Button
               variant="outline"
@@ -420,7 +403,8 @@ export function EditorPanel({
           userId={userId}
           language={language}
           currentSource={source}
-          onInsert={handleInsertTemplate}
+          templates={templates}
+          onTemplatesChange={handleTemplatesChange}
           onRestoreFocus={handleTemplateRestoreFocus}
         />
       ) : null}

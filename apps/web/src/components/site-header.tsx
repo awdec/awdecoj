@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Braces, LogOut, Search, User } from "lucide-react";
+import { LogOut, Search, User } from "lucide-react";
 
+import logoUrl from "@/assets/logo.jpg";
 import { openCommandPalette } from "@/components/command-palette-items";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/features/auth/use-auth";
@@ -20,9 +21,11 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-4 xl:gap-8">
           <Link to="/" aria-label="Modern OJ" className="group flex shrink-0 items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary shadow-[0_0_28px_-10px_var(--primary)] transition-colors group-hover:bg-primary/15">
-              <Braces className="size-5" aria-hidden="true" />
-            </span>
+            <img
+              src={logoUrl}
+              alt=""
+              className="size-9 rounded-xl border border-primary/30 object-cover shadow-[0_0_28px_-10px_var(--primary)]"
+            />
             <span className="hidden flex-col leading-none sm:flex">
               <span className="text-sm font-semibold tracking-tight">Modern OJ</span>
               <span className="mt-1 text-[10px] tracking-[0.22em] text-muted-foreground uppercase">

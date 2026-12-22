@@ -21,6 +21,16 @@ PORTS = {
     "stable": dict(web=3000, api=8081, postgres=5433, redis=6380, judge=5051, metrics=9190, worker=9191),
 }
 
+# 同版本提交部署只能修复代码，不能借此改变 schema 或对外版本元数据。
+SAME_VERSION_FROZEN_PATHS = (
+    "db/migrations",
+    "internal/version/version.go",
+    "apps/web/package.json",
+    "contracts/openapi.yaml",
+    "infra/Dockerfile.api",
+    "infra/Dockerfile.worker",
+    "tests/prod_release_config_test.go",
+)
 
 STATEMENT_IMAGE_RE = re.compile(r"/api/v1/statement-images/([A-Za-z0-9._-]+)")
 PRUNE_DEV_SQL = """
@@ -141,10 +151,22 @@ def revision(repo, tag):
         raise ValueError(f"找不到本地发布标签 {tag}") from None
 
 
-def validate_release(repo, current, target, rollback):
-    old, new = revision(repo, current), revision(repo, target)
+def commit_revision(repo, value):
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", value):
+        raise ValueError("提交哈希必须是完整的 40 位十六进制字符")
+    try:
+        return git(repo, "rev-parse", "--verify", "--quiet", f"{value}^{{commit}}")
+    except subprocess.CalledProcessError:
+        raise ValueError(f"找不到提交 {value}") from None
+
+
+def validate_release(repo, current, target, rollback, current_ref=None, target_ref=None):
+    old_tag, new_tag = revision(repo, current), revision(repo, target)
+    old, new = current_ref or old_tag, target_ref or new_tag
+    tag_first, tag_last = (new_tag, old_tag) if rollback else (old_tag, new_tag)
     first, last = (new, old) if rollback else (old, new)
-    if first != git(repo, "merge-base", first, last):
+    if tag_first != git(repo, "merge-base", tag_first, tag_last) or \
+            first != git(repo, "merge-base", first, last):
         raise ValueError("发布或回退方向不符，目标必须在同一条版本历史上")
     if rollback and git(repo, "diff", "--name-only", old, new, "--", "db/migrations"):
         raise ValueError("数据库迁移有变化，拒绝自动降级，请先在隔离环境演练恢复")
@@ -526,13 +548,33 @@ class Local:
         ref = git(self.src, "rev-parse", "HEAD")
         record = self.home / "release"
         tag = record.read_text().strip() if record.exists() else BASE
-        if ref != revision(self.repo, tag):
+        tag_ref = revision(self.repo, tag)
+        expected = tag_ref
+        revision_record = self.home / "release-revision"
+        if revision_record.exists():
+            expected = commit_revision(self.repo, revision_record.read_text().strip())
+            if git(self.repo, "merge-base", tag_ref, expected) != tag_ref:
+                raise ValueError("Stable 提交记录不属于当前版本标签历史")
+        if ref != expected:
             raise ValueError("Stable HEAD 与部署记录不符，拒绝自动迁移")
         return tag
 
-    def deploy(self, target, rollback):
+    def deploy(self, target, rollback, target_revision=""):
         current = self.version()
-        ref = validate_release(self.repo, current, target, rollback)
+        current_ref = git(self.src, "rev-parse", "HEAD")
+        target_ref = revision(self.repo, target)
+        if target_revision:
+            if target != current:
+                raise ValueError("REVISION 仅用于当前同版本的提交部署或回退")
+            target_ref = commit_revision(self.repo, target_revision)
+            tag_ref = revision(self.repo, target)
+            if git(self.repo, "merge-base", tag_ref, target_ref) != tag_ref:
+                raise ValueError("同版本部署提交必须包含对应版本标签")
+            changed = git(self.repo, "diff", "--name-only", current_ref, target_ref,
+                          "--", *SAME_VERSION_FROZEN_PATHS)
+            if changed:
+                raise ValueError("同版本提交部署不得变更数据库迁移或版本元数据")
+        ref = validate_release(self.repo, current, target, rollback, current_ref, target_ref)
         if rollback:
             history = self.home / "history"
             if not history.exists() or ref not in history.read_text().splitlines():
@@ -544,7 +586,7 @@ class Local:
             git(self.src, "switch", "--detach", ref)
             self.build()
         except BaseException:
-            git(self.src, "switch", "--detach", revision(self.repo, current))
+            git(self.src, "switch", "--detach", current_ref)
             if running:
                 self.build()
                 self.start()
@@ -553,15 +595,17 @@ class Local:
         self.activate(target)
 
     def activate(self, tag):
+        ref = git(self.src, "rev-parse", "HEAD")
         if self.stable:
-            record = self.home / "release"
-            pending = record.with_suffix(".tmp")
-            pending.write_text(tag + "\n")
-            pending.replace(record)
+            for name, value in (("release", tag), ("release-revision", ref)):
+                record = self.home / name
+                pending = record.with_suffix(".tmp")
+                pending.write_text(value + "\n")
+                pending.replace(record)
         self.start()
         if self.stable:
             with (self.home / "history").open("a") as history:
-                history.write(git(self.src, "rev-parse", "HEAD") + "\n")
+                history.write(ref + "\n")
 
     def dispatch(self, action):
         if self.stable and action == "verify":
@@ -606,7 +650,7 @@ class Local:
                                                  "E2E_BASE_URL": "http://" + self.addr("web")})
             print("提示：多轮验收后可执行 make dev-prune 裁剪 Dev 历史冗余提交与临时测试数据。", flush=True)
         elif action in ("deploy", "rollback"):
-            self.deploy(os.getenv("VERSION", ""), action == "rollback")
+            self.deploy(os.getenv("VERSION", ""), action == "rollback", os.getenv("REVISION", ""))
         elif action == "backup":
             self.version()
             running = all(self.active(s) for s in SERVICES)

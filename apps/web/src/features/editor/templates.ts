@@ -1,13 +1,17 @@
 import type { Language } from "@/features/submissions/types";
 
 export const MAX_TEMPLATE_NAME_LENGTH = 40;
+export const MAX_TEMPLATE_PROMPT_LENGTH = 40;
 export const MAX_TEMPLATE_SOURCE_BYTES = 64 * 1024;
 export const MAX_TEMPLATES_PER_USER = 50;
+export const TEMPLATE_PROMPT_PATTERN =
+  /^[\p{L}\p{N}_][\p{L}\p{N}_-]*(?:(?:::|\.)[\p{L}\p{N}_][\p{L}\p{N}_-]*)*(?:::|\.)?$/u;
 
 const TEMPLATE_KEY_PREFIX = "modern-oj:code-templates:v1:";
 
 export interface TemplateInput {
   name: string;
+  prompt: string;
   language: Language;
   source: string;
 }
@@ -58,14 +62,20 @@ function parseTemplate(value: unknown): CodeTemplate | null {
     typeof candidate.createdAt !== "number" ||
     !Number.isFinite(candidate.createdAt) ||
     typeof candidate.updatedAt !== "number" ||
-    !Number.isFinite(candidate.updatedAt)
+    !Number.isFinite(candidate.updatedAt) ||
+    ("prompt" in candidate && typeof candidate.prompt !== "string")
   ) {
     return null;
   }
   const name = candidate.name.trim();
+  // v1 entries did not have a prompt. Keep them editable, but do not expose
+  // them to completion until the user explicitly chooses a prompt.
+  const prompt = typeof candidate.prompt === "string" ? candidate.prompt.trim() : "";
   if (
     name.length === 0 ||
     name.length > MAX_TEMPLATE_NAME_LENGTH ||
+    prompt.length > MAX_TEMPLATE_PROMPT_LENGTH ||
+    (prompt.length > 0 && !TEMPLATE_PROMPT_PATTERN.test(prompt)) ||
     candidate.source.trim().length === 0 ||
     sourceBytes(candidate.source) > MAX_TEMPLATE_SOURCE_BYTES
   ) {
@@ -74,6 +84,7 @@ function parseTemplate(value: unknown): CodeTemplate | null {
   return {
     id: candidate.id,
     name,
+    prompt,
     language: candidate.language,
     source: candidate.source,
     createdAt: candidate.createdAt,
@@ -127,9 +138,17 @@ function validateInput(
   editingId: string | null,
 ): string | null {
   const name = input.name.trim();
+  const prompt = typeof input.prompt === "string" ? input.prompt.trim() : "";
   if (!name) return "请输入模板名称。";
   if (name.length > MAX_TEMPLATE_NAME_LENGTH) {
     return `模板名称不能超过 ${MAX_TEMPLATE_NAME_LENGTH} 个字符。`;
+  }
+  if (!prompt) return "请输入模板提示词。";
+  if (prompt.length > MAX_TEMPLATE_PROMPT_LENGTH) {
+    return `模板提示词不能超过 ${MAX_TEMPLATE_PROMPT_LENGTH} 个字符。`;
+  }
+  if (!TEMPLATE_PROMPT_PATTERN.test(prompt)) {
+    return "提示词需以字母、数字或下划线开头，只能包含字母、数字、下划线、连字符，以及 :: 或 . 分段或结尾。";
   }
   if (!input.source.trim()) return "模板代码不能为空。";
   if (sourceBytes(input.source) > MAX_TEMPLATE_SOURCE_BYTES) {
@@ -143,6 +162,16 @@ function validateInput(
     )
   ) {
     return "当前语言已存在同名模板。";
+  }
+  if (
+    templates.some(
+      (template) =>
+        template.id !== editingId &&
+        template.language === input.language &&
+        template.prompt === prompt,
+    )
+  ) {
+    return "当前语言已存在相同提示词的模板。";
   }
   return null;
 }
@@ -191,6 +220,7 @@ export function createTemplate(
   const template: CodeTemplate = {
     id: id && id.length > 0 ? id : newTemplateId(now),
     name: input.name.trim(),
+    prompt: input.prompt.trim(),
     language: input.language,
     source: input.source,
     createdAt: now,
@@ -223,6 +253,7 @@ export function updateTemplate(
   const template: CodeTemplate = {
     ...existing,
     name: input.name.trim(),
+    prompt: input.prompt.trim(),
     language: input.language,
     source: input.source,
     updatedAt: now,

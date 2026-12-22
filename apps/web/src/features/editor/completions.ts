@@ -1,461 +1,570 @@
 import {
   completeAnyWord,
-  snippetCompletion,
   type Completion,
+  type CompletionContext,
   type CompletionSource,
 } from "@codemirror/autocomplete";
 import { EditorState, type Extension } from "@codemirror/state";
 
 import type { Language } from "@/features/submissions/types";
+import type { CodeTemplate } from "./templates";
 
-export interface CompetitionSnippet {
+export interface CompetitionCompletionDefinition {
   readonly label: string;
-  readonly displayLabel: string;
   readonly detail: string;
-  readonly template: string;
+  readonly type: string;
 }
 
-// Use CodeMirror's #{} snippet fields rather than JavaScript template placeholders. The
-// definitions are data only: selecting one never evaluates the inserted source.
-export const CPP_COMPETITION_SNIPPETS: readonly CompetitionSnippet[] = [
-  {
-    label: "main",
-    displayLabel: "main · C++ 竞赛主框架",
-    detail: "bits/stdc++、快速 IO 和主函数",
-    template: String.raw`#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
-
-    #{}
-    return 0;
-}`,
-  },
-  {
-    label: "fastio",
-    displayLabel: "fastio · 关闭同步并解绑 cin",
-    detail: "C++ 竞赛常用快速输入输出",
-    template: String.raw`ios::sync_with_stdio(false);
-cin.tie(nullptr);`,
-  },
-  {
-    label: "for",
-    displayLabel: "for · 计数循环",
-    detail: "for (int i = 0; i < n; ++i)",
-    template: String.raw`for (int #{i} = 0; #{i} < #{n}; ++#{i}) {
-    #{}
-}`,
-  },
-  {
-    label: "foreach",
-    displayLabel: "foreach · 范围 for",
-    detail: "遍历容器中的元素",
-    template: String.raw`for (const auto &#{value} : #{values}) {
-    #{}
-}`,
-  },
-  {
-    label: "vector",
-    displayLabel: "vector · 动态数组",
-    detail: "声明指定长度的 vector",
-    template: String.raw`vector<#{int}> #{values}(#{n});`,
-  },
-  {
-    label: "sort",
-    displayLabel: "sort · 排序",
-    detail: "sort(values.begin(), values.end())",
-    template: String.raw`sort(#{values}.begin(), #{values}.end());`,
-  },
-  {
-    label: "lower_bound",
-    displayLabel: "lower_bound · 第一个不小于目标值的位置",
-    detail: "有序容器二分查找",
-    template: String.raw`lower_bound(#{values}.begin(), #{values}.end(), #{target})`,
-  },
-  {
-    label: "upper_bound",
-    displayLabel: "upper_bound · 第一个大于目标值的位置",
-    detail: "有序容器二分查找",
-    template: String.raw`upper_bound(#{values}.begin(), #{values}.end(), #{target})`,
-  },
-  {
-    label: "binary",
-    displayLabel: "binary · 整数二分答案",
-    detail: "左闭右开区间的通用二分框架",
-    template: String.raw`int #{low} = #{left}, #{high} = #{right};
-while (#{low} < #{high}) {
-    int #{mid} = #{low} + (#{high} - #{low}) / 2;
-    if (#{check}(#{mid})) {
-        #{high} = #{mid};
-    } else {
-        #{low} = #{mid} + 1;
-    }
-}`,
-  },
-  {
-    label: "gcd",
-    displayLabel: "gcd / lcm · 最大公约数与最小公倍数",
-    detail: "C++17 <numeric> 算法",
-    template: String.raw`int #{g} = gcd(#{a}, #{b});
-int #{l} = lcm(#{a}, #{b});`,
-  },
-  {
-    label: "modpow",
-    displayLabel: "modpow · 快速幂取模",
-    detail: "O(log n) 计算 a^b mod m",
-    template: String.raw`long long modpow(long long #{a}, long long #{b}, long long #{mod}) {
-    long long #{result} = 1;
-    while (#{b} > 0) {
-        if (#{b} & 1) #{result} = #{result} * #{a} % #{mod};
-        #{a} = #{a} * #{a} % #{mod};
-        #{b} >>= 1;
-    }
-    return #{result};
-}`,
-  },
-  {
-    label: "prefix",
-    displayLabel: "prefix · 一维前缀和",
-    detail: "O(1) 查询区间和",
-    template: String.raw`vector<long long> #{prefix}(#{n} + 1, 0);
-for (int #{i} = 0; #{i} < #{n}; ++#{i}) {
-    #{prefix}[#{i} + 1] = #{prefix}[#{i}] + #{a}[#{i}];
-}`,
-  },
-  {
-    label: "dsu",
-    displayLabel: "dsu · 并查集",
-    detail: "路径压缩的合并查找集合",
-    template: String.raw`struct DSU {
-    vector<int> #{parent};
-    explicit DSU(int #{n}) : #{parent}(#{n}) {
-        iota(#{parent}.begin(), #{parent}.end(), 0);
-    }
-    int find(int #{x}) {
-        return #{parent}[#{x}] == #{x} ? #{x} : #{parent}[#{x}] = find(#{parent}[#{x}]);
-    }
-    void unite(int #{a}, int #{b}) {
-        #{parent}[find(#{a})] = find(#{b});
-    }
-};`,
-  },
-  {
-    label: "fenwick",
-    displayLabel: "fenwick · 树状数组",
-    detail: "单点修改、区间求和",
-    template: String.raw`struct Fenwick {
-    int #{n};
-    vector<long long> #{tree};
-    explicit Fenwick(int #{n}) : #{n}(#{n}), #{tree}(#{n} + 1, 0) {}
-    void add(int #{index}, long long #{delta}) {
-        for (; #{index} <= #{n}; #{index} += #{index} & -#{index}) #{tree}[#{index}] += #{delta};
-    }
-    long long sum(int #{index}) const {
-        long long #{result} = 0;
-        for (; #{index} > 0; #{index} -= #{index} & -#{index}) #{result} += #{tree}[#{index}];
-        return #{result};
-    }
-};`,
-  },
-  {
-    label: "bfs",
-    displayLabel: "bfs · 图广度优先搜索",
-    detail: "queue + 距离数组，求无权图最短路",
-    template: String.raw`vector<int> #{dist}(#{n}, -1);
-queue<int> #{q};
-#{dist}[#{start}] = 0;
-#{q}.push(#{start});
-while (!#{q}.empty()) {
-    int #{u} = #{q}.front(); #{q}.pop();
-    for (int #{v} : #{graph}[#{u}]) {
-        if (#{dist}[#{v}] != -1) continue;
-        #{dist}[#{v}] = #{dist}[#{u}] + 1;
-        #{q}.push(#{v});
-    }
-}`,
-  },
-  {
-    label: "dfs",
-    displayLabel: "dfs · 图深度优先搜索",
-    detail: "递归遍历并记录访问状态",
-    template: String.raw`void dfs(int #{u}, const vector<vector<int>> &#{graph}, vector<bool> &#{visited}) {
-    #{visited}[#{u}] = true;
-    for (int #{v} : #{graph}[#{u}]) {
-        if (!#{visited}[#{v}]) dfs(#{v}, #{graph}, #{visited});
-    }
-}`,
-  },
-  {
-    label: "dijkstra",
-    displayLabel: "dijkstra · 堆优化最短路",
-    detail: "非负权图单源最短路",
-    template: String.raw`const long long #{INF} = numeric_limits<long long>::max();
-vector<long long> #{dist}(#{n}, #{INF});
-priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<>> #{pq};
-#{dist}[#{start}] = 0;
-#{pq}.push({0, #{start}});
-while (!#{pq}.empty()) {
-    auto [#{d}, #{u}] = #{pq}.top(); #{pq}.pop();
-    if (#{d} != #{dist}[#{u}]) continue;
-    for (auto [#{v}, #{w}] : #{graph}[#{u}]) {
-        if (#{dist}[#{v}] > #{d} + #{w}) {
-            #{dist}[#{v}] = #{d} + #{w};
-            #{pq}.push({#{dist}[#{v}], #{v}});
-        }
-    }
-}`,
-  },
-  {
-    label: "topo",
-    displayLabel: "topo · Kahn 拓扑排序",
-    detail: "入度队列判断有向无环图",
-    template: String.raw`vector<int> #{indegree}(#{n}, 0), #{order};
-queue<int> #{q};
-for (int #{u} = 0; #{u} < #{n}; ++#{u}) {
-    for (int #{v} : #{graph}[#{u}]) ++#{indegree}[#{v}];
+function completion(
+  label: string,
+  detail: string,
+  type = "function",
+): CompetitionCompletionDefinition {
+  return { label, detail, type };
 }
-for (int #{u} = 0; #{u} < #{n}; ++#{u}) {
-    if (#{indegree}[#{u}] == 0) #{q}.push(#{u});
+
+function many(
+  detail: string,
+  type: string,
+  ...labels: readonly string[]
+): readonly CompetitionCompletionDefinition[] {
+  return labels.map((label) => completion(label, detail, type));
 }
-while (!#{q}.empty()) {
-    int #{u} = #{q}.front(); #{q}.pop();
-    #{order}.push_back(#{u});
-    for (int #{v} : #{graph}[#{u}]) {
-        if (--#{indegree}[#{v}] == 0) #{q}.push(#{v});
-    }
-}`,
-  },
-  {
-    label: "knapsack",
-    displayLabel: "knapsack · 01 背包",
-    detail: "一维空间倒序转移",
-    template: String.raw`vector<long long> #{dp}(#{capacity} + 1, 0);
-for (int #{i} = 0; #{i} < #{n}; ++#{i}) {
-    for (int #{j} = #{capacity}; #{j} >= #{weight}[#{i}]; --#{j}) {
-        #{dp}[#{j}] = max(#{dp}[#{j}], #{dp}[#{j} - #{weight}[#{i}]] + #{value}[#{i}]);
-    }
-}`,
-  },
+
+// Ordinary completions insert identifiers or one-line statements. Large code
+// blocks belong to user templates, whose prompt is matched separately below.
+export const CPP_COMPLETIONS: readonly CompetitionCompletionDefinition[] = [
+  ...many(
+    "容器、栈与队列的常用成员操作",
+    "method",
+    "push_back",
+    "emplace_back",
+    "pop_back",
+    "push",
+    "emplace",
+    "pop",
+    "top",
+    "front",
+    "back",
+  ),
+  ...many(
+    "容器容量、迭代器与查找操作",
+    "method",
+    "size",
+    "empty",
+    "begin",
+    "end",
+    "cbegin",
+    "cend",
+    "rbegin",
+    "rend",
+    "clear",
+    "resize",
+    "reserve",
+    "insert",
+    "erase",
+    "find",
+    "count",
+  ),
+  ...many(
+    "C++ 常用容器与类型",
+    "type",
+    "vector",
+    "string",
+    "pair",
+    "tuple",
+    "queue",
+    "priority_queue",
+    "stack",
+    "deque",
+    "map",
+    "unordered_map",
+    "set",
+    "unordered_set",
+    "bitset",
+    "array",
+  ),
+  ...many(
+    "STL 算法与数值算法",
+    "function",
+    "sort",
+    "stable_sort",
+    "lower_bound",
+    "upper_bound",
+    "binary_search",
+    "accumulate",
+    "reduce",
+    "gcd",
+    "lcm",
+    "iota",
+    "fill",
+    "fill_n",
+    "copy",
+    "reverse",
+    "unique",
+    "max",
+    "min",
+    "max_element",
+    "min_element",
+    "next_permutation",
+    "prev_permutation",
+    "find_if",
+    "count_if",
+    "all_of",
+    "any_of",
+    "none_of",
+  ),
+  ...many(
+    "常用工具函数与数值操作",
+    "function",
+    "make_pair",
+    "make_tuple",
+    "tie",
+    "get",
+    "abs",
+    "fabs",
+    "sqrt",
+    "pow",
+    "log2",
+    "ceil",
+    "floor",
+    "round",
+    "swap",
+    "move",
+    "forward",
+    "distance",
+    "next",
+    "prev",
+  ),
+  ...many(
+    "标准输入输出与常用名字",
+    "variable",
+    "cin",
+    "cout",
+    "cerr",
+    "clog",
+    "endl",
+    "ws",
+    "nullptr",
+    "true",
+    "false",
+  ),
+  ...many(
+    "C++ 关键字",
+    "keyword",
+    "int",
+    "long",
+    "const",
+    "auto",
+    "bool",
+    "char",
+    "double",
+    "float",
+    "void",
+    "struct",
+    "class",
+    "public",
+    "private",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "break",
+    "continue",
+    "switch",
+    "case",
+    "default",
+    "using",
+    "namespace",
+    "template",
+    "typename",
+    "constexpr",
+    "static",
+    "new",
+    "delete",
+  ),
+  ...many(
+    "带 std:: 限定的常用容器与 IO",
+    "namespace",
+    "std::cin",
+    "std::cout",
+    "std::cerr",
+    "std::endl",
+    "std::vector",
+    "std::string",
+    "std::pair",
+    "std::tuple",
+    "std::queue",
+    "std::priority_queue",
+    "std::stack",
+    "std::deque",
+    "std::map",
+    "std::unordered_map",
+    "std::set",
+    "std::unordered_set",
+  ),
+  ...many(
+    "带 std:: 限定的常用算法",
+    "function",
+    "std::sort",
+    "std::stable_sort",
+    "std::lower_bound",
+    "std::upper_bound",
+    "std::binary_search",
+    "std::accumulate",
+    "std::gcd",
+    "std::lcm",
+    "std::iota",
+    "std::fill",
+    "std::reverse",
+    "std::unique",
+    "std::max",
+    "std::min",
+    "std::swap",
+    "std::move",
+    "std::make_pair",
+    "std::make_tuple",
+    "std::numeric_limits",
+  ),
+  ...many(
+    "竞赛常用常量与随机数工具",
+    "constant",
+    "INT_MAX",
+    "INT_MIN",
+    "LLONG_MAX",
+    "LLONG_MIN",
+    "LONG_LONG_MAX",
+    "LONG_LONG_MIN",
+    "mt19937",
+    "random_device",
+  ),
+  completion("ios::sync_with_stdio(false);", "关闭 C++ 与 C 标准 IO 的同步", "keyword"),
+  completion("std::ios::sync_with_stdio(false);", "带 std:: 的快速 IO 设置", "keyword"),
+  completion("cin.tie(nullptr);", "解绑 cin 与 cout，减少输入输出刷新", "keyword"),
+  completion("cout.tie(nullptr);", "解绑 cout 的关联流", "keyword"),
+  completion("std::cin.tie(nullptr);", "带 std:: 的 cin 解绑设置", "keyword"),
+  completion("using namespace std;", "引入标准命名空间（按项目规范使用）", "keyword"),
+  completion("#include <bits/stdc++.h>", "竞赛常用的全量标准库头文件", "keyword"),
 ];
 
-export const PYTHON_COMPETITION_SNIPPETS: readonly CompetitionSnippet[] = [
-  {
-    label: "main",
-    displayLabel: "main · Python 竞赛主框架",
-    detail: "sys.stdin.buffer 与 main 入口",
-    template: String.raw`import sys
-
-
-def main() -> None:
-    data = sys.stdin.buffer.read().split()
-    #{}
-
-
-if __name__ == "__main__":
-    main()`,
-  },
-  {
-    label: "input",
-    displayLabel: "input · 一次性读入全部数据",
-    detail: "sys.stdin.buffer.read().split()",
-    template: String.raw`data = sys.stdin.buffer.read().split()
-#{it} = iter(data)
-#{n} = int(next(#{it}))`,
-  },
-  {
-    label: "for",
-    displayLabel: "for · range 循环",
-    detail: "for i in range(n)",
-    template: String.raw`for #{i} in range(#{n}):
-    #{}`,
-  },
-  {
-    label: "def",
-    displayLabel: "def · 函数定义",
-    detail: "带返回值的函数",
-    template: String.raw`def #{name}(#{args}) -> #{int}:
-    #{}
-    return #{result}`,
-  },
-  {
-    label: "sort",
-    displayLabel: "sort · 排序",
-    detail: "sorted 与 key 函数",
-    template: String.raw`#{values}.sort()
-#{ordered} = sorted(#{values}, key=lambda #{x}: #{x})`,
-  },
-  {
-    label: "bisect_left",
-    displayLabel: "bisect_left · 二分查找左边界",
-    detail: "bisect 模块",
-    template: String.raw`from bisect import bisect_left, bisect_right
-
-#{pos} = bisect_left(#{values}, #{target})`,
-  },
-  {
-    label: "gcd",
-    displayLabel: "gcd · 最大公约数",
-    detail: "math.gcd",
-    template: String.raw`from math import gcd
-
-#{g} = gcd(#{a}, #{b})`,
-  },
-  {
-    label: "modpow",
-    displayLabel: "modpow · 快速幂取模",
-    detail: "内置三参数 pow",
-    template: String.raw`#{result} = pow(#{a}, #{b}, #{mod})`,
-  },
-  {
-    label: "prefix",
-    displayLabel: "prefix · 前缀和",
-    detail: "itertools.accumulate",
-    template: String.raw`from itertools import accumulate
-
-#{prefix} = [0, *accumulate(#{values})]`,
-  },
-  {
-    label: "dsu",
-    displayLabel: "dsu · 并查集",
-    detail: "路径压缩的合并查找集合",
-    template: String.raw`class DSU:
-    def __init__(self, #{n}: int) -> None:
-        self.#{parent} = list(range(#{n}))
-
-    def find(self, #{x}: int) -> int:
-        if self.#{parent}[#{x}] != #{x}:
-            self.#{parent}[#{x}] = self.find(self.#{parent}[#{x}])
-        return self.#{parent}[#{x}]
-
-    def union(self, #{a}: int, #{b}: int) -> None:
-        self.#{parent}[self.find(#{a})] = self.find(#{b})`,
-  },
-  {
-    label: "bfs",
-    displayLabel: "bfs · 图广度优先搜索",
-    detail: "deque 求无权图最短路",
-    template: String.raw`from collections import deque
-
-#{dist} = [-1] * #{n}
-#{dist}[#{start}] = 0
-#{q} = deque([#{start}])
-while #{q}:
-    #{u} = #{q}.popleft()
-    for #{v} in #{graph}[#{u}]:
-        if #{dist}[#{v}] == -1:
-            #{dist}[#{v}] = #{dist}[#{u}] + 1
-            #{q}.append(#{v})`,
-  },
-  {
-    label: "dfs",
-    displayLabel: "dfs · 图深度优先搜索",
-    detail: "递归遍历，必要时提高递归限制",
-    template: String.raw`import sys
-sys.setrecursionlimit(1_000_000)
-
-
-def dfs(#{u}: int) -> None:
-    #{visited}[#{u}] = True
-    for #{v} in #{graph}[#{u}]:
-        if not #{visited}[#{v}]:
-            dfs(#{v})`,
-  },
-  {
-    label: "dijkstra",
-    displayLabel: "dijkstra · 堆优化最短路",
-    detail: "heapq 求非负权图单源最短路",
-    template: String.raw`import heapq
-
-#{INF} = 10**30
-#{dist} = [#{INF}] * #{n}
-#{dist}[#{start}] = 0
-#{pq} = [(0, #{start})]
-while #{pq}:
-    #{d}, #{u} = heapq.heappop(#{pq})
-    if #{d} != #{dist}[#{u}]:
-        continue
-    for #{v}, #{w} in #{graph}[#{u}]:
-        if #{dist}[#{v}] > #{d} + #{w}:
-            #{dist}[#{v}] = #{d} + #{w}
-            heapq.heappush(#{pq}, (#{dist}[#{v}], #{v}))`,
-  },
-  {
-    label: "heap",
-    displayLabel: "heap · 堆操作",
-    detail: "heapq 最小堆",
-    template: String.raw`import heapq
-
-#{heap} = []
-heapq.heappush(#{heap}, #{value})
-#{smallest} = heapq.heappop(#{heap})`,
-  },
-  {
-    label: "knapsack",
-    displayLabel: "knapsack · 01 背包",
-    detail: "一维空间倒序转移",
-    template: String.raw`#{dp} = [0] * (#{capacity} + 1)
-for #{i} in range(#{n}):
-    for #{j} in range(#{capacity}, #{weight}[#{i}] - 1, -1):
-        #{dp}[#{j}] = max(#{dp}[#{j}], #{dp}[#{j} - #{weight}[#{i}]] + #{value}[#{i}])`,
-  },
+export const PYTHON_COMPLETIONS: readonly CompetitionCompletionDefinition[] = [
+  ...many(
+    "序列与字符串常用方法",
+    "method",
+    "append",
+    "extend",
+    "insert",
+    "pop",
+    "remove",
+    "clear",
+    "index",
+    "count",
+    "sort",
+    "reverse",
+    "copy",
+    "split",
+    "rsplit",
+    "join",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "replace",
+    "startswith",
+    "endswith",
+    "find",
+    "format",
+  ),
+  ...many(
+    "字典与集合常用方法",
+    "method",
+    "items",
+    "keys",
+    "values",
+    "get",
+    "update",
+    "setdefault",
+    "popitem",
+    "add",
+    "discard",
+    "union",
+    "intersection",
+    "difference",
+    "issubset",
+    "issuperset",
+  ),
+  ...many(
+    "Python 内置函数与类型",
+    "function",
+    "range",
+    "len",
+    "print",
+    "input",
+    "enumerate",
+    "zip",
+    "sorted",
+    "reversed",
+    "sum",
+    "min",
+    "max",
+    "abs",
+    "all",
+    "any",
+    "map",
+    "filter",
+    "list",
+    "dict",
+    "set",
+    "tuple",
+    "str",
+    "int",
+    "float",
+    "bool",
+    "pow",
+    "divmod",
+    "isinstance",
+    "type",
+    "ord",
+    "chr",
+    "hex",
+    "bin",
+    "round",
+  ),
+  ...many(
+    "Python 关键字",
+    "keyword",
+    "False",
+    "None",
+    "True",
+    "and",
+    "as",
+    "assert",
+    "async",
+    "await",
+    "break",
+    "class",
+    "continue",
+    "def",
+    "del",
+    "elif",
+    "else",
+    "except",
+    "finally",
+    "for",
+    "from",
+    "global",
+    "if",
+    "import",
+    "in",
+    "is",
+    "lambda",
+    "nonlocal",
+    "not",
+    "or",
+    "pass",
+    "raise",
+    "return",
+    "try",
+    "while",
+    "with",
+    "yield",
+  ),
+  ...many(
+    "算法竞赛常用模块",
+    "namespace",
+    "sys",
+    "math",
+    "collections",
+    "heapq",
+    "bisect",
+    "itertools",
+    "functools",
+    "random",
+  ),
+  ...many(
+    "算法竞赛常用限定调用",
+    "function",
+    "sys.stdin.buffer.read",
+    "sys.stdin.buffer.readline",
+    "sys.stdout.write",
+    "sys.setrecursionlimit",
+    "math.gcd",
+    "math.lcm",
+    "math.isqrt",
+    "math.inf",
+    "collections.deque",
+    "collections.defaultdict",
+    "collections.Counter",
+    "heapq.heappush",
+    "heapq.heappop",
+    "heapq.heapify",
+    "heapq.heappushpop",
+    "bisect.bisect_left",
+    "bisect.bisect_right",
+    "itertools.accumulate",
+    "itertools.permutations",
+    "itertools.combinations",
+    "functools.lru_cache",
+  ),
+  completion("sys.stdin.buffer.read().split()", "一次性读入并按空白切分", "function"),
+  completion("sys.setrecursionlimit(1_000_000)", "提高递归深度限制", "function"),
+  completion("from collections import deque", "导入双端队列", "keyword"),
+  completion("from collections import defaultdict, Counter", "导入常用计数组合", "keyword"),
+  completion("from heapq import heappush, heappop", "导入堆操作", "keyword"),
+  completion("from bisect import bisect_left, bisect_right", "导入二分查找", "keyword"),
+  completion("from math import gcd, lcm", "导入最大公约数与最小公倍数", "keyword"),
+  completion("from itertools import accumulate", "导入前缀和工具", "keyword"),
 ];
 
-const snippetCache = new Map<Language, readonly CompetitionSnippet[]>();
 const completionCache = new Map<Language, readonly Completion[]>();
-const sourceCache = new Map<Language, CompletionSource>();
-
-export function getCompetitionSnippets(language: Language): readonly CompetitionSnippet[] {
-  const cached = snippetCache.get(language);
-  if (cached) return cached;
-  const snippets = language === "python3" ? PYTHON_COMPETITION_SNIPPETS : CPP_COMPETITION_SNIPPETS;
-  snippetCache.set(language, snippets);
-  return snippets;
-}
 
 export function getCompetitionCompletions(language: Language): readonly Completion[] {
   const cached = completionCache.get(language);
   if (cached) return cached;
-  const completions = getCompetitionSnippets(language).map((item) =>
-    snippetCompletion(item.template, {
-      label: item.label,
-      displayLabel: item.displayLabel,
-      detail: item.detail,
-      type: "function",
-      section: "算法竞赛",
-      // Curated snippets should win over an identical word collected from the document.
-      boost: 50,
-    }),
-  );
+  const definitions = language === "python3" ? PYTHON_COMPLETIONS : CPP_COMPLETIONS;
+  const seen = new Set<string>();
+  const completions = definitions.flatMap((item) => {
+    if (seen.has(item.label)) return [];
+    seen.add(item.label);
+    return [
+      {
+        label: item.label,
+        displayLabel: item.label,
+        detail: item.detail,
+        type: item.type,
+        section: "算法竞赛",
+        apply: item.label,
+        boost: 50,
+      } satisfies Completion,
+    ];
+  });
   completionCache.set(language, completions);
   return completions;
 }
 
-export function getCompetitionCompletionSource(language: Language): CompletionSource {
-  const cached = sourceCache.get(language);
+export function getCustomTemplateCompletions(
+  templates: readonly CodeTemplate[],
+  language: Language,
+): readonly Completion[] {
+  const seen = new Set<string>();
+  const completions: Completion[] = [];
+  for (const template of templates) {
+    if (template.language !== language || !template.prompt || seen.has(template.prompt)) {
+      continue;
+    }
+    seen.add(template.prompt);
+    completions.push({
+      // label is the typed prompt; displayLabel is what the user chooses by name.
+      label: template.prompt,
+      displayLabel: template.name,
+      detail: `提示词：${template.prompt}`,
+      type: "text",
+      section: "我的模板",
+      apply: template.source,
+      boost: 90,
+    });
+  }
+  return completions;
+}
+
+// Includes ordinary words, Unicode prompts, C++ scoped names and Python dotted
+// names. A trailing :: or . is retained so `ios::` can match a full statement.
+const COMPLETION_PREFIX_PATTERN =
+  /#?[\p{L}\p{N}_][\p{L}\p{N}_-]*(?:(?:::|\.)[\p{L}\p{N}_][\p{L}\p{N}_-]*)*(?:::|\.)?$/u;
+
+function hasNonWhitespaceBeforeCursor(context: CompletionContext): boolean {
+  const line = context.state.doc.lineAt(context.pos);
+  const beforeCursor = line.text.slice(0, context.pos - line.from);
+  return /\S$/.test(beforeCursor);
+}
+
+const NO_TEMPLATES: readonly CodeTemplate[] = [];
+const sourceCache = new Map<Language, CompletionSource>();
+const templateSourceCache = new WeakMap<readonly CodeTemplate[], Map<Language, CompletionSource>>();
+
+export function getCompetitionCompletionSource(
+  language: Language,
+  templates?: readonly CodeTemplate[],
+): CompletionSource {
+  const normalizedTemplates = templates ?? NO_TEMPLATES;
+  const cache =
+    normalizedTemplates === NO_TEMPLATES
+      ? sourceCache
+      : (templateSourceCache.get(normalizedTemplates) ?? new Map<Language, CompletionSource>());
+  const cached = cache.get(language);
   if (cached) return cached;
+
   const source: CompletionSource = (context) => {
-    const match = context.matchBefore(/(?:#)?[A-Za-z_][A-Za-z0-9_]*$/);
-    if (!match && !context.explicit) return null;
+    const match = context.matchBefore(COMPLETION_PREFIX_PATTERN);
+    if (!match && (!context.explicit || hasNonWhitespaceBeforeCursor(context))) return null;
     const typed = match?.text ?? "";
-    // Avoid covering the editor with a popup for every first keystroke; Ctrl+Space
-    // remains available at any position, including an empty document.
-    if (!context.explicit && typed.length < 2) return null;
+    const options = [
+      ...getCustomTemplateCompletions(normalizedTemplates, language),
+      ...getCompetitionCompletions(language),
+    ];
+    let from = match?.from ?? context.pos;
+    let activeTyped = typed;
+    let matched = typed ? options.filter((option) => option.label.startsWith(typed)) : options;
+
+    // Prefer a qualified match such as ios:: or std::vector. If there is none,
+    // complete the member suffix in values.push while preserving values.
+    if (typed && matched.length === 0 && match) {
+      const scope = typed.lastIndexOf("::");
+      const dot = typed.lastIndexOf(".");
+      const separator = Math.max(scope, dot);
+      if (separator >= 0) {
+        const suffixFrom = separator + (separator === scope ? 2 : 1);
+        const suffix = typed.slice(suffixFrom);
+        const suffixMatches = suffix
+          ? options.filter((option) => option.label.startsWith(suffix))
+          : [];
+        if (suffixMatches.length > 0) {
+          from = match.from + suffixFrom;
+          activeTyped = suffix;
+          matched = suffixMatches;
+        }
+      }
+    }
+
+    if (matched.length === 0) return null;
     return {
-      from: match?.from ?? context.pos,
-      options: getCompetitionCompletions(language),
-      filter: true,
+      from,
+      options: matched,
+      // Keep CodeMirror's cache alive for the current prefix. Any further edit
+      // re-queries the source, so newly matching options are not missed.
+      validFor: (text) => text === activeTyped,
     };
   };
-  sourceCache.set(language, source);
+  cache.set(language, source);
+  if (normalizedTemplates !== NO_TEMPLATES) {
+    templateSourceCache.set(normalizedTemplates, cache);
+  }
   return source;
 }
 
-export function competitionCompletionExtension(language: Language): Extension {
+export const prefixDocumentWordCompletionSource: CompletionSource = async (context) => {
+  const result = await completeAnyWord(context);
+  if (!result) return null;
+  if (result.from === context.pos && hasNonWhitespaceBeforeCursor(context)) return null;
+  const to = result.to ?? context.pos;
+  const typed = context.state.sliceDoc(result.from, to);
+  const options = result.options.filter((option) => option.label.startsWith(typed));
+  if (options.length === 0) return null;
+  return {
+    ...result,
+    options,
+    filter: true,
+    validFor: (text) => text === typed,
+  };
+};
+
+export function competitionCompletionExtension(
+  language: Language,
+  templates?: readonly CodeTemplate[],
+): Extension {
   return EditorState.languageData.of(() => [
-    { autocomplete: getCompetitionCompletionSource(language) },
-    // Keep the usual document-word completion alongside the curated snippets.
-    { autocomplete: completeAnyWord },
+    { autocomplete: getCompetitionCompletionSource(language, templates) },
+    // Keep document-word completion, but apply the same prefix-only rule.
+    { autocomplete: prefixDocumentWordCompletionSource },
   ]);
 }

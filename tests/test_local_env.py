@@ -106,6 +106,75 @@ class LocalEnvironment(unittest.TestCase):
                 stable.deploy("v1.0.1", False)
             self.assertEqual(stable.version(), "v1.0.0")
 
+    def test_same_version_revision_deploy_preserves_tag(self):
+        self.commit("v1.0.1", "a")
+        env.initialize(self.repo)
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "stop"), patch.object(stable, "active", return_value=False), \
+             patch.object(stable, "backup"), patch.object(stable, "build") as build, \
+             patch.object(stable, "start"):
+            stable.activate("v1.0.0")
+            stable.deploy("v1.0.1", False)
+            tagged = self.git("rev-parse", "v1.0.1")
+
+            def hotfix(name):
+                (self.repo / name).write_text(name)
+                self.git("add", name)
+                self.git("commit", "-q", "-m", name)
+                return self.git("rev-parse", "HEAD")
+
+            first = hotfix("first.txt")
+            stable.deploy("v1.0.1", False, first)
+            self.assertEqual(stable.version(), "v1.0.1")
+            self.assertEqual(self.git("-C", str(stable.src), "rev-parse", "HEAD"), first)
+            self.assertEqual((stable.home / "release").read_text().strip(), "v1.0.1")
+            self.assertEqual((stable.home / "release-revision").read_text().strip(), first)
+            self.assertEqual(self.git("rev-parse", "v1.0.1"), tagged)
+
+            second = hotfix("second.txt")
+            build.side_effect = OSError("build failed")
+            with self.assertRaises(OSError):
+                stable.deploy("v1.0.1", False, second)
+            self.assertEqual(self.git("-C", str(stable.src), "rev-parse", "HEAD"), first)
+            self.assertEqual(stable.version(), "v1.0.1")
+            build.side_effect = None
+            stable.deploy("v1.0.1", False, second)
+            stable.deploy("v1.0.1", True, first)
+            self.assertEqual(self.git("-C", str(stable.src), "rev-parse", "HEAD"), first)
+            stable.deploy("v1.0.1", True)
+            self.assertEqual(self.git("-C", str(stable.src), "rev-parse", "HEAD"), tagged)
+            self.assertEqual((stable.home / "release-revision").read_text().strip(), tagged)
+            self.assertEqual(self.git("rev-parse", "v1.0.1"), tagged)
+
+            with self.assertRaises(ValueError):
+                stable.deploy("v1.0.0", False, first)
+
+    def test_same_version_revision_rejects_schema_and_version_changes(self):
+        self.commit("v1.0.1", "a")
+        env.initialize(self.repo)
+        stable = env.Local(self.repo, "stable")
+        with patch.object(stable, "stop"), patch.object(stable, "active", return_value=False), \
+             patch.object(stable, "backup"), patch.object(stable, "build"), \
+             patch.object(stable, "start"):
+            stable.activate("v1.0.0")
+            stable.deploy("v1.0.1", False)
+            tagged = self.git("rev-parse", "v1.0.1")
+            for relative, content in (
+                ("db/migrations/00001_init.sql", "changed"),
+                ("internal/version/version.go", "package version\n\nvar Version = \"1.0.2\"\n"),
+            ):
+                with self.subTest(relative=relative):
+                    self.git("reset", "--hard", "-q", tagged)
+                    path = self.repo / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(content)
+                    self.git("add", relative)
+                    self.git("commit", "-q", "-m", "invalid same-version change")
+                    target = self.git("rev-parse", "HEAD")
+                    with self.assertRaises(ValueError):
+                        stable.deploy("v1.0.1", False, target)
+                    self.assertEqual(self.git("-C", str(stable.src), "rev-parse", "HEAD"), tagged)
+
     @unittest.skipUnless(env.shutil.which("docker"), "Docker Compose 不可用")
     def test_compose(self):
         import json

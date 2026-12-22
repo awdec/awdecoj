@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   MAX_TEMPLATE_NAME_LENGTH,
+  MAX_TEMPLATE_PROMPT_LENGTH,
   MAX_TEMPLATE_SOURCE_BYTES,
   MAX_TEMPLATES_PER_USER,
   createTemplate,
@@ -25,6 +26,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 const input: TemplateInput = {
   name: "  我的 DSU  ",
+  prompt: "  dsu  ",
   language: "cpp20",
   source: "struct DSU {};\n",
 };
@@ -39,6 +41,7 @@ describe("custom code templates", () => {
     expect(created.template).toMatchObject({
       id: "template-a",
       name: "我的 DSU",
+      prompt: "dsu",
       language: "cpp20",
       source: input.source,
       createdAt: 100,
@@ -49,7 +52,7 @@ describe("custom code templates", () => {
     expect(storage.data.has(templateStorageKey("user-a"))).toBe(true);
   });
 
-  it("validates names, source size, duplicates and template count", () => {
+  it("validates names, prompts, source size, duplicates and template count", () => {
     const storage = memoryStorage();
     expect(createTemplate("user-a", { ...input, name: " " }, storage).ok).toBe(false);
     expect(
@@ -59,6 +62,16 @@ describe("custom code templates", () => {
         storage,
       ).ok,
     ).toBe(false);
+    expect(createTemplate("user-a", { ...input, prompt: " " }, storage).ok).toBe(false);
+    expect(
+      createTemplate(
+        "user-a",
+        { ...input, prompt: "x".repeat(MAX_TEMPLATE_PROMPT_LENGTH + 1) },
+        storage,
+      ).ok,
+    ).toBe(false);
+    expect(createTemplate("user-a", { ...input, prompt: "bad prompt" }, storage).ok).toBe(false);
+    expect(createTemplate("user-a", { ...input, prompt: "bad:::" }, storage).ok).toBe(false);
     expect(
       createTemplate(
         "user-a",
@@ -70,6 +83,9 @@ describe("custom code templates", () => {
     const first = createTemplate("user-a", input, storage, 1, "one");
     expect(first.ok).toBe(true);
     expect(createTemplate("user-a", input, storage, 2, "two").ok).toBe(false);
+    expect(createTemplate("user-a", { ...input, name: "另一个名字" }, storage, 2, "two").ok).toBe(
+      false,
+    );
     expect(createTemplate("user-a", { ...input, language: "python3" }, storage, 2, "two").ok).toBe(
       true,
     );
@@ -77,14 +93,47 @@ describe("custom code templates", () => {
     for (let index = 2; index < MAX_TEMPLATES_PER_USER; index += 1) {
       const result = createTemplate(
         "user-a",
-        { ...input, name: `template-${index}` },
+        { ...input, name: `template-${index}`, prompt: `prompt-${index}` },
         storage,
         index,
         `id-${index}`,
       );
       expect(result.ok).toBe(true);
     }
-    expect(createTemplate("user-a", { ...input, name: "overflow" }, storage).ok).toBe(false);
+    expect(
+      createTemplate("user-a", { ...input, name: "overflow", prompt: "overflow" }, storage).ok,
+    ).toBe(false);
+  });
+
+  it("accepts Unicode and qualified prompts", () => {
+    const storage = memoryStorage();
+    expect(
+      createTemplate(
+        "user-a",
+        { ...input, name: "中文模板", prompt: "并查集" },
+        storage,
+        1,
+        "unicode",
+      ).ok,
+    ).toBe(true);
+    expect(
+      createTemplate(
+        "user-a",
+        { ...input, name: "qualified", prompt: "fast.io" },
+        storage,
+        2,
+        "qualified",
+      ).ok,
+    ).toBe(true);
+    expect(
+      createTemplate(
+        "user-a",
+        { ...input, name: "fastio", prompt: "ios::" },
+        storage,
+        3,
+        "trailing-scope",
+      ).ok,
+    ).toBe(true);
   });
 
   it("updates and deletes without changing identity or creation time", () => {
@@ -95,7 +144,7 @@ describe("custom code templates", () => {
     const updated = updateTemplate(
       "user-a",
       "template-a",
-      { name: "新名字", language: "python3", source: "print(1)\n" },
+      { name: "新名字", prompt: "new_dsu", language: "python3", source: "print(1)\n" },
       storage,
       200,
     );
@@ -104,6 +153,7 @@ describe("custom code templates", () => {
     expect(updated.template).toMatchObject({
       id: "template-a",
       name: "新名字",
+      prompt: "new_dsu",
       language: "python3",
       createdAt: 100,
       updatedAt: 200,
@@ -115,6 +165,75 @@ describe("custom code templates", () => {
     expect(deleteTemplate("user-a", "missing", storage).ok).toBe(false);
   });
 
+  it("keeps legacy entries editable but marks them without a prompt", () => {
+    const key = templateStorageKey("user-a");
+    const storage = memoryStorage({
+      [key]: JSON.stringify([
+        null,
+        { id: "bad", name: "bad", language: "javascript", source: "x" },
+        {
+          id: "good",
+          name: "旧模板",
+          language: "cpp20",
+          source: "int main() {}",
+          createdAt: 1,
+          updatedAt: 2,
+        },
+        {
+          id: "invalid-prompt",
+          name: "_invalid",
+          prompt: "not valid",
+          language: "cpp20",
+          source: "int main() {}",
+          createdAt: 1,
+          updatedAt: 3,
+        },
+      ]),
+    });
+    expect(loadTemplates("user-a", storage)).toEqual([
+      expect.objectContaining({ id: "good", prompt: "" }),
+    ]);
+  });
+
+  it("adds a prompt to a legacy template on edit", () => {
+    const key = templateStorageKey("user-a");
+    const storage = memoryStorage({
+      [key]: JSON.stringify([
+        {
+          id: "legacy",
+          name: "旧模板",
+          language: "cpp20",
+          source: "int main() {}",
+          createdAt: 1,
+          updatedAt: 2,
+        },
+      ]),
+    });
+    const legacy = loadTemplates("user-a", storage)[0];
+    expect(legacy).toMatchObject({ id: "legacy", prompt: "" });
+    if (!legacy) throw new Error("legacy template missing");
+
+    const updated = updateTemplate(
+      "user-a",
+      legacy.id,
+      {
+        name: legacy.name,
+        prompt: "legacy_prompt",
+        language: legacy.language,
+        source: legacy.source,
+      },
+      storage,
+      3,
+    );
+    expect(updated.ok).toBe(true);
+    expect(loadTemplates("user-a", storage)[0]).toMatchObject({
+      id: "legacy",
+      prompt: "legacy_prompt",
+      createdAt: 1,
+      updatedAt: 3,
+    });
+  });
+
   it("skips malformed stored entries and contains storage failures", () => {
     const key = templateStorageKey("user-a");
     const storage = memoryStorage({
@@ -124,6 +243,7 @@ describe("custom code templates", () => {
         {
           id: "good",
           name: "好模板",
+          prompt: "good",
           language: "cpp20",
           source: "int main() {}",
           createdAt: 1,
@@ -159,7 +279,9 @@ describe("custom code templates", () => {
       setItem: (key: string, value: string) => storage.setItem(key, value),
     };
 
-    expect(createTemplate("user-a", { ...input, name: "模板 B" }, readFailure)).toMatchObject({
+    expect(
+      createTemplate("user-a", { ...input, name: "模板 B", prompt: "b" }, readFailure),
+    ).toMatchObject({
       ok: false,
       error: expect.stringContaining("读取失败"),
     });
@@ -168,7 +290,9 @@ describe("custom code templates", () => {
     expect(storage.data.get(key)).toBe(before);
 
     storage.data.set(key, "{broken-json");
-    expect(createTemplate("user-a", { ...input, name: "模板 B" }, storage).ok).toBe(false);
+    expect(createTemplate("user-a", { ...input, name: "模板 B", prompt: "b" }, storage).ok).toBe(
+      false,
+    );
     expect(storage.data.get(key)).toBe("{broken-json");
   });
 
