@@ -53,6 +53,7 @@ test("problem list, draft, real AC submission and session isolation", async ({
       .toBeLessThanOrEqual(1);
   };
   await checkFit();
+  await expect(page.getByText(/第\s*\d+\s*\/\s*\d+\s*页/)).toHaveCount(0);
   const size = await cards.count();
   expect(size).toBeGreaterThan(1);
   expect(size).toBeLessThan(8);
@@ -105,6 +106,12 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await expect(graph).toHaveAttribute("aria-pressed", "false");
   await dialog.getByRole("button", { name: "完成" }).click();
   await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "清除标签 BFS", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator('p[aria-live="polite"]')).toContainText(
+    "2 个筛选条件",
+  );
   await expect(page.locator('a[href^="/problems/"]')).toHaveCount(1);
   await expect(page.locator('a[href^="/problems/"]')).toContainText("P1008");
 

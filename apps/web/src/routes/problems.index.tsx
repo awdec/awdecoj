@@ -200,24 +200,10 @@ function ProblemsPage() {
           共 <span className="font-mono text-foreground">{problemsQuery.data?.total ?? 0}</span>{" "}
           道题
           {activeFilters > 0 ? ` · ${activeFilters} 个筛选条件` : ""}
-          {tags.map((tag) => (
-            <button
-              type="button"
-              key={tag}
-              aria-label={`清除标签 ${tag}`}
-              onClick={() => changeTags(tags.filter((item) => item !== tag))}
-              className="ml-2 inline-flex max-w-48 items-center gap-1 rounded-full bg-primary/10 px-2 py-1 align-middle text-primary hover:bg-primary/20"
-            >
-              <span className="truncate">{tag}</span>
-              <X className="size-3 shrink-0" aria-hidden="true" />
-            </button>
-          ))}
         </p>
         <p className="text-xs text-muted-foreground">
-          第 <span className="font-mono text-foreground">{problemsQuery.data?.page ?? 1}</span> /{" "}
-          <span className="font-mono">{problemsQuery.data?.totalPages ?? 1}</span> 页
           <span
-            className={cn("ml-2 text-primary/80", !problemsQuery.isFetching && "invisible")}
+            className={cn("text-primary/80", !problemsQuery.isFetching && "invisible")}
             aria-live="polite"
           >
             更新中…
