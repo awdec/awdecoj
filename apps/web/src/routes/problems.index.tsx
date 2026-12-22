@@ -309,11 +309,14 @@ function ProblemListSkeleton({ pageSize }: { pageSize: number }) {
       {Array.from({ length: pageSize }).map((_, index) => (
         <div
           key={index}
-          className="flex items-center gap-4 rounded-xl border border-border/70 bg-card/40 p-4"
+          className="flex items-center gap-3.5 rounded-xl border border-border/70 bg-card/40 px-3 py-2 sm:px-4"
         >
-          <Skeleton className="size-11 shrink-0" />
+          <Skeleton className="size-7 shrink-0 rounded-full" />
           <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-1/3" />
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-5 w-14 rounded-md" />
+              <Skeleton className="h-4 w-1/3" />
+            </div>
             <Skeleton className="h-3 w-1/2" />
           </div>
           <Skeleton className="hidden h-4 w-20 sm:block" />

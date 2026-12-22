@@ -486,9 +486,6 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
               )}
             </CardContent>
           </Card>
-          <p className="mt-4 hidden text-xs text-muted-foreground lg:block">
-            拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局；桌面端题面在左侧独立滚动，时空限制与编辑器保持固定。
-          </p>
         </section>
       ) : null}
 
