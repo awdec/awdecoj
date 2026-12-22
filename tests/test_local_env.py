@@ -254,9 +254,12 @@ class LocalEnvironment(unittest.TestCase):
 
         keep_zip = dev.home / "testsets/testsets/tid-keep/archive.zip"
         orphan_zip = dev.home / "testsets/uploads/testsets/tid-old/archive.zip"
+        keep_case_in = dev.home / "testsets/testsets/tid-keep/cases/0001.in"
+        keep_case_out = dev.home / "testsets/testsets/tid-keep/cases/0001.out"
+        orphan_case = dev.home / "testsets/uploads/testsets/tid-old/cases/0001.in"
         keep_img = dev.home / "testsets/statement-images/keep.png"
         orphan_img = dev.home / "testsets/statement-images/old.png"
-        for f in (keep_zip, orphan_zip, keep_img, orphan_img):
+        for f in (keep_zip, orphan_zip, keep_case_in, keep_case_out, orphan_case, keep_img, orphan_img):
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b"data")
         keep_cache = dev.home / "cache/tid-keep-deadbeef"
@@ -269,16 +272,28 @@ class LocalEnvironment(unittest.TestCase):
             "54,757,829,79\n",
             "",
             "",
-            "testsets/tid-keep/archive.zip\n",
+            # 保留清单：归档 + manifest 测试点对象键（回归：prune 不得删除 cases）
+            "testsets/tid-keep/archive.zip\n"
+            "testsets/tid-keep/cases/0001.in\n"
+            "testsets/tid-keep/cases/0001.out\n",
             "tid-keep\n",
             "![fig](/api/v1/statement-images/keep.png)\n",
             "9,99,114,1\n",
         ]
-        with patch.object(dev, "dependencies"), patch.object(dev, "psql", side_effect=sql_outputs):
+        with patch.object(dev, "dependencies"), patch.object(
+            dev, "psql", side_effect=sql_outputs
+        ) as psql_mock:
             dev.prune()
+
+        # 保留清单查询必须读取 test_case_manifests，否则 cases 会被误删
+        queries = [call.args[0] for call in psql_mock.call_args_list]
+        self.assertTrue(any("test_case_manifests" in q for q in queries))
 
         self.assertTrue(keep_zip.is_file())
         self.assertFalse(orphan_zip.exists())
+        self.assertTrue(keep_case_in.is_file())
+        self.assertTrue(keep_case_out.is_file())
+        self.assertFalse(orphan_case.exists())
         self.assertTrue(keep_img.is_file())
         self.assertFalse(orphan_img.exists())
         self.assertTrue(keep_cache.is_dir())

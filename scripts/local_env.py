@@ -469,7 +469,18 @@ class Local:
         before = self.psql(summary_sql).strip().split(",")
         self.psql(PRUNE_DEV_SQL)
         self.psql("VACUUM ANALYZE;")
-        keep_keys = {line.strip() for line in self.psql("SELECT storage_key FROM test_sets;").splitlines() if line.strip()}
+        # 保留清单与 backup-tool 备份清单一致：test_sets 归档、test_case_manifests
+        # 测试点对象、题面图片。漏掉 manifest 对象键会删除 cases 文件，导致做题页
+        # 样例读取失败（object not found）。
+        keep_keys = {
+            line.strip()
+            for line in self.psql(
+                "SELECT storage_key FROM test_sets "
+                "UNION SELECT input_object_key FROM test_case_manifests "
+                "UNION SELECT output_object_key FROM test_case_manifests;"
+            ).splitlines()
+            if line.strip()
+        }
         keep_testset_ids = {line.strip() for line in self.psql("SELECT id::text FROM test_sets;").splitlines() if line.strip()}
         statements = self.psql("SELECT statement_md FROM problems UNION ALL SELECT statement_md FROM problem_versions;")
         for name in STATEMENT_IMAGE_RE.findall(statements):
