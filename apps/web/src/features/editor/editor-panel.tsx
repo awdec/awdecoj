@@ -77,8 +77,8 @@ export function EditorPanel({
   const empty = source.trim().length === 0;
 
   return (
-    <div className="space-y-5">
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-[0_18px_48px_-32px_rgb(0_0_0/0.6)]">
+    <div className="space-y-5 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:space-y-0">
+      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-[0_18px_48px_-32px_rgb(0_0_0/0.6)] lg:flex lg:min-h-[20rem] lg:flex-1 lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/15 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
@@ -189,8 +189,8 @@ export function EditorPanel({
           </div>
         </div>
 
-        {/* 桌面端编辑器列吸附视口时，矮视口下压缩代码区高度，保证底部操作栏始终可见 */}
-        <div className="h-[400px] bg-editor sm:h-[480px] lg:h-[clamp(20rem,calc(100dvh-17rem),30rem)]">
+        {/* 桌面端工作区固定高度，代码区填充剩余空间；极矮视口下由右侧列滚动兜底 */}
+        <div className="h-[400px] bg-editor sm:h-[480px] lg:h-auto lg:min-h-[8rem] lg:flex-1">
           <Suspense
             fallback={
               <div className="flex h-full flex-col gap-3 p-4" aria-label="编辑器加载中">

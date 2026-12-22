@@ -376,26 +376,35 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     sampleRunMutation.error instanceof Error ? sampleRunMutation.error.message : null;
 
   const desktopGridStyle: CSSProperties | undefined = isDesktop
-    ? { gridTemplateColumns: `minmax(0, ${splitRatio}fr) 12px minmax(0, ${100 - splitRatio}fr)` }
+    ? {
+        gridTemplateColumns: `minmax(0, ${splitRatio}fr) 12px minmax(0, ${100 - splitRatio}fr)`,
+        gridTemplateRows: "auto minmax(0, 1fr)",
+      }
     : undefined;
 
   return (
-    <div className="animate-rise space-y-6">
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <div
+      ref={splitContainerRef}
+      className="problem-workspace animate-rise flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:gap-0"
+      style={desktopGridStyle}
+    >
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:pb-6">
         <ProblemHeading problem={problem} solved={solved} />
+      </div>
 
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4 lg:col-start-3 lg:row-start-1 lg:items-start lg:pb-6">
+        <div role="group" aria-label="时空限制" className="flex flex-wrap items-center gap-4">
           <Limit icon={Clock3} label="时间限制" value={`${problem.timeLimitMs} ms`} />
           <Limit icon={MemoryStick} label="内存限制" value={`${problem.memoryLimitMb} MiB`} />
-          <Button
-            size="sm"
-            className={cn("lg:hidden", mobileView === "code" && "hidden")}
-            onClick={() => setMobileView("code")}
-          >
-            开始编码
-            <ArrowRight aria-hidden="true" />
-          </Button>
         </div>
+        <Button
+          size="sm"
+          className={cn("lg:hidden", mobileView === "code" && "hidden")}
+          onClick={() => setMobileView("code")}
+        >
+          开始编码
+          <ArrowRight aria-hidden="true" />
+        </Button>
       </div>
 
       <div className="lg:hidden">
@@ -418,126 +427,129 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         </Tabs>
       </div>
 
-      <div
-        ref={splitContainerRef}
-        className={cn("grid items-start", !isDesktop && "gap-5")}
-        style={desktopGridStyle}
-      >
-        {showStatement ? (
-          <section className="min-w-0" aria-label="题面">
-            <Card className="overflow-hidden">
-              <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/60 py-3">
-                <div className="inline-flex items-center gap-1 rounded-lg bg-muted/40 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setLeftTab("statement")}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                      leftTab === "statement"
-                        ? "bg-background text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <FileText className="size-3.5 text-primary" aria-hidden="true" />
-                    <h2 className="text-xs font-semibold">题面</h2>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeftTab("history")}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                      leftTab === "history"
-                        ? "bg-background text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <History className="size-3.5 text-primary" aria-hidden="true" />
-                    我的提交
-                  </button>
-                </div>
-              </CardHeader>
+      {showStatement ? (
+        <section
+          className="min-w-0 lg:col-start-1 lg:row-start-2 lg:h-full lg:min-h-0 lg:overflow-y-auto"
+          aria-label="题面"
+        >
+          <Card className="overflow-hidden">
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/60 py-3">
+              <div className="inline-flex items-center gap-1 rounded-lg bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setLeftTab("statement")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    leftTab === "statement"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <FileText className="size-3.5 text-primary" aria-hidden="true" />
+                  <h2 className="text-xs font-semibold">题面</h2>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftTab("history")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    leftTab === "history"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <History className="size-3.5 text-primary" aria-hidden="true" />
+                  我的提交
+                </button>
+              </div>
+            </CardHeader>
 
-              <CardContent className="space-y-8 pt-6">
-                {leftTab === "statement" ? (
-                  <>
-                    <ProblemStatement markdown={problem.statementMd} problemSlug={problem.slug} />
+            <CardContent className="space-y-8 pt-6">
+              {leftTab === "statement" ? (
+                <>
+                  <ProblemStatement markdown={problem.statementMd} problemSlug={problem.slug} />
 
-                    <div className="space-y-5 border-t border-border/60 pt-6">
-                      <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                        样例
-                      </h2>
-                      {problem.samples.map((sample, index) => (
-                        <SampleBlock key={index} sample={sample} index={index} />
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <ProblemSubmissionsPanel
-                    problemSlug={problem.slug}
-                    onRestoreCode={handleRestoreFromHistory}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          </section>
-        ) : null}
+                  <div className="space-y-5 border-t border-border/60 pt-6">
+                    <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                      样例
+                    </h2>
+                    {problem.samples.map((sample, index) => (
+                      <SampleBlock key={index} sample={sample} index={index} />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <ProblemSubmissionsPanel
+                  problemSlug={problem.slug}
+                  onRestoreCode={handleRestoreFromHistory}
+                />
+              )}
+            </CardContent>
+          </Card>
+          <p className="mt-4 hidden text-xs text-muted-foreground lg:block">
+            拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局；桌面端题面在左侧独立滚动，时空限制与编辑器保持固定。
+          </p>
+        </section>
+      ) : null}
 
-        {isDesktop ? (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="调整左右分栏宽度（双击恢复等宽）"
-            aria-valuenow={Math.round(splitRatio)}
-            aria-valuemin={32}
-            aria-valuemax={68}
-            tabIndex={0}
-            onPointerDown={startSplitDrag}
-            onDoubleClick={resetSplitRatio}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                updateSplitByDelta(-2);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                updateSplitByDelta(2);
-              } else if (event.key === "Home") {
-                event.preventDefault();
-                resetSplitRatio();
-              }
-            }}
-            className="group flex h-full min-h-[480px] cursor-col-resize items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <span className="flex h-16 w-1.5 items-center justify-center rounded-full bg-border/60 transition-colors group-hover:bg-primary/60">
-              <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
-            </span>
-          </div>
-        ) : null}
+      {isDesktop ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整左右分栏宽度（双击恢复等宽）"
+          aria-valuenow={Math.round(splitRatio)}
+          aria-valuemin={32}
+          aria-valuemax={68}
+          tabIndex={0}
+          onPointerDown={startSplitDrag}
+          onDoubleClick={resetSplitRatio}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              updateSplitByDelta(-2);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              updateSplitByDelta(2);
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              resetSplitRatio();
+            }
+          }}
+          className="group flex h-full min-h-0 cursor-col-resize items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:col-start-2 lg:row-start-1 lg:row-span-2"
+        >
+          <span className="flex h-16 w-1.5 items-center justify-center rounded-full bg-border/60 transition-colors group-hover:bg-primary/60">
+            <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
+          </span>
+        </div>
+      ) : null}
 
-        {showCode ? (
-          // 桌面端编辑器列吸附在页头下方：滚动页面时题面正常滚动，编辑器保持可见。
-          <section className="min-w-0 lg:sticky lg:top-20" aria-label="代码与提交">
-            <EditorPanel
-              problem={problem}
-              language={language}
-              onLanguageChange={handleLanguageChange}
-              source={source}
-              onSourceChange={handleSourceChange}
-              fontSize={fontSize}
-              onFontSizeChange={handleFontSizeChange}
-              draftEnabled={draftEnabled}
-              onDraftEnabledChange={handleDraftEnabledChange}
-              savedAt={savedAt}
-              saving={saving}
-              storageError={storageError}
-              onReset={handleReset}
-              onRunSamples={handleTriggerSampleRun}
-              runningSamples={sampleRunMutation.isPending}
-              onSubmit={handleSubmit}
-              submitting={createSubmissionMutation.isPending}
-            />
-          </section>
-        ) : null}
-      </div>
+      {showCode ? (
+        // 标题和时空限制位于首行，分隔条跨两行；只有题面与编辑器内容在各自区域滚动。
+        <section
+          className="min-w-0 lg:col-start-3 lg:row-start-2 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto"
+          aria-label="代码与提交"
+        >
+          <EditorPanel
+            problem={problem}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            source={source}
+            onSourceChange={handleSourceChange}
+            fontSize={fontSize}
+            onFontSizeChange={handleFontSizeChange}
+            draftEnabled={draftEnabled}
+            onDraftEnabledChange={handleDraftEnabledChange}
+            savedAt={savedAt}
+            saving={saving}
+            storageError={storageError}
+            onReset={handleReset}
+            onRunSamples={handleTriggerSampleRun}
+            runningSamples={sampleRunMutation.isPending}
+            onSubmit={handleSubmit}
+            submitting={createSubmissionMutation.isPending}
+          />
+        </section>
+      ) : null}
 
       <SampleRunnerDialog
         open={sampleOpen}
@@ -557,10 +569,6 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         onOpenChange={setSubmissionOpen}
         errorMessage={submitError}
       />
-
-      <p className="hidden text-xs text-muted-foreground lg:block">
-        拖动分隔条调整题面和编辑器的宽度，双击恢复默认布局；滚动页面时编辑器吸附在页头下方，题面随页面滚动。
-      </p>
     </div>
   );
 }
