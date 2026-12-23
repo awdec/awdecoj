@@ -42,6 +42,10 @@ export function saveFontSize(
   }
 }
 
+export function parseLanguageParam(value: unknown): Language | null {
+  return value === "cpp20" || value === "python3" ? value : null;
+}
+
 export function loadPreferredLanguage(
   storage?: Pick<Storage, "getItem">,
   key = "modern-oj:editor-language",

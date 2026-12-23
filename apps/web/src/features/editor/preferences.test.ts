@@ -13,6 +13,7 @@ import {
   loadFontSize,
   loadPreferredLanguage,
   loadSplitRatio,
+  parseLanguageParam,
   saveDraftPersistenceEnabled,
   saveFontSize,
   savePreferredLanguage,
@@ -81,5 +82,18 @@ describe("editor font preferences", () => {
     expect(loadDraftPersistenceEnabled(storage)).toBe(true);
     saveDraftPersistenceEnabled(false, storage);
     expect(loadDraftPersistenceEnabled(storage)).toBe(false);
+  });
+});
+
+describe("parseLanguageParam", () => {
+  it("accepts only supported editor languages", () => {
+    expect(parseLanguageParam("cpp20")).toBe("cpp20");
+    expect(parseLanguageParam("python3")).toBe("python3");
+    expect(parseLanguageParam("java")).toBeNull();
+    expect(parseLanguageParam("")).toBeNull();
+    expect(parseLanguageParam(undefined)).toBeNull();
+    expect(parseLanguageParam(null)).toBeNull();
+    expect(parseLanguageParam(["cpp20"])).toBeNull();
+    expect(parseLanguageParam(123)).toBeNull();
   });
 });

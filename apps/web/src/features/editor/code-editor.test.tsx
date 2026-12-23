@@ -274,3 +274,78 @@ it("keeps and immediately saves the original source when formatting fails", asyn
   expect(change).not.toHaveBeenCalled();
   expect(editor.textContent).toContain(original);
 });
+
+it("does not silently format on Ctrl+S when no save handler is provided", () => {
+  const change = vi.fn();
+  const original = "int main(){return 0;}";
+  render(
+    <ThemeProvider>
+      <CodeEditor value={original} onChange={change} fontSize={14} />
+    </ThemeProvider>,
+  );
+  const editor = screen.getByRole("textbox", { name: "代码编辑器" });
+  // fireEvent 返回 false 表示 keymap 返回 true 并 preventDefault，拦截浏览器默认保存弹窗。
+  const notPrevented = fireEvent.keyDown(editor, {
+    key: "s",
+    keyCode: 83,
+    ctrlKey: true,
+  });
+  expect(notPrevented).toBe(false);
+  expect(formatSourceMock).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+  expect(editor.textContent).toBe(original);
+});
+
+it("reports language extension load failure and supports retry without losing text", async () => {
+  const loader = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("chunk network error"))
+    .mockResolvedValueOnce([]);
+  render(
+    <ThemeProvider>
+      <CodeEditor value="int x = 1;" onChange={vi.fn()} fontSize={14} languageLoader={loader} />
+    </ThemeProvider>,
+  );
+
+  await screen.findByText(/语法高亮加载失败/);
+  expect(loader).toHaveBeenCalledTimes(1);
+  expect(loader).toHaveBeenCalledWith("cpp20");
+  expect(screen.getByRole("textbox", { name: "代码编辑器" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "重试语法高亮" }));
+  await waitFor(() => expect(screen.queryByText(/语法高亮加载失败/)).toBeNull());
+  expect(loader).toHaveBeenCalledTimes(2);
+});
+
+it("reloads the language extension only when language or retry changes, not templates", async () => {
+  const loader = vi.fn().mockResolvedValue([]);
+  const { rerender } = render(
+    <ThemeProvider>
+      <CodeEditor value="int x;" onChange={vi.fn()} fontSize={14} languageLoader={loader} />
+    </ThemeProvider>,
+  );
+  await waitFor(() => expect(loader).toHaveBeenCalledTimes(1));
+
+  rerender(
+    <ThemeProvider>
+      <CodeEditor
+        value="int x;"
+        onChange={vi.fn()}
+        fontSize={14}
+        languageLoader={loader}
+        templates={[
+          {
+            id: "t1",
+            name: "模板",
+            prompt: "tpl",
+            language: "cpp20",
+            source: "int main() {}",
+            createdAt: 1766457600000,
+            updatedAt: 1766457600000,
+          },
+        ]}
+      />
+    </ThemeProvider>,
+  );
+  expect(loader).toHaveBeenCalledTimes(1);
+});

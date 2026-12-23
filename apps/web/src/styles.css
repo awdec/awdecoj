@@ -267,6 +267,120 @@
   overflow: auto;
 }
 
+/* CodeMirror 的 oneDark 样式模块在运行时才插入 DOM，这里用更高特异性保证不受注入顺序影响。 */
+.cm-editor.cm-editor .cm-gutters {
+  background-color: var(--editor-bg);
+  border-right: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  color: color-mix(in oklch, var(--muted-foreground) 78%, transparent);
+  user-select: none;
+}
+
+.cm-editor.cm-editor .cm-activeLineGutter {
+  background-color: transparent;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.cm-editor.cm-editor .cm-matchingBracket {
+  background-color: color-mix(in oklch, var(--primary) 20%, transparent);
+  outline: 1px solid color-mix(in oklch, var(--primary) 45%, transparent);
+  border-radius: 2px;
+}
+
+.cm-editor.cm-editor .cm-selectionBackground,
+.cm-editor.cm-editor.cm-focused .cm-selectionBackground {
+  background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+}
+
+.cm-tooltip.cm-tooltip-autocomplete {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 18px 42px -18px rgb(0 0 0 / 0.45);
+}
+
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  min-width: 240px;
+  max-width: min(460px, 72vw);
+  max-height: min(280px, 42dvh);
+  padding: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete ul li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete ul li .cm-completionIcon {
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete .cm-completionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete .cm-completionMatchedText {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail {
+  float: none;
+  margin-left: auto;
+  padding-left: 12px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-style: normal;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected="true"] {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected="true"] .cm-completionLabel,
+.cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected="true"] .cm-completionMatchedText {
+  color: var(--primary-foreground);
+}
+
+.cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected="true"] .cm-completionDetail {
+  color: var(--primary-foreground);
+  opacity: 0.88;
+}
+
+.cm-tooltip.cm-tooltip-autocomplete completion-section {
+  display: block;
+  margin: 2px 4px 0;
+  padding: 4px 6px 2px;
+  border-top: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  opacity: 1;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
 @utility bg-grid {
   background-image:
     linear-gradient(

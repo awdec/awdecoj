@@ -112,6 +112,7 @@ function HomePage() {
                       <Link
                         to="/problems/$slug"
                         params={{ slug: draft.slug }}
+                        search={{ lang: draft.language }}
                         className="flex h-full flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/15 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5"
                       >
                         <span className="flex items-center justify-between gap-2 text-sm font-medium">

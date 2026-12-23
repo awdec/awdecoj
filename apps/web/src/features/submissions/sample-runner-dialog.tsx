@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { ListChecks, LoaderCircle, Play, ShieldCheck, Terminal } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +10,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { getSampleRun } from "./api";
+import { isCustomInputTooLarge } from "./sample-run-utils";
 import type { SampleRunResponse } from "./types";
 import { VerdictBadge } from "./verdict-badge";
-
-const MAX_CUSTOM_INPUT_BYTES = 4 * 1024;
 
 export interface SampleRunnerDialogProps {
   open: boolean;
@@ -42,21 +39,14 @@ export function SampleRunnerDialog({
   errorMessage,
   latestRun,
 }: SampleRunnerDialogProps) {
-  const needsPoll = Boolean(latestRun && latestRun.status !== "FINISHED");
-  const pollQuery = useQuery({
-    queryKey: ["sample-run", latestRun?.id],
-    queryFn: ({ signal }) => getSampleRun(latestRun?.id ?? "", signal),
-    enabled: open && needsPoll && Boolean(latestRun?.id),
-    refetchInterval: (query) => (query.state.data?.status === "FINISHED" ? false : 600),
-  });
-
   if (!open) {
     return null;
   }
 
-  const activeResult = pollQuery.data ?? latestRun;
+  // 轮询统一由 ProblemWorkspace 持有，弹窗只展示结果；关闭弹窗后后台轮询仍继续。
+  const activeResult = latestRun;
   const customBytes = new TextEncoder().encode(customInput).length;
-  const customTooLarge = mode === "custom" && customBytes > MAX_CUSTOM_INPUT_BYTES;
+  const customTooLarge = isCustomInputTooLarge(mode, customInput);
   const busy = running || (activeResult !== null && activeResult.status !== "FINISHED");
   const passedCount = activeResult?.cases.filter((item) => item.verdict === "AC").length ?? 0;
 
@@ -182,7 +172,9 @@ export function SampleRunnerDialog({
             </div>
             <Button
               className="h-9 min-w-36 rounded-lg px-4"
-              onClick={onRun}
+              onClick={() => {
+                if (!busy && !customTooLarge) onRun();
+              }}
               disabled={busy || customTooLarge}
             >
               {busy ? (

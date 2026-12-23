@@ -4,10 +4,12 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
   type CSSProperties,
 } from "react";
 import { indentWithTab } from "@codemirror/commands";
-import { indentUnit } from "@codemirror/language";
+import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
@@ -18,10 +20,35 @@ import type { Language } from "@/features/submissions/types";
 import { competitionCompletionExtension } from "./completions";
 import type { CodeTemplate } from "./templates";
 
+// 覆盖 basicSetup 默认浅色高亮中的低对比色（如注释 #940、特殊字符串 #e40），全部满足 AA 对比度。
+const lightHighlightStyle = HighlightStyle.define([
+  { tag: tags.keyword, color: "#6d28d9", fontWeight: "600" },
+  { tag: [tags.controlKeyword, tags.operatorKeyword], color: "#6d28d9", fontWeight: "600" },
+  { tag: [tags.string, tags.special(tags.string), tags.regexp, tags.escape], color: "#0f766e" },
+  { tag: [tags.number, tags.bool, tags.atom], color: "#92400e" },
+  { tag: tags.comment, color: "#596579", fontStyle: "italic" },
+  { tag: [tags.typeName, tags.className, tags.namespace], color: "#0369a1" },
+  {
+    tag: [
+      tags.definition(tags.variableName),
+      tags.function(tags.variableName),
+      tags.propertyName,
+      tags.definition(tags.propertyName),
+    ],
+    color: "#1d4ed8",
+  },
+  { tag: [tags.meta, tags.processingInstruction], color: "#9a3412" },
+  { tag: tags.macroName, color: "#9a3412" },
+  { tag: tags.self, color: "#0e7490" },
+  { tag: tags.invalid, color: "#dc2626" },
+]);
+const lightHighlightExtension = syntaxHighlighting(lightHighlightStyle);
+
 const editorTheme = EditorView.theme({
-  "&": {
+  "&.cm-editor": {
     height: "100%",
-    backgroundColor: "transparent",
+    backgroundColor: "var(--editor-bg)",
+    color: "var(--foreground)",
     fontSize: "var(--editor-font-size, 14px)",
   },
   ".cm-scroller": {
@@ -35,30 +62,14 @@ const editorTheme = EditorView.theme({
   ".cm-line": {
     padding: "0 16px",
   },
-  ".cm-gutters": {
-    backgroundColor: "transparent",
-    borderRight: "1px solid var(--border)",
-    color: "var(--muted-foreground)",
-  },
   ".cm-activeLine": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 6%, transparent)",
-  },
-  ".cm-activeLineGutter": {
-    backgroundColor: "transparent",
-  },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklch, var(--primary) 22%, transparent)",
+    backgroundColor: "color-mix(in oklch, var(--primary) 7%, transparent)",
   },
   "&.cm-focused": {
     outline: "none",
   },
-  ".cm-tooltip": {
-    backgroundColor: "var(--popover)",
-    border: "1px solid var(--border)",
-    color: "var(--popover-foreground)",
-  },
   ".cm-panels": {
-    backgroundColor: "var(--card)",
+    backgroundColor: "var(--editor-bg)",
     color: "var(--card-foreground)",
   },
 });
@@ -90,7 +101,10 @@ export interface CodeEditorProps {
   onSaveShortcut?: (source: string) => void;
   onFormatStatusChange?: (status: FormatStatus, message?: string) => void;
   onReadyChange?: (ready: boolean) => void;
+  languageLoader?: (language: Language) => Promise<Extension>;
 }
+
+const defaultLanguageLoader = (language: Language) => loadLanguageExtension(language);
 
 const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(
   {
@@ -104,10 +118,13 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     onSaveShortcut,
     onFormatStatusChange,
     onReadyChange,
+    languageLoader = defaultLanguageLoader,
   },
   ref,
 ) {
   const { theme } = useTheme();
+  const [languageLoadError, setLanguageLoadError] = useState(false);
+  const [languageRetry, setLanguageRetry] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -306,14 +323,20 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         languageCompartmentRef.current.of([]),
         EditorState.tabSize.of(4),
         indentUnit.of("    "),
-        themeCompartmentRef.current.of(initialThemeRef.current === "dark" ? oneDark : []),
+        themeCompartmentRef.current.of(
+          initialThemeRef.current === "dark" ? oneDark : lightHighlightExtension,
+        ),
         editorTheme,
         Prec.high(
           keymap.of([
             {
               key: "Mod-s",
               run: () => {
-                void formatAndSave();
+                // 未提供保存回调的调用方（如标程验题）不应在 Ctrl+S 时静默格式化源码；
+                // 仍返回 true 拦截浏览器默认的网页另存弹窗。
+                if (onSaveShortcutRef.current) {
+                  void formatAndSave();
+                }
                 return true;
               },
             },
@@ -369,20 +392,35 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         competitionCompletionExtension(language, templates),
       ),
     });
+  }, [language, templates]);
 
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
     let cancelled = false;
-    void loadLanguageExtension(language).then((extension) => {
-      if (cancelled || !viewRef.current) {
-        return;
-      }
-      viewRef.current.dispatch({
-        effects: languageCompartmentRef.current.reconfigure(extension),
+    setLanguageLoadError(false);
+    // 先清掉旧语言的语法树，避免加载窗口内用旧解析器错误着色新语言。
+    view.dispatch({ effects: languageCompartmentRef.current.reconfigure([]) });
+    void languageLoader(language)
+      .then((extension) => {
+        if (cancelled || viewRef.current !== view) {
+          return;
+        }
+        view.dispatch({
+          effects: languageCompartmentRef.current.reconfigure(extension),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLanguageLoadError(true);
+        }
       });
-    });
     return () => {
       cancelled = true;
     };
-  }, [language, templates]);
+  }, [language, languageRetry, languageLoader]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -408,7 +446,9 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
       return;
     }
     view.dispatch({
-      effects: themeCompartmentRef.current.reconfigure(theme === "dark" ? oneDark : []),
+      effects: themeCompartmentRef.current.reconfigure(
+        theme === "dark" ? oneDark : lightHighlightExtension,
+      ),
     });
   }, [theme]);
 
@@ -426,11 +466,29 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   }, [value]);
 
   return (
-    <div
-      ref={containerRef}
-      className="h-full w-full overflow-hidden"
-      style={{ "--editor-font-size": `${fontSize}px` } as CSSProperties}
-    />
+    <div className="relative h-full w-full overflow-hidden bg-editor">
+      <div
+        ref={containerRef}
+        className="h-full w-full overflow-hidden"
+        style={{ "--editor-font-size": `${fontSize}px` } as CSSProperties}
+      />
+      {languageLoadError ? (
+        <div
+          role="alert"
+          className="absolute right-3 top-3 z-20 flex items-center gap-3 rounded-lg border border-warning/35 bg-popover/95 px-3 py-1.5 text-xs text-popover-foreground shadow-md"
+        >
+          <span>语法高亮加载失败，仍可正常编辑与格式化</span>
+          <button
+            type="button"
+            onClick={() => setLanguageRetry((count) => count + 1)}
+            className="shrink-0 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="sr-only">重试语法高亮</span>
+            <span aria-hidden="true">重试</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 });
 

@@ -137,12 +137,12 @@ const pythonHighlightPlugin = ViewPlugin.fromClass(
 );
 
 const pythonHighlightTheme = EditorView.baseTheme({
-  ".cm-py-comment": { color: "#6a737d", fontStyle: "italic" },
-  ".cm-py-string": { color: "#22863a" },
-  ".cm-py-keyword": { color: "#d73a49", fontWeight: "600" },
-  ".cm-py-builtin": { color: "#005cc5" },
-  ".cm-py-number": { color: "#b08800" },
-  ".cm-py-decorator": { color: "#6f42c1" },
+  ".cm-py-comment": { color: "#57606a", fontStyle: "italic" },
+  ".cm-py-string": { color: "#16733f" },
+  ".cm-py-keyword": { color: "#cf222e", fontWeight: "600" },
+  ".cm-py-builtin": { color: "#0550ae" },
+  ".cm-py-number": { color: "#8a5a00" },
+  ".cm-py-decorator": { color: "#8250df" },
   "&dark .cm-py-comment": { color: "#7f848e", fontStyle: "italic" },
   "&dark .cm-py-string": { color: "#98c379" },
   "&dark .cm-py-keyword": { color: "#c678dd", fontWeight: "600" },

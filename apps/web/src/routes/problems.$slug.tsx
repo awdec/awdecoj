@@ -26,6 +26,7 @@ import {
   loadFontSize,
   loadPreferredLanguage,
   loadSplitRatio,
+  parseLanguageParam,
   saveDraftPersistenceEnabled,
   saveFontSize,
   savePreferredLanguage,
@@ -37,10 +38,16 @@ import { ProblemStatement } from "@/features/problems/problem-statement";
 import { SampleBlock } from "@/features/problems/sample-block";
 import { getStarterCode } from "@/features/problems/starter";
 import type { ProblemDetail } from "@/features/problems/types";
-import { createSampleRun, createSubmission, listSubmissions } from "@/features/submissions/api";
+import {
+  createSampleRun,
+  createSubmission,
+  getSampleRun,
+  listSubmissions,
+} from "@/features/submissions/api";
 import { ProblemSubmissionsPanel } from "@/features/submissions/problem-submissions-panel";
 import { isTerminalSubmissionStatus, useSubmissionQuery } from "@/features/submissions/queries";
 import { SampleRunnerDialog } from "@/features/submissions/sample-runner-dialog";
+import { isCustomInputTooLarge, isSampleRunBusy } from "@/features/submissions/sample-run-utils";
 import { SubmissionDialog } from "@/features/submissions/submission-result";
 import type { Language, SampleRunResponse } from "@/features/submissions/types";
 import { ApiRequestError } from "@/lib/api";
@@ -49,11 +56,16 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/problems/$slug")({
+  validateSearch: (search: Record<string, unknown>) => {
+    const lang = parseLanguageParam(search.lang);
+    return lang ? { lang } : {};
+  },
   component: ProblemPage,
 });
 
 function ProblemPage() {
   const { slug } = Route.useParams();
+  const { lang } = Route.useSearch();
   const { user } = useAuth();
   const userId = user?.id ?? "anon";
   const query = useQuery({
@@ -97,14 +109,29 @@ function ProblemPage() {
   }
 
   return (
-    <ProblemWorkspace key={`${query.data.id}:${userId}`} problem={query.data} userId={userId} />
+    <ProblemWorkspace
+      key={`${query.data.id}:${userId}:${lang ?? "pref"}`}
+      problem={query.data}
+      userId={userId}
+      initialLanguage={lang}
+    />
   );
 }
 
-function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId: string }) {
+function ProblemWorkspace({
+  problem,
+  userId,
+  initialLanguage,
+}: {
+  problem: ProblemDetail;
+  userId: string;
+  initialLanguage?: Language;
+}) {
   const queryClient = useQueryClient();
   const [draftEnabled, setDraftEnabled] = useState(() => loadDraftPersistenceEnabled());
-  const [language, setLanguage] = useState<Language>(() => loadPreferredLanguage());
+  const [language, setLanguage] = useState<Language>(
+    () => initialLanguage ?? loadPreferredLanguage(),
+  );
   const [initialDraft] = useState(() =>
     draftEnabled ? loadDraft(userId, problem.slug, undefined, language) : null,
   );
@@ -122,8 +149,10 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
   const [sampleMode, setSampleMode] = useState<"samples" | "custom">("samples");
   const [customInput, setCustomInput] = useState(problem.samples[0]?.input ?? "");
   const [latestSampleRun, setLatestSampleRun] = useState<SampleRunResponse | null>(null);
+  const [codeVisited, setCodeVisited] = useState(false);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const sourceRef = useRef(source);
   const languageRef = useRef(language);
   const draftEnabledRef = useRef(draftEnabled);
@@ -149,7 +178,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     mutationFn: () => createSubmission({ problemId: problem.id, language, sourceCode: source }),
     onSuccess: (response) => {
       setSubmissionId(response.submissionId);
-      setMobileView("code");
+      handleMobileViewChange("code");
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["problems"] });
     },
@@ -166,6 +195,20 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       setLatestSampleRun(response);
     },
   });
+
+  const sampleRunPollQuery = useQuery({
+    queryKey: ["sample-run", latestSampleRun?.id],
+    queryFn: ({ signal }) => getSampleRun(latestSampleRun?.id ?? "", signal),
+    enabled: Boolean(latestSampleRun && latestSampleRun.status !== "FINISHED"),
+    refetchInterval: (query) => (query.state.data?.status === "FINISHED" ? false : 600),
+  });
+  const activeSampleRun =
+    latestSampleRun && sampleRunPollQuery.data?.id === latestSampleRun.id
+      ? sampleRunPollQuery.data
+      : latestSampleRun;
+  const sampleRunBusy = isSampleRunBusy(sampleRunMutation.isPending, activeSampleRun);
+  const sampleInputTooLarge = isCustomInputTooLarge(sampleMode, customInput);
+  const codeVisible = isDesktop || mobileView === "code";
 
   useEffect(() => {
     if (isTerminalSubmissionStatus(activeSubmissionQuery.data?.status)) {
@@ -229,6 +272,26 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     };
   }, [userId, problem.slug]);
 
+  useEffect(() => {
+    function flushDraftOnPageHide() {
+      if (!draftEnabledRef.current) return;
+      saveDraft(
+        userId,
+        problem.slug,
+        sourceRef.current,
+        undefined,
+        Date.now(),
+        languageRef.current,
+      );
+    }
+    window.addEventListener("pagehide", flushDraftOnPageHide);
+    return () => window.removeEventListener("pagehide", flushDraftOnPageHide);
+  }, [userId, problem.slug]);
+
+  useEffect(() => {
+    return () => dragCleanupRef.current?.();
+  }, []);
+
   function handleLanguageChange(nextLanguage: Language) {
     if (nextLanguage === language) {
       return;
@@ -246,6 +309,9 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     setSaving(false);
     if (createSubmissionMutation.isError) {
       createSubmissionMutation.reset();
+    }
+    if (sampleRunMutation.isError) {
+      sampleRunMutation.reset();
     }
   }
 
@@ -266,6 +332,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       setStorageError(saved === null);
       setSaving(false);
     }
+    setCodeVisited(true);
     setMobileView("code");
   }
 
@@ -283,6 +350,13 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       setSavedAt(saved?.updatedAt ?? null);
       setStorageError(saved === null);
     }
+  }
+
+  function handleMobileViewChange(next: "statement" | "code") {
+    if (next === "code") {
+      setCodeVisited(true);
+    }
+    setMobileView(next);
   }
 
   function handleSourceChange(next: string) {
@@ -352,12 +426,24 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
     createSubmissionMutation.mutate();
   }
 
+  function triggerSampleRunRequest() {
+    const sourceBytes = new TextEncoder().encode(source).length;
+    if (
+      sampleRunBusy ||
+      sampleInputTooLarge ||
+      source.trim().length === 0 ||
+      sourceBytes > 64 * 1024
+    ) {
+      return;
+    }
+    sampleRunMutation.mutate();
+  }
+
   function handleTriggerSampleRun() {
     setSubmissionOpen(false);
+    // 自定义输入超限时仍然打开弹窗，让用户直接看到并修改超限原因，但不发送请求。
     setSampleOpen(true);
-    if (!sampleRunMutation.isPending && source.trim().length > 0) {
-      sampleRunMutation.mutate();
-    }
+    triggerSampleRunRequest();
   }
 
   function startSplitDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -366,24 +452,35 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       return;
     }
     event.preventDefault();
+    dragCleanupRef.current?.();
     const rect = container.getBoundingClientRect();
+    let latestRatio = splitRatio;
+
+    function cleanupDrag() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onFinish);
+      window.removeEventListener("pointercancel", onFinish);
+      dragCleanupRef.current = null;
+    }
 
     function onMove(moveEvent: PointerEvent) {
       if (rect.width <= 0) {
         return;
       }
       const nextRatio = clampSplitRatio(((moveEvent.clientX - rect.left) / rect.width) * 100);
+      latestRatio = nextRatio;
       setSplitRatio(nextRatio);
-      saveSplitRatio(nextRatio);
     }
 
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+    function onFinish() {
+      cleanupDrag();
+      saveSplitRatio(latestRatio);
     }
 
+    dragCleanupRef.current = cleanupDrag;
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointerup", onFinish);
+    window.addEventListener("pointercancel", onFinish);
   }
 
   function updateSplitByDelta(delta: number) {
@@ -398,7 +495,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
   }
 
   const showStatement = isDesktop || mobileView === "statement";
-  const showCode = isDesktop || mobileView === "code";
+  const renderCode = codeVisible || codeVisited;
   const submitError =
     createSubmissionMutation.error instanceof Error ? createSubmissionMutation.error.message : null;
   const sampleError =
@@ -414,7 +511,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
   return (
     <div
       ref={splitContainerRef}
-      className="problem-workspace animate-rise flex flex-col gap-5 lg:grid lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:gap-0"
+      className="problem-workspace animate-rise flex flex-col gap-3.5 lg:grid lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:gap-0"
       style={desktopGridStyle}
     >
       <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:pb-6">
@@ -429,7 +526,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         <Button
           size="sm"
           className={cn("lg:hidden", mobileView === "code" && "hidden")}
-          onClick={() => setMobileView("code")}
+          onClick={() => handleMobileViewChange("code")}
         >
           开始编码
           <ArrowRight aria-hidden="true" />
@@ -439,7 +536,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
       <div className="lg:hidden">
         <Tabs
           value={mobileView}
-          onValueChange={(value) => setMobileView(value as "statement" | "code")}
+          onValueChange={(value) => handleMobileViewChange(value as "statement" | "code")}
         >
           <TabsList>
             <TabsTrigger value="statement">
@@ -461,7 +558,7 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
           className="min-w-0 lg:col-start-1 lg:row-start-2 lg:h-full lg:min-h-0 lg:overflow-y-auto"
           aria-label="题面"
         >
-          <Card className="overflow-hidden">
+          <Card className="min-h-full overflow-hidden">
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/60 py-3">
               <div className="inline-flex items-center gap-1 rounded-lg bg-muted/40 p-1">
                 <button
@@ -549,33 +646,39 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         </div>
       ) : null}
 
-      {showCode ? (
-        // 标题和时空限制位于首行，分隔条跨两行；只有题面与编辑器内容在各自区域滚动。
+      {renderCode ? (
+        // 移动端首次切到代码 Tab 才挂载编辑器；之后切换 Tab 仅隐藏不卸载，保留撤销栈与光标。
         <section
-          className="min-w-0 lg:col-start-3 lg:row-start-2 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto"
+          className={cn(
+            "min-w-0 lg:col-start-3 lg:row-start-2 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto",
+            !codeVisible && "hidden",
+          )}
           aria-label="代码与提交"
         >
-          <EditorPanel
-            problem={problem}
-            userId={userId}
-            language={language}
-            onLanguageChange={handleLanguageChange}
-            source={source}
-            onSourceChange={handleSourceChange}
-            fontSize={fontSize}
-            onFontSizeChange={handleFontSizeChange}
-            draftEnabled={draftEnabled}
-            onDraftEnabledChange={handleDraftEnabledChange}
-            savedAt={savedAt}
-            saving={saving}
-            storageError={storageError}
-            onReset={handleReset}
-            onRunSamples={handleTriggerSampleRun}
-            runningSamples={sampleRunMutation.isPending}
-            onSubmit={handleSubmit}
-            submitting={createSubmissionMutation.isPending}
-            onSaveShortcut={handleSaveShortcut}
-          />
+          <div className="lg:flex lg:min-h-full lg:flex-1 lg:flex-col">
+            <EditorPanel
+              problem={problem}
+              userId={userId}
+              language={language}
+              onLanguageChange={handleLanguageChange}
+              source={source}
+              onSourceChange={handleSourceChange}
+              fontSize={fontSize}
+              onFontSizeChange={handleFontSizeChange}
+              draftEnabled={draftEnabled}
+              onDraftEnabledChange={handleDraftEnabledChange}
+              savedAt={savedAt}
+              saving={saving}
+              storageError={storageError}
+              onReset={handleReset}
+              onRunSamples={handleTriggerSampleRun}
+              runningSamples={sampleRunBusy}
+              customInputTooLarge={sampleInputTooLarge}
+              onSubmit={handleSubmit}
+              submitting={createSubmissionMutation.isPending}
+              onSaveShortcut={handleSaveShortcut}
+            />
+          </div>
         </section>
       ) : null}
 
@@ -583,13 +686,19 @@ function ProblemWorkspace({ problem, userId }: { problem: ProblemDetail; userId:
         open={sampleOpen}
         onClose={() => setSampleOpen(false)}
         mode={sampleMode}
-        onModeChange={setSampleMode}
+        onModeChange={(nextMode) => {
+          setSampleMode(nextMode);
+          if (sampleRunMutation.isError) sampleRunMutation.reset();
+        }}
         customInput={customInput}
-        onCustomInputChange={setCustomInput}
-        onRun={() => sampleRunMutation.mutate()}
-        running={sampleRunMutation.isPending}
+        onCustomInputChange={(value) => {
+          setCustomInput(value);
+          if (sampleRunMutation.isError) sampleRunMutation.reset();
+        }}
+        onRun={triggerSampleRunRequest}
+        running={sampleRunBusy}
         errorMessage={sampleError}
-        latestRun={latestSampleRun}
+        latestRun={activeSampleRun}
       />
       <SubmissionDialog
         submissionId={submissionId}
@@ -626,11 +735,13 @@ function Limit({
   value: string;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/50 px-3 py-2">
-      <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+    <div className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-card/70 px-3.5 py-2 shadow-xs">
+      <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="size-3.5" aria-hidden="true" />
+      </span>
       <div>
-        <p className="text-[9px] tracking-wide text-muted-foreground uppercase">{label}</p>
-        <p className="font-mono text-xs">{value}</p>
+        <p className="text-[10px] leading-3 text-muted-foreground">{label}</p>
+        <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">{value}</p>
       </div>
     </div>
   );

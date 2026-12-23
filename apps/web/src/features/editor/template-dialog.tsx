@@ -275,9 +275,23 @@ export function TemplateDialog({
               id="template-source"
               value={form.source}
               rows={8}
-              placeholder="粘贴或编写要保存的代码"
+              spellCheck={false}
+              placeholder="粘贴或编写要保存的代码（支持 Tab 缩进）"
               onChange={(event) => setForm({ ...form, source: event.target.value })}
-              className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs leading-5 shadow-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
+              onKeyDown={(event) => {
+                if (event.key !== "Tab" || event.shiftKey) return;
+                event.preventDefault();
+                const target = event.currentTarget;
+                const start = target.selectionStart;
+                const end = target.selectionEnd;
+                const nextSource = form.source.slice(0, start) + "    " + form.source.slice(end);
+                setForm({ ...form, source: nextSource });
+                requestAnimationFrame(() => {
+                  target.focus();
+                  target.setSelectionRange(start + 4, start + 4);
+                });
+              }}
+              className="w-full resize-y rounded-lg border border-input bg-editor px-3 py-2.5 font-mono text-xs leading-relaxed shadow-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
             />
           </div>
           {error ? (
