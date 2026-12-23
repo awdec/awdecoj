@@ -15,43 +15,43 @@ make env-doctor && make env-init && make stable-up && make dev && make env-statu
 
 `env-doctor` 检查基本工具及访问权限，不能代替实际启动。初始化需要本地 `v1.0.0` 标签。首次从 main 创建 develop 并保留工作区未提交的改动，不自动提交、合并或推送。如果已有 develop 且当前在 main，先核对本地改动再切换。重复初始化不会覆盖已有分离工作区。所有后续命令均从原开发目录运行。
 
-| 相对开发目录的位置 | 用途 |
-|---|---|
-| `.` | Dev 代码，默认 develop，可继续开功能分支 |
-| `../myoj-stable/` | 从 v1.0.0 分离检出的 Git Worktree，默认部署本地发布标签；同版本修复另记录实际提交 |
-| `../myoj-runtime/{stable,dev}/config/` | 独立随机密钥、本地服务环境文件，禁止提交或分享 |
-| `../myoj-runtime/{stable,dev}/{postgres,redis}/` | Docker 绑定挂载的独立数据目录，子目录可能归容器用户所有 |
-| `../myoj-runtime/{stable,dev}/{testsets,cache}/` | 私有对象存储（含测试包和题面图片）和 Worker 缓存 |
-| `../myoj-runtime/{stable,dev}/{bin,logs,tmp,backups}/` | 二进制、日志、临时目录、快照 |
+| 相对开发目录的位置                                     | 用途                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `.`                                                    | Dev 代码，默认 develop，可继续开功能分支                                          |
+| `../myoj-stable/`                                      | 从 v1.0.0 分离检出的 Git Worktree，默认部署本地发布标签；同版本修复另记录实际提交 |
+| `../myoj-runtime/{stable,dev}/config/`                 | 独立随机密钥、本地服务环境文件，禁止提交或分享                                    |
+| `../myoj-runtime/{stable,dev}/{postgres,redis}/`       | Docker 绑定挂载的独立数据目录，子目录可能归容器用户所有                           |
+| `../myoj-runtime/{stable,dev}/{testsets,cache}/`       | 私有对象存储（含测试包和题面图片）和 Worker 缓存                                  |
+| `../myoj-runtime/{stable,dev}/{bin,logs,tmp,backups}/` | 二进制、日志、临时目录、快照                                                      |
 
 ## 2. 日常使用
 
-| 服务 | Stable | Dev |
-|---|---:|---:|
-| Web | [3000](http://127.0.0.1:3000) | [5173](http://127.0.0.1:5173) |
-| API | 8081 | 8080 |
-| PostgreSQL | 5433 | 15432 |
-| Redis | 6380 | 6379 |
-| go-judge | 5051 | 5050 |
-| 判题 cgroup 前缀 | myoj-stable-judge | myoj-dev-judge |
-| API / Worker 监控 | 9190 / 9191 | 9090 / 9091 |
-| Compose 项目 | myoj-stable | myoj-dev |
-| 登录 Cookie | modern_oj_session | modern_oj_dev_session |
+| 服务              |                        Stable |                           Dev |
+| ----------------- | ----------------------------: | ----------------------------: |
+| Web               | [3000](http://127.0.0.1:3000) | [5173](http://127.0.0.1:5173) |
+| API               |                          8081 |                          8080 |
+| PostgreSQL        |                          5433 |                         15432 |
+| Redis             |                          6380 |                          6379 |
+| go-judge          |                          5051 |                          5050 |
+| 判题 cgroup 前缀  |             myoj-stable-judge |                myoj-dev-judge |
+| API / Worker 监控 |                   9190 / 9191 |                   9090 / 9091 |
+| Compose 项目      |                   myoj-stable |                      myoj-dev |
+| 登录 Cookie       |             modern_oj_session |         modern_oj_dev_session |
 
 两个账号的用户名都是 admin。Stable 初始口令仅在本地查看 `../myoj-runtime/stable/config/admin.password`，登录后自行修改，文件只保存初始值。Dev 使用 `admin_dev_password`。在邀请码页面创建邀请。两个环境不要共用真实口令。
 
-| 操作 | 命令 |
-|---|---|
-| 查看环境 | `make env-status`、`make dev-status`、`make stable-status` |
-| 启动 | `make dev` 或 `make stable-up` |
-| 停止并保留数据 | `make dev-down` 或 `make stable-down` |
-| 重建并重启 | `make dev-restart` 或 `make stable-restart` |
-| 最近日志 | `make dev-logs` 或 `make stable-logs` |
-| 检查代码 | `make dev-check` |
-| Dev 可见性并发、实判、提交并发、重判和浏览器验收 | `make dev-verify`，先启动 Dev 并安装 Playwright 浏览器 |
-| 清理 Dev 冗余测试数据 | `make dev-prune`（仅 Dev，保留种子题、`VF001`、手工数据及 `P1001` 最近 99 条已完成提交） |
-| 归档并重置 Dev | `make dev-reset CONFIRM=dev` 后运行 `make dev` |
-| 停写并备份 Stable | `make stable-backup`，原先完整运行时会重新拉起服务 |
+| 操作                                             | 命令                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 查看环境                                         | `make env-status`、`make dev-status`、`make stable-status`                               |
+| 启动                                             | `make dev` 或 `make stable-up`                                                           |
+| 停止并保留数据                                   | `make dev-down` 或 `make stable-down`                                                    |
+| 重建并重启                                       | `make dev-restart` 或 `make stable-restart`                                              |
+| 最近日志                                         | `make dev-logs` 或 `make stable-logs`                                                    |
+| 检查代码                                         | `make dev-check`                                                                         |
+| Dev 可见性并发、实判、提交并发、重判和浏览器验收 | `make dev-verify`，先启动 Dev 并安装 Playwright 浏览器                                   |
+| 清理 Dev 冗余测试数据                            | `make dev-prune`（仅 Dev，保留种子题、`VF001`、手工数据及 `P1001` 最近 99 条已完成提交） |
+| 归档并重置 Dev                                   | `make dev-reset CONFIRM=dev` 后运行 `make dev`                                           |
+| 停写并备份 Stable                                | `make stable-backup`，原先完整运行时会重新拉起服务                                       |
 
 Web、API、Worker 和沙箱通过用户级 systemd 临时单元运行。关闭当前终端后可继续使用，完整注销或重启后需重新启动。数据库与 Redis 由 Compose 管理。Vite 可热更新，改 Go 代码或迁移后执行 `make dev-restart`。命令不读取根目录旧 `.env`，原有 `make migrate`、`dev-api`、`dev-db` 等单进程命令仍使用旧配置，不用于双环境。
 
@@ -69,6 +69,10 @@ Dev 重置会先停止服务、关闭容器，再将整个 Dev 数据目录改�
 - 点击「代码模板」可新增、编辑、删除模板。创建时填写**名称、提示词、语言和代码**；保存后在编辑器输入提示词，补全菜单显示模板**名称**，选择后替换已输入的提示词并插入完整代码。模板按账号隔离、按语言匹配，不会出现在另一种语言的补全中；名称和提示词最长均为 40 字符，提示词不可为空或在同语言重复，单个代码最长 64 KiB、每账号最多 50 个。读取失败或整份数据损坏时会拒绝写回，避免覆盖已有模板。旧版本没有提示词的模板会保留，需编辑补充提示词后才会出现在补全菜单。
 - 模板也只保存在当前浏览器 localStorage，不会上传服务器，也不会跨浏览器或设备同步；清除浏览器数据会一并清除。
 - C++ 使用 clang-format、Python 使用 Ruff 的浏览器 WASM 版本。格式化器及约 2.7 / 2.6 MiB WASM 仅在首次主动格式化时加载，源码始终在本机处理，题库首屏不加载这些资源。
+- 编辑器卡片内 gutter 与代码区统一使用 `--editor-bg` 底色；深浅色语法高亮与补全菜单选中态满足 WCAG AA 对比度，补全说明文字与模板名称分列显示。语言语法包网络加载失败时显示非阻断提示并提供「重试」，不影响纯文本编辑与手动格式化；`Ctrl/⌘+S` 只在题目页绑定保存回调的编辑器中触发格式化保存，标程验题等未绑定保存的编辑器按 `Ctrl/⌘+S` 不会静默改写源码。
+- 首页「继续未完草稿」卡片链接携带对应语言参数（`?lang=cpp20` 或 `?lang=python3`），打开题目时优先使用该草稿语言；非法 `lang` 参数回退到浏览器偏好语言。草稿除 350ms 自动保存外，在 `pagehide` 时同步落盘兜底。
+- 底部工具栏点击「运行样例」会立即发起运行并打开结果弹窗；若自定义输入超过 4 KiB，只打开弹窗提示修改而不发送请求。样例运行状态轮询由做题页统一持有，关闭弹窗后后台轮询仍继续，工具栏按钮在创建与运行阶段保持禁用。
+- 移动端首次切到「代码与提交」才懒加载挂载编辑器，之后来回切换「题面与样例 / 代码与提交」只隐藏不销毁编辑器，保留撤销历史与光标；移动端工具栏保持单行，运行/提交操作区吸底，390×844 首屏内可直接提交。模板代码输入框支持 `Tab` 插入 4 空格缩进。
 
 ## 题面图片
 
@@ -108,7 +112,6 @@ make stable-deploy VERSION=v1.0.6 REVISION="$(git rev-parse HEAD)"
 ### PostgreSQL 启动异常
 
 Dev 使用宿主机 15432 端口，容器内部仍为 5432。已有程序占用宿主机 5432 时无需停止它。PostgreSQL 18 的数据位于挂载根下的 `18/docker`。启动时控制器只调整当前用户拥有的挂载根为 0711，允许容器内数据库用户穿过该目录，外层私有目录仍为 0700。不要递归修改数据库目录权限。修复后直接重试 `make stable-up` 和 `make dev`，无需重新初始化或重置数据。
-
 
 ### 提交可见性回归
 
