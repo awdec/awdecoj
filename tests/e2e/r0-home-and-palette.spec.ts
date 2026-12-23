@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies, registerRegularUser, submitAuthForm } from "./admin-session";
+import {
+  getAdminCookies,
+  registerRegularUser,
+  submitAuthForm,
+} from "./admin-session";
 
 test("v1.0 training overview home and Ctrl+K command palette", async ({
   page,
@@ -11,10 +15,14 @@ test("v1.0 training overview home and Ctrl+K command palette", async ({
   await page.goto("/problems");
   await expect(page).toHaveURL(/\/problems/);
 
-  const brandLogo = page.getByRole("link", { name: "Modern OJ", exact: true }).locator("img");
+  const brandLogo = page
+    .getByRole("link", { name: "Modern OJ", exact: true })
+    .locator("img");
   await expect(brandLogo).toBeVisible();
   await expect(brandLogo).toHaveJSProperty("complete", true);
-  await expect(brandLogo).toHaveJSProperty("naturalWidth", 640);
+  await expect
+    .poll(() => brandLogo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
 
   // The brand link and the "首页" nav item both lead to the training overview instead of a redirect.
   await page

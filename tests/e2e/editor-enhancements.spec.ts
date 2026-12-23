@@ -38,12 +38,22 @@ async function acceptTypedCompletion(
   const completions = page.locator(".cm-tooltip-autocomplete");
   await expect(completions).toBeVisible();
   await expect(completions).toContainText(menuText);
-  await completions
-    .getByRole("option")
-    .filter({ hasText: menuText })
-    .first()
-    .click();
-  await expect(editor).toContainText(insertedText);
+  // WebKit 高负载时列表异步重绘可能吞掉第一次点击；仅在弹窗仍打开时重试点击，最终断言不放宽。
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await completions
+      .getByRole("option")
+      .filter({ hasText: menuText })
+      .first()
+      .click();
+    try {
+      await expect(editor).toContainText(insertedText, { timeout: 3_000 });
+      return;
+    } catch (error) {
+      if (attempt === 2 || !(await completions.isVisible())) {
+        throw error;
+      }
+    }
+  }
 }
 
 async function readStoredSource(page: Page, language: "cpp20" | "python3") {
