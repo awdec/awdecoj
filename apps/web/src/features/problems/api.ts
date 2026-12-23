@@ -53,6 +53,7 @@ export async function listProblems(
     items: matches.slice(start, start + params.pageSize),
     total: matches.length,
     totalPages: Math.max(1, Math.ceil(matches.length / params.pageSize)),
+    solvedCount: matches.filter((item) => item.userStatus === "SOLVED").length,
   };
 }
 

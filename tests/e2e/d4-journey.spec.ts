@@ -112,6 +112,9 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await expect(page.locator('p[aria-live="polite"]')).toContainText(
     "2 个筛选条件",
   );
+  await expect(page.locator('p[aria-live="polite"]')).toContainText(
+    /已通过 \d+ 道题/,
+  );
   await expect(page.locator('a[href^="/problems/"]')).toHaveCount(1);
   await expect(page.locator('a[href^="/problems/"]')).toContainText("P1008");
 

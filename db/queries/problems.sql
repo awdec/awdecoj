@@ -38,7 +38,9 @@ ORDER BY p.id
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: CountProblems :one
-SELECT count(*)::int
+SELECT
+    count(*)::int AS total,
+    count(*) FILTER (WHERE p.id = ANY(sqlc.arg(solved_ids)::bigint[]))::int AS solved_count
 FROM problems p
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'

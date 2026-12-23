@@ -199,6 +199,12 @@ function ProblemsPage() {
         <p className="text-xs text-muted-foreground" aria-live="polite">
           共 <span className="font-mono text-foreground">{problemsQuery.data?.total ?? 0}</span>{" "}
           道题
+          {problemsQuery.data?.solvedCount != null ? (
+            <>
+              {" · 已通过 "}
+              <span className="font-mono text-success">{problemsQuery.data.solvedCount}</span> 道题
+            </>
+          ) : null}
           {activeFilters > 0 ? ` · ${activeFilters} 个筛选条件` : ""}
         </p>
         <p className="text-xs text-muted-foreground">

@@ -15,7 +15,7 @@ var requiredComposeVarPattern = regexp.MustCompile(`\$\{([A-Z0-9_]+):\?`)
 var versionLdflagPattern = regexp.MustCompile(`internal/version\.Version=([0-9]+\.[0-9]+\.[0-9]+)`)
 
 // TestV1ReleaseConfigAndVersionParity guards production Compose, Nginx, Dockerfile,
-// GitHub Actions CI env variables, and 1.0.6 version alignment across services.
+// GitHub Actions CI env variables, and 1.0.7 version alignment across services.
 func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 	repoRoot, err := filepath.Abs("..")
 	if err != nil {
@@ -31,9 +31,9 @@ func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 		return string(raw)
 	}
 
-	// 1. Version 1.0.6 parity across Go, Web package.json, and OpenAPI contract.
-	if version.Version != "1.0.6" {
-		t.Fatalf("internal/version.Version = %q, want 1.0.6", version.Version)
+	// 1. Version 1.0.7 parity across Go, Web package.json, and OpenAPI contract.
+	if version.Version != "1.0.7" {
+		t.Fatalf("internal/version.Version = %q, want 1.0.7", version.Version)
 	}
 
 	var pkg struct {
@@ -121,9 +121,28 @@ func TestV1ReleaseConfigAndVersionParity(t *testing.T) {
 		"location = /metrics",
 		`location ~ ^/api/v1/admin/problems/[0-9]+/testsets$`,
 		"client_max_body_size 66m;",
+		"gzip_static on;",
+		"gzip_vary on;",
 	} {
 		if !strings.Contains(nginxConf, snippet) {
 			t.Errorf("infra/nginx/modern-oj.conf missing %q", snippet)
+		}
+	}
+
+	// 6. Multi-MiB formatter WASM is served precompressed from /assets/ only; API
+	// responses must never be compressed (BREACH-style secret leakage).
+	assetsBlock := nginxConf[strings.Index(nginxConf, "location /assets/"):]
+	assetsBlock = assetsBlock[:strings.Index(assetsBlock, "}")]
+	if !strings.Contains(assetsBlock, "gzip_static on;") {
+		t.Errorf("gzip_static must be scoped to location /assets/")
+	}
+	if regexp.MustCompile(`(?m)^\s*gzip\s+on;`).MatchString(nginxConf) {
+		t.Errorf("infra/nginx/modern-oj.conf must not enable dynamic gzip")
+	}
+	webDockerfile := readRepoFile("infra/Dockerfile.web")
+	for _, snippet := range []string{"dist/assets", "*.wasm", "gzip -9"} {
+		if !strings.Contains(webDockerfile, snippet) {
+			t.Errorf("infra/Dockerfile.web missing precompression snippet %q", snippet)
 		}
 	}
 }

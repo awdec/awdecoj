@@ -77,6 +77,7 @@ type ListProblemsParams struct {
 type ListProblemsResult struct {
 	Items            []ProblemSummary
 	Total            int
+	SolvedCount      int
 	Tags             []string
 	TagCounts        map[string]int
 	DifficultyCounts map[string]int

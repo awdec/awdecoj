@@ -12,35 +12,48 @@ import (
 )
 
 const countProblems = `-- name: CountProblems :one
-SELECT count(*)::int
+SELECT
+    count(*)::int AS total,
+    count(*) FILTER (WHERE p.id = ANY($1::bigint[]))::int AS solved_count
 FROM problems p
 WHERE p.published = TRUE
   AND p.visibility = 'PUBLIC'
   AND (
-    $1::text = ''
-    OR p.code ILIKE '%' || $1::text || '%' ESCAPE '\'
-    OR p.title ILIKE '%' || $1::text || '%' ESCAPE '\'
-    OR p.slug ILIKE '%' || $1::text || '%' ESCAPE '\'
+    $2::text = ''
+    OR p.code ILIKE '%' || $2::text || '%' ESCAPE '\'
+    OR p.title ILIKE '%' || $2::text || '%' ESCAPE '\'
+    OR p.slug ILIKE '%' || $2::text || '%' ESCAPE '\'
     OR EXISTS (
       SELECT 1 FROM unnest(p.tags) AS tag
-      WHERE tag ILIKE '%' || $1::text || '%' ESCAPE '\'
+      WHERE tag ILIKE '%' || $2::text || '%' ESCAPE '\'
     )
   )
-  AND ($2::text = '' OR p.difficulty = $2::text)
-  AND p.tags @> $3::text[]
+  AND ($3::text = '' OR p.difficulty = $3::text)
+  AND p.tags @> $4::text[]
 `
 
 type CountProblemsParams struct {
+	SolvedIds  []int64  `json:"solved_ids"`
 	Query      string   `json:"query"`
 	Difficulty string   `json:"difficulty"`
 	Tags       []string `json:"tags"`
 }
 
-func (q *Queries) CountProblems(ctx context.Context, arg CountProblemsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countProblems, arg.Query, arg.Difficulty, arg.Tags)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type CountProblemsRow struct {
+	Total       int32 `json:"total"`
+	SolvedCount int32 `json:"solved_count"`
+}
+
+func (q *Queries) CountProblems(ctx context.Context, arg CountProblemsParams) (CountProblemsRow, error) {
+	row := q.db.QueryRow(ctx, countProblems,
+		arg.SolvedIds,
+		arg.Query,
+		arg.Difficulty,
+		arg.Tags,
+	)
+	var i CountProblemsRow
+	err := row.Scan(&i.Total, &i.SolvedCount)
+	return i, err
 }
 
 const countProblemsByDifficulty = `-- name: CountProblemsByDifficulty :many

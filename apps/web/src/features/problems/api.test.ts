@@ -22,6 +22,7 @@ describe("problem API client", () => {
       pageSize: 6,
       total: 0,
       totalPages: 1,
+      solvedCount: 0,
       tags: [],
       appliedTags: ["BFS", "图论"],
       difficultyCounts: { easy: 0, medium: 0, hard: 0 },
@@ -52,6 +53,7 @@ describe("problem API client", () => {
   it("filters the entire legacy result before paginating multiple tags", async () => {
     const items = Array.from({ length: 8 }, (_, i) => ({
       tags: i === 7 ? ["图论", "BFS"] : ["图论"],
+      userStatus: i === 7 ? "SOLVED" : "UNTRIED",
     }));
     vi.stubGlobal(
       "fetch",
@@ -67,7 +69,7 @@ describe("problem API client", () => {
       page: 1,
       pageSize: 6,
     });
-    expect(result).toMatchObject({ items: [items[7]], total: 1, totalPages: 1 });
+    expect(result).toMatchObject({ items: [items[7]], total: 1, totalPages: 1, solvedCount: 1 });
   });
 
   it("omits empty filters", async () => {

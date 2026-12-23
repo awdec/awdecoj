@@ -6,7 +6,7 @@
 2. `ToDoList/modern_oj_v0_2_spec.md`（V0.2 实施规格，已完成）
 3. `ToDoList/modern_oj_demo_v0_1_spec.md`（Demo V0.1 基线规格，已完成）
 4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
-5. `docs/RELEASE_V1_0_6.md`、`docs/RELEASE_V1_0_5.md`、`docs/RELEASE_V1_0_4.md`、`docs/RELEASE_V1_0_3.md`、`docs/RELEASE_V1_0_1.md`、`docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
+5. `docs/RELEASE_V1_0_7.md`、`docs/RELEASE_V1_0_6.md`、`docs/RELEASE_V1_0_5.md`、`docs/RELEASE_V1_0_4.md`、`docs/RELEASE_V1_0_3.md`、`docs/RELEASE_V1_0_1.md`、`docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
 
 ## 本机 Stable 与 Dev
 
@@ -18,7 +18,7 @@
 
 ## 当前阶段
 
-Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）**、**V0.5（H0–H4）** 与首个正式大版本 **V1.0（R0–R4，`v1.0.0`）** 均已完成验收，当前发布基线为 **V1.0.6（`v1.0.6`）**，**V1.1 暂停**：
+Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）**、**V0.5（H0–H4）** 与首个正式大版本 **V1.0（R0–R4，`v1.0.0`）** 均已完成验收，当前发布基线为 **V1.0.7（`v1.0.7`）**，**V1.1 暂停**：
 - **V0.3（F0–F4，已完成）**：全站登录门禁（未登录一律拦截至 `/login`）、邀请码注册（邮箱选填）、可吊销会话、历史匿名提交统一归档至 `admin`、RBAC + 审计日志、个人主页
 - **V0.4（G0–G4，已完成）**：S3/MinIO 与本地 `file://` 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目不可变版本化、可视化出题工作台 `/admin/problems` 与 `go-judge` 标程验题（详见 `docs/RELEASE_V0_4.md`）
 - **V0.5（H0–H4，已完成）**：Outbox + Redis Streams 分级队列（`contest > realtime > rejudge`）、单条/整题重判、历次评测留痕 `judge_attempts`、`float_eps` 比较器、`/admin/rejudge` 与 `/admin/system`（详见 `docs/RELEASE_V0_5.md`）
@@ -28,7 +28,8 @@ Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F
 - **V1.0.3（`v1.0.3`）**：做题页桌面端编辑器列吸附、题面随页面滚动、矮视口下提交按钮保持可见，移动端布局不变（详见 `docs/RELEASE_V1_0_3.md` 与 `report/2026-12-22/v1_0_3_stable_verification.md`）
 - **V1.0.4（`v1.0.4`）**：做题页桌面端整页不滚动、左侧题面独立滚动，右侧编辑器与上方时空限制从分隔条起固定；极矮视口仅编辑器区域滚动，移动端布局不变（详见 `docs/RELEASE_V1_0_4.md` 与 `report/2026-12-22/v1_0_4_stable_verification.md`）
 - **V1.0.5（`v1.0.5`）**：题库列表改为内联自适应题号胶囊与左侧三态圆圈图标（移除重复「已通过/尝试中」文案）、移除做题页分栏提示小字，每日提交配额按角色分级（普通用户 200 / 出题人 500 / 管理员 2000）（详见 `docs/RELEASE_V1_0_5.md` 与 `report/2026-12-22/v1_0_5_stable_verification.md`）
-- **V1.0.6（当前基线 · `v1.0.6`）**：标签按来源/年份/算法采用黄/蓝/绿色，保留 ECNU 年份与来源标签并移除当前题面「题目来源」；编辑器增加竞赛补全、Ctrl/⌘+S 的 WASM 格式化与草稿保存及浏览器本机自定义模板；题库移除重复筛选芯片和页码文字；提交记录改为九列对齐表格并增加提交用户列、详情标识与用户名搜索；修复 dev-prune 对 cases 对象的保留（详见 `docs/RELEASE_V1_0_6.md` 与 `report/2026-12-22/v1_0_6_stable_verification.md`）
+- **V1.0.6（`v1.0.6`）**：标签按来源/年份/算法采用黄/蓝/绿色，保留 ECNU 年份与来源标签并移除当前题面「题目来源」；编辑器增加竞赛补全、Ctrl/⌘+S 的 WASM 格式化与草稿保存及浏览器本机自定义模板；题库移除重复筛选芯片和页码文字；提交记录改为九列对齐表格并增加提交用户列、详情标识与用户名搜索；修复 dev-prune 对 cases 对象的保留（详见 `docs/RELEASE_V1_0_6.md` 与 `report/2026-12-22/v1_0_6_stable_verification.md`）
+- **V1.0.7（当前基线 · `v1.0.7` · V1.1 前收官版）**：统一 Modern M 品牌图标与做题页编辑器视觉/高频交互修复（补全提示词替换、模板与保存队列竞态修复、移动端懒加载与吸底操作区等），增加 WASM 等静态资源预压缩与 `gzip_static` 按需分发、格式化器按焦点/悬停/切换语言预热、`Ctrl/⌘+S` 格式化后保持光标位置与单步撤销，以及题库筛选摘要展示当前筛选结果已通过题数（`solvedCount`）（详见 `docs/RELEASE_V1_0_7.md` 与 `report/2026-12-23/v1_0_7_stable_verification.md`）
 - **V1.1（下一阶段，当前暂停）**：ICPC 比赛系统与封榜榜单（已在 V0.4/V0.5 预留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 优先级与重判观察者钩子）
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。

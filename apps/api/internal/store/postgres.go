@@ -112,7 +112,39 @@ func (p *Postgres) ListProblems(
 		filterTags = []string{}
 	}
 
-	total, err := p.q.CountProblems(ctx, sqldb.CountProblemsParams{
+	progressByProblem := map[int64]string{}
+	solvedIDs := []int64{}
+	if params.UserID != uuid.Nil {
+		progressRows, progErr := p.q.ListProblemProgressForUser(ctx, params.UserID)
+		if progErr != nil {
+			return ListProblemsResult{}, fmt.Errorf("list problem progress: %w", progErr)
+		}
+		for _, pr := range progressRows {
+			if pr.Solved {
+				progressByProblem[pr.ProblemID] = UserStatusSolved
+				solvedIDs = append(solvedIDs, pr.ProblemID)
+			} else {
+				progressByProblem[pr.ProblemID] = UserStatusAttempted
+			}
+		}
+	} else if params.SessionTokenHash != "" {
+		progressRows, progErr := p.q.ListProblemProgressForSession(ctx, params.SessionTokenHash)
+		if progErr != nil {
+			return ListProblemsResult{}, fmt.Errorf("list problem progress: %w", progErr)
+		}
+		for _, pr := range progressRows {
+			if pr.Solved {
+				progressByProblem[pr.ProblemID] = UserStatusSolved
+				solvedIDs = append(solvedIDs, pr.ProblemID)
+			} else {
+				progressByProblem[pr.ProblemID] = UserStatusAttempted
+			}
+		}
+	}
+
+	// 与 total 共用一次聚合查询，保证筛选口径完全一致且不增加数据库往返。
+	summaryCounts, err := p.q.CountProblems(ctx, sqldb.CountProblemsParams{
+		SolvedIds:  solvedIDs,
 		Query:      query,
 		Difficulty: difficulty,
 		Tags:       filterTags,
@@ -154,33 +186,6 @@ func (p *Postgres) ListProblems(
 		counts[row.Difficulty] = int(row.Count)
 	}
 
-	progressByProblem := map[int64]string{}
-	if params.UserID != uuid.Nil {
-		progressRows, progErr := p.q.ListProblemProgressForUser(ctx, params.UserID)
-		if progErr != nil {
-			return ListProblemsResult{}, fmt.Errorf("list problem progress: %w", progErr)
-		}
-		for _, pr := range progressRows {
-			if pr.Solved {
-				progressByProblem[pr.ProblemID] = UserStatusSolved
-			} else {
-				progressByProblem[pr.ProblemID] = UserStatusAttempted
-			}
-		}
-	} else if params.SessionTokenHash != "" {
-		progressRows, progErr := p.q.ListProblemProgressForSession(ctx, params.SessionTokenHash)
-		if progErr != nil {
-			return ListProblemsResult{}, fmt.Errorf("list problem progress: %w", progErr)
-		}
-		for _, pr := range progressRows {
-			if pr.Solved {
-				progressByProblem[pr.ProblemID] = UserStatusSolved
-			} else {
-				progressByProblem[pr.ProblemID] = UserStatusAttempted
-			}
-		}
-	}
-
 	items := make([]ProblemSummary, 0, len(rows))
 	for _, row := range rows {
 		userStatus, ok := progressByProblem[row.ID]
@@ -203,7 +208,8 @@ func (p *Postgres) ListProblems(
 
 	return ListProblemsResult{
 		Items:            items,
-		Total:            int(total),
+		Total:            int(summaryCounts.Total),
+		SolvedCount:      int(summaryCounts.SolvedCount),
 		Tags:             tags,
 		TagCounts:        tagCounts,
 		DifficultyCounts: counts,

@@ -165,6 +165,7 @@ func TestListProblems(t *testing.T) {
 				SampleCount:   1,
 			}},
 			Total:            8,
+			SolvedCount:      3,
 			Tags:             []string{"入门", "数学"},
 			TagCounts:        map[string]int{"入门": 5, "数学": 3},
 			DifficultyCounts: map[string]int{"easy": 4, "medium": 2, "hard": 2},
@@ -193,7 +194,7 @@ func TestListProblems(t *testing.T) {
 	if err := json.NewDecoder(recorder.Body).Decode(&body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.Total != 8 || body.TotalPages != 2 || body.Page != 2 || body.PageSize != 6 {
+	if body.Total != 8 || body.TotalPages != 2 || body.SolvedCount != 3 || body.Page != 2 || body.PageSize != 6 {
 		t.Errorf("pagination response = %+v", body)
 	}
 	if len(body.Items) != 1 || body.Items[0].Code != "P1001" {

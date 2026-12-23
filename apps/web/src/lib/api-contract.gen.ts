@@ -179,6 +179,7 @@ export interface components {
       pageSize: number;
       total: number;
       totalPages: number;
+      solvedCount: number;
       tags: string[];
       appliedTags: string[];
       tagCounts: Record<string, number>;

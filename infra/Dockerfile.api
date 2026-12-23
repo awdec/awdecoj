@@ -4,11 +4,11 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.6" -o /out/api ./apps/api/cmd/api && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.6" -o /out/migrate ./apps/api/cmd/migrate && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.6" -o /out/testset-archive ./apps/api/cmd/testset-archive && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.6" -o /out/admin-bootstrap ./apps/api/cmd/admin-bootstrap && \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.6" -o /out/backup-tool ./apps/api/cmd/backup-tool
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.7" -o /out/api ./apps/api/cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.7" -o /out/migrate ./apps/api/cmd/migrate && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.7" -o /out/testset-archive ./apps/api/cmd/testset-archive && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.7" -o /out/admin-bootstrap ./apps/api/cmd/admin-bootstrap && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/awdec/modern-oj/internal/version.Version=1.0.7" -o /out/backup-tool ./apps/api/cmd/backup-tool
 
 FROM alpine:3.21
 RUN adduser -D -u 65532 oj && apk add --no-cache ca-certificates

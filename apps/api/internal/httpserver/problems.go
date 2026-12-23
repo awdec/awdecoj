@@ -38,6 +38,7 @@ type listProblemsResponse struct {
 	PageSize         int               `json:"pageSize"`
 	Total            int               `json:"total"`
 	TotalPages       int               `json:"totalPages"`
+	SolvedCount      int               `json:"solvedCount"`
 	Tags             []string          `json:"tags"`
 	AppliedTags      []string          `json:"appliedTags"`
 	TagCounts        map[string]int    `json:"tagCounts"`
@@ -161,6 +162,7 @@ func (s *Server) handleListProblems(w http.ResponseWriter, r *http.Request) {
 		PageSize:         pageSize,
 		Total:            result.Total,
 		TotalPages:       totalPages,
+		SolvedCount:      result.SolvedCount,
 		Tags:             result.Tags,
 		AppliedTags:      tags,
 		TagCounts:        result.TagCounts,

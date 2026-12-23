@@ -95,6 +95,7 @@ func TestRouterAndResponsesMatchOpenAPIContract(t *testing.T) {
 				UserStatus:    "SOLVED",
 			}},
 			Total:            1,
+			SolvedCount:      1,
 			Tags:             []string{"入门"},
 			TagCounts:        map[string]int{"入门": 1},
 			DifficultyCounts: map[string]int{"easy": 1, "medium": 0, "hard": 0},
