@@ -39,7 +39,14 @@
 
 ## 3. 本机 Stable 发布与验收
 
-Stable 部署执行后的精确提交哈希、发布前备份快照、goose 迁移版本与页面/真实提交验收结果，记录于 `report/2026-12-24/` 下的 Stable 验收报告及本文件的部署后更新。
+- 执行 `make stable-deploy VERSION=v1.1.0` 退出 0；发布标签提交 `c6b3635c28225e864f33c4967ebc79d698ab198f`，`../myoj-stable` 为干净的分离 HEAD，精确指向该提交，`release`/`release-revision` 记录一致。
+- 发布前快照：`../myoj-runtime/stable/backups/1798046238812777373`，`sha256sum -c SHA256SUMS` 三项全部通过，快照 `revision` 为升级前的 `fa76708`；旧快照已按 3 份上限自动轮换。
+- 数据库 goose 从 `13` 升至 `15`（`00014_user_avatar.sql`、`00015_judge_modes.sql` 均成功），`users` 与 `submissions` 表属主已自动转为 `oj_migrator`。
+- `:3000` 与 `:8081` 的 `/api/v1/healthz` 均返回 `"version":"1.1.0"`，`/readyz` 数据库就绪，`/favicon.svg` 返回 HTTP 200。
+- 管理员登录 200，登出 204 且旧会话返回 401；主页 `stats` 在带/不带 `judgeMode` 时完全一致。
+- Stable 真实沙箱提交 P1001：ICPC AC 返回 `passedCount=null`、`score=null`、0 条明细；IOI AC 返回 `score=100`、`passedCount=6`、6 条明细。
+- Chromium 实测 `/users/admin` 显示胶囊开关、`/submissions` 显示赛制徽标、`/admin/invitations` 无纵向滚动条。
+- 详细执行记录：[`report/2026-12-24/v1_1_0_stable_verification.md`](../report/2026-12-24/v1_1_0_stable_verification.md)。
 
 ## 4. 回退与未纳入范围说明
 
