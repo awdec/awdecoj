@@ -11,8 +11,14 @@ import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/use-auth";
 import { listSubmissions } from "@/features/submissions/api";
+import { JudgeModeBadge } from "@/features/submissions/judge-mode-badge";
 import { isTerminalSubmissionStatus } from "@/features/submissions/queries";
-import { languageLabels, type Language, type Verdict } from "@/features/submissions/types";
+import {
+  languageLabels,
+  submissionStatusLabels,
+  type Language,
+  type Verdict,
+} from "@/features/submissions/types";
 import { VerdictBadge } from "@/features/submissions/verdict-badge";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
@@ -209,7 +215,7 @@ function SubmissionsPage() {
                 <col className="w-28" />
                 <col />
                 <col className="w-40" />
-                <col className="w-24" />
+                <col className="w-36" />
                 <col className="w-20" />
                 <col className="w-20" />
                 <col className="w-24" />
@@ -259,7 +265,7 @@ function SubmissionsPage() {
                       ) : (
                         <Badge variant="secondary" className="gap-1 px-2 text-[10px]">
                           <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
-                          {item.status}
+                          {submissionStatusLabels[item.status] ?? item.status}
                         </Badge>
                       )}
                     </td>
@@ -282,12 +288,17 @@ function SubmissionsPage() {
                       </span>
                     </td>
                     <td className="px-3 py-3 align-middle">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {languageLabels[item.language]}
-                      </Badge>
+                      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {languageLabels[item.language]}
+                        </Badge>
+                        <JudgeModeBadge mode={item.judgeMode} />
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right font-mono whitespace-nowrap text-muted-foreground align-middle">
-                      {item.passedCount}/{item.totalCount}
+                      {item.judgeMode === "ioi" && item.passedCount !== null
+                        ? `${item.passedCount}/${item.totalCount}`
+                        : "—"}
                     </td>
                     <td className="px-3 py-3 text-right font-mono whitespace-nowrap text-muted-foreground align-middle">
                       {item.timeMs === null ? "—" : `${item.timeMs} ms`}

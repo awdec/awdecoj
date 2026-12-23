@@ -1,15 +1,15 @@
 -- name: GetUserByUsername :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE username = sqlc.arg(username);
 
 -- name: GetUserByID :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE id = sqlc.arg(id);
 
 -- name: GetUserByEmail :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE lower(email) = lower(sqlc.arg(email));
 
@@ -28,16 +28,17 @@ VALUES (
     'ACTIVE',
     sqlc.narg(invite_code_id)
 )
-RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at;
+RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id;
 
 -- name: UpdateUserProfile :one
 UPDATE users
 SET display_name = sqlc.arg(display_name),
     email = sqlc.narg(email),
     bio = sqlc.arg(bio),
+    avatar_id = COALESCE(sqlc.narg(avatar_id)::smallint, avatar_id),
     updated_at = now()
 WHERE id = sqlc.arg(id)
-RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at;
+RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id;
 
 -- name: UpdateUserPassword :execrows
 UPDATE users
@@ -52,7 +53,7 @@ SET status = sqlc.arg(status),
 WHERE id = sqlc.arg(id);
 
 -- name: ListUsers :many
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 ORDER BY created_at DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
@@ -192,11 +193,16 @@ GROUP BY s.problem_id;
 -- name: GetUserProfileStats :one
 SELECT
     count(*)::int AS total_submissions,
-    count(*) FILTER (WHERE verdict = 'AC')::int AS accepted_submissions,
-    count(DISTINCT problem_id) FILTER (WHERE verdict = 'AC')::int AS solved_problems,
-    count(DISTINCT problem_id)::int AS attempted_problems
-FROM submissions
-WHERE user_id = sqlc.arg(user_id);
+    count(*) FILTER (WHERE s.verdict = 'AC')::int AS accepted_submissions,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC')::int AS solved_problems,
+    count(DISTINCT s.problem_id)::int AS attempted_problems,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'easy')::int AS solved_easy,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'medium')::int AS solved_medium,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'hard')::int AS solved_hard
+FROM submissions s
+LEFT JOIN problems p ON p.id = s.problem_id
+WHERE s.user_id = sqlc.arg(user_id)
+  AND (sqlc.arg(judge_mode)::text = '' OR s.judge_mode = sqlc.arg(judge_mode)::text);
 
 -- name: ListUserLanguageStats :many
 SELECT language, count(*)::int AS count
@@ -226,7 +232,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -237,6 +245,7 @@ FROM submissions s
 JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
+  AND (sqlc.arg(judge_mode)::text = '' OR s.judge_mode = sqlc.arg(judge_mode)::text)
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT sqlc.arg(row_limit)::int;
 
@@ -251,7 +260,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -292,7 +303,9 @@ SELECT
     s.source_code,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -342,6 +355,7 @@ WHERE user_id = sqlc.arg(user_id)
 INSERT INTO submissions (
     problem_id,
     language,
+    judge_mode,
     source_code,
     user_id,
     session_token_hash,
@@ -353,6 +367,7 @@ INSERT INTO submissions (
 SELECT
     p.id,
     sqlc.arg(language),
+    COALESCE(NULLIF(sqlc.arg(judge_mode)::text, ''), 'icpc'),
     sqlc.arg(source_code),
     sqlc.arg(user_id),
     '',

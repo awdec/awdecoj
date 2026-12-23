@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSubmission, listSubmissions } from "./api";
-import { languageLabels, type Language, type Verdict } from "./types";
+import { formatScore } from "./format-score";
+import { JudgeModeBadge } from "./judge-mode-badge";
+import { languageLabels, submissionStatusLabels, type Language, type Verdict } from "./types";
 import { VerdictBadge } from "./verdict-badge";
 
 const PAGE_SIZE = 5;
@@ -118,15 +120,23 @@ export function ProblemSubmissionsPanel({
                     ) : (
                       <Badge variant="secondary" className="gap-1">
                         <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
-                        {item.status}
+                        {submissionStatusLabels[item.status] ?? item.status}
                       </Badge>
                     )}
+                    <JudgeModeBadge mode={item.judgeMode} />
                     <Badge variant="outline" className="font-mono text-[10px]">
                       {languageLabels[item.language]}
                     </Badge>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {item.passedCount}/{item.totalCount}
-                    </span>
+                    {item.judgeMode === "ioi" ? (
+                      <>
+                        <span className="font-mono text-[11px] font-semibold text-primary">
+                          {formatScore(item.score)} 分
+                        </span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          通过 {item.passedCount ?? 0}/{item.totalCount}
+                        </span>
+                      </>
+                    ) : null}
                     {item.timeMs !== null ? (
                       <span className="font-mono text-[11px] text-muted-foreground">
                         {item.timeMs} ms

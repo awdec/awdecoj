@@ -25,7 +25,13 @@ const (
 	maxSourceBytes  = 64 * 1024
 	languageCpp20   = "cpp20"
 	languagePython3 = "python3"
+	judgeModeICPC   = "icpc"
+	judgeModeIOI    = "ioi"
 )
+
+func isSupportedJudgeMode(mode string) bool {
+	return mode == judgeModeICPC || mode == judgeModeIOI
+}
 
 func isSupportedLanguage(language string) bool {
 	return language == languageCpp20 || language == languagePython3
@@ -34,6 +40,7 @@ func isSupportedLanguage(language string) bool {
 type createSubmissionRequest struct {
 	ProblemID  int64  `json:"problemId"`
 	Language   string `json:"language"`
+	JudgeMode  string `json:"judgeMode"`
 	SourceCode string `json:"sourceCode"`
 }
 
@@ -65,7 +72,9 @@ type submissionResponse struct {
 	SourceCode      string                         `json:"sourceCode"`
 	Status          string                         `json:"status"`
 	Verdict         *string                        `json:"verdict"`
-	PassedCount     int32                          `json:"passedCount"`
+	JudgeMode       string                         `json:"judgeMode"`
+	PassedCount     *int32                         `json:"passedCount"`
+	Score           *float64                       `json:"score"`
 	TotalCount      int32                          `json:"totalCount"`
 	CurrentCase     int32                          `json:"currentCase"`
 	TimeMs          *int32                         `json:"timeMs"`
@@ -84,7 +93,9 @@ type submissionListItemResponse struct {
 	Language    string            `json:"language"`
 	Status      string            `json:"status"`
 	Verdict     *string           `json:"verdict"`
-	PassedCount int32             `json:"passedCount"`
+	JudgeMode   string            `json:"judgeMode"`
+	PassedCount *int32            `json:"passedCount"`
+	Score       *float64          `json:"score"`
 	TotalCount  int32             `json:"totalCount"`
 	CurrentCase int32             `json:"currentCase"`
 	TimeMs      *int32            `json:"timeMs"`
@@ -205,7 +216,9 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 			Language:    row.Language,
 			Status:      row.Status,
 			Verdict:     row.Verdict,
+			JudgeMode:   row.JudgeMode,
 			PassedCount: row.PassedCount,
+			Score:       row.Score,
 			TotalCount:  row.TotalCount,
 			CurrentCase: row.CurrentCase,
 			TimeMs:      row.TimeMs,
@@ -280,6 +293,13 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid_language", "language must be cpp20 or python3")
 		return
 	}
+	if request.JudgeMode == "" {
+		request.JudgeMode = judgeModeICPC
+	}
+	if !isSupportedJudgeMode(request.JudgeMode) {
+		writeError(w, http.StatusBadRequest, "invalid_judge_mode", "judgeMode must be icpc or ioi")
+		return
+	}
 	if strings.TrimSpace(request.SourceCode) == "" {
 		writeError(w, http.StatusBadRequest, "empty_source", "sourceCode must not be empty")
 		return
@@ -300,6 +320,7 @@ func (s *Server) handleCreateSubmission(w http.ResponseWriter, r *http.Request) 
 	submission, err := s.store.CreateSubmissionForUser(r.Context(), store.CreateSubmissionForUserParams{
 		ProblemID:   request.ProblemID,
 		Language:    request.Language,
+		JudgeMode:   request.JudgeMode,
 		SourceCode:  request.SourceCode,
 		UserID:      user.ID,
 		MaxInFlight: s.submitMaxInFlight,
@@ -352,14 +373,22 @@ func (s *Server) handleGetSubmission(w http.ResponseWriter, r *http.Request) {
 	}
 
 	testResults := make([]submissionTestResultResponse, 0, len(submission.TestResults))
-	for _, item := range submission.TestResults {
-		testResults = append(testResults, submissionTestResultResponse{
-			Ordinal:  item.Ordinal,
-			IsSample: item.IsSample,
-			Verdict:  item.Verdict,
-			TimeMs:   item.TimeMs,
-			MemoryKb: item.MemoryKb,
-		})
+	passedCount := submission.PassedCount
+	score := submission.Score
+	// ICPC 只反馈答题状态，即便历史行存有逐点结果也不在详情接口返回。
+	if submission.JudgeMode != judgeModeICPC {
+		for _, item := range submission.TestResults {
+			testResults = append(testResults, submissionTestResultResponse{
+				Ordinal:  item.Ordinal,
+				IsSample: item.IsSample,
+				Verdict:  item.Verdict,
+				TimeMs:   item.TimeMs,
+				MemoryKb: item.MemoryKb,
+			})
+		}
+	} else {
+		passedCount = nil
+		score = nil
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
@@ -376,7 +405,9 @@ func (s *Server) handleGetSubmission(w http.ResponseWriter, r *http.Request) {
 		SourceCode:      submission.SourceCode,
 		Status:          submission.Status,
 		Verdict:         submission.Verdict,
-		PassedCount:     submission.PassedCount,
+		JudgeMode:       submission.JudgeMode,
+		PassedCount:     passedCount,
+		Score:           score,
 		TotalCount:      submission.TotalCount,
 		CurrentCase:     submission.CurrentCase,
 		TimeMs:          submission.TimeMs,

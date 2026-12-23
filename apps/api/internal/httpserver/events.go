@@ -130,11 +130,15 @@ func (s *Server) handleSubmissionEvents(w http.ResponseWriter, r *http.Request) 
 }
 
 func toSubmissionEvent(sub store.Submission) redisclient.SubmissionEvent {
+	var passedCount int32
+	if sub.PassedCount != nil {
+		passedCount = *sub.PassedCount
+	}
 	return redisclient.SubmissionEvent{
 		SubmissionID: sub.ID,
 		Status:       sub.Status,
 		Verdict:      sub.Verdict,
-		PassedCount:  sub.PassedCount,
+		PassedCount:  passedCount,
 		TotalCount:   sub.TotalCount,
 		CurrentCase:  sub.CurrentCase,
 		TimeMs:       sub.TimeMs,

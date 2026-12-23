@@ -1,4 +1,4 @@
-import type { Language } from "@/features/submissions/types";
+import type { JudgeMode, Language } from "@/features/submissions/types";
 
 export const MIN_FONT_SIZE = 12;
 export const MAX_FONT_SIZE = 20;
@@ -68,6 +68,32 @@ export function savePreferredLanguage(
 ): void {
   try {
     (storage ?? window.localStorage).setItem(key, language);
+  } catch {
+    // Best-effort persistence.
+  }
+}
+
+export const JUDGE_MODE_STORAGE_KEY = "modern-oj:editor-judge-mode";
+
+export function loadPreferredJudgeMode(
+  storage?: Pick<Storage, "getItem">,
+  key = JUDGE_MODE_STORAGE_KEY,
+): JudgeMode {
+  try {
+    const raw = (storage ?? window.localStorage).getItem(key);
+    return raw === "ioi" ? "ioi" : "icpc";
+  } catch {
+    return "icpc";
+  }
+}
+
+export function savePreferredJudgeMode(
+  mode: JudgeMode,
+  storage?: Pick<Storage, "setItem">,
+  key = JUDGE_MODE_STORAGE_KEY,
+): void {
+  try {
+    (storage ?? window.localStorage).setItem(key, mode);
   } catch {
     // Best-effort persistence.
   }

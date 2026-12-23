@@ -270,6 +270,7 @@ func process(
 
 	outcome, judgeErr := runner.RunSubmission(judgeCtx, judgeClient, runner.RunParams{
 		Language:      claimed.Language,
+		JudgeMode:     claimed.JudgeMode,
 		SourceCode:    claimed.SourceCode,
 		TestCases:     toRunnerTests(cached.Cases),
 		TimeLimitMs:   claimed.TimeLimitMs,
@@ -323,12 +324,19 @@ func process(
 	defer cancelFinish()
 
 	envVersion := fmt.Sprintf("go-judge-%s/%s", judgeBuildVersion, claimed.Language)
+	var passedPtr *int32
+	if claimed.JudgeMode != runner.JudgeModeICPC {
+		passedVal := outcome.PassedCount
+		passedPtr = &passedVal
+	}
 	finished, err := dataStore.Finish(finishCtx, store.FinishParams{
 		ID:              claimed.ID,
 		ClaimToken:      claimed.ClaimToken,
 		Verdict:         outcome.Verdict,
-		PassedCount:     outcome.PassedCount,
+		PassedCount:     passedPtr,
+		Score:           outcome.Score,
 		TotalCount:      outcome.TotalCount,
+		CurrentCase:     outcome.ExecutedCount,
 		TimeMs:          outcome.TimeMs,
 		MemoryKb:        outcome.MemoryKb,
 		CompileLog:      outcome.CompileLog,

@@ -135,7 +135,11 @@ test("problem list, draft, real AC submission and session isolation", async ({
   const layout = () =>
     status.evaluate((bar) => {
       const button = bar.querySelector("button")!;
-      return [bar.getBoundingClientRect().height, button.offsetLeft, button.offsetTop];
+      return [
+        bar.getBoundingClientRect().height,
+        button.offsetLeft,
+        button.offsetTop,
+      ];
     });
   await expect(toggle).toBeVisible();
   const before = await layout();
@@ -173,16 +177,21 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await page.reload();
   await expect(page.locator(".cm-content")).toContainText("e2e-d4-marker");
 
+  await page
+    .getByRole("group", { name: "提交赛制" })
+    .getByRole("button", { name: "ICPC" })
+    .click();
   await page.getByRole("button", { name: "提交代码" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "提交判题结果" }),
-  ).toBeVisible();
-  await expect(page.getByText("6/6", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.locator("body")).toContainText("AC");
-  await expect(page.locator("body")).toContainText("已完成");
-  await expect(page.getByLabel("测试点明细")).toBeVisible();
+  const icpcDialog = page.getByRole("dialog", { name: "提交判题结果" });
+  await expect(icpcDialog).toBeVisible();
+  await expect(icpcDialog).toContainText("AC", { timeout: 30_000 });
+  await expect(icpcDialog).toContainText("已完成");
+  await expect(icpcDialog).toContainText("ICPC");
+  await expect(icpcDialog.getByText("通过测试点", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("6/6", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("测试点明细")).toHaveCount(0);
 
   await expectProductCopy(page);
   const detailHref = await page
@@ -192,15 +201,11 @@ test("problem list, draft, real AC submission and session isolation", async ({
   await page.getByRole("link", { name: "查看提交详情" }).click();
   await expect(page.getByRole("heading", { name: "提交详情" })).toBeVisible();
   await expect(page.locator("body")).toContainText("AC");
-  await expect(page.getByLabel("测试点明细")).toContainText("#6");
+  await expect(page.getByLabel("测试点明细")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(
     new URL(page.url()).pathname.split("/").at(-1) ?? "",
   );
-  await expect(
-    page.getByText(
-      /提交编号/,
-    ),
-  ).toHaveCount(0);
+  await expect(page.getByText(/提交编号/)).toHaveCount(0);
   await expect(page.locator("body")).toContainText("e2e-d4-marker");
 
   await expectProductCopy(page);
@@ -239,10 +244,15 @@ test("v0.2 python3 sample run, submission history, code restore and solved badge
   await page.keyboard.press("Escape");
   await expect(sampleDialog).toHaveCount(0);
 
+  await page
+    .getByRole("group", { name: "提交赛制" })
+    .getByRole("button", { name: "IOI" })
+    .click();
   await page.getByRole("button", { name: "提交代码" }).click();
-  await expect(page.getByText("6/6", { exact: true })).toBeVisible({
+  await expect(page.getByText("100 分", { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText("6/6", { exact: true })).toBeVisible();
   await expect(page.getByLabel("测试点明细")).toContainText("#6");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "提交判题结果" })).toHaveCount(

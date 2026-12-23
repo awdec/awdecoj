@@ -37,6 +37,7 @@ type authUserResponse struct {
 	Email       *string   `json:"email"`
 	DisplayName string    `json:"displayName"`
 	Bio         string    `json:"bio"`
+	AvatarID    int16     `json:"avatarId"`
 	Roles       []string  `json:"roles"`
 	Status      string    `json:"status"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -53,6 +54,7 @@ func userToAuthResponse(user store.User) authUserResponse {
 		Email:       user.Email,
 		DisplayName: user.DisplayName,
 		Bio:         user.Bio,
+		AvatarID:    user.AvatarID,
 		Roles:       user.Roles,
 		Status:      user.Status,
 		CreatedAt:   user.CreatedAt,
@@ -155,6 +157,7 @@ type updateMeRequest struct {
 	DisplayName     *string `json:"displayName"`
 	Email           *string `json:"email"`
 	Bio             *string `json:"bio"`
+	AvatarID        *int16  `json:"avatarId"`
 	CurrentPassword *string `json:"currentPassword"`
 	NewPassword     *string `json:"newPassword"`
 }
@@ -204,6 +207,11 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if req.AvatarID != nil && (*req.AvatarID < 0 || *req.AvatarID > 20) {
+		writeError(w, http.StatusBadRequest, "invalid_avatar", "avatarId must be between 0 and 20")
+		return
+	}
+
 	bio := user.Bio
 	if req.Bio != nil {
 		bio = sanitize.PlainText(*req.Bio, true)
@@ -241,6 +249,7 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		DisplayName:  displayName,
 		Email:        email,
 		Bio:          bio,
+		AvatarID:     req.AvatarID,
 		PasswordHash: newHash,
 	}
 	if newHash != nil {
@@ -278,6 +287,11 @@ func (s *Server) handleRevokeOtherSessions(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 	username := strings.ToLower(chiURLParam(r, "username"))
+	judgeMode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("judgeMode")))
+	if judgeMode != "" && !isSupportedJudgeMode(judgeMode) {
+		writeError(w, http.StatusBadRequest, "invalid_judge_mode", "judgeMode must be icpc or ioi")
+		return
+	}
 	profile, err := s.store.GetUserByUsername(r.Context(), username)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && profile.Status != auth.StatusActive) {
 		writeError(w, http.StatusNotFound, "not_found", "user not found")
@@ -288,7 +302,8 @@ func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats, err := s.store.GetUserProfileStats(r.Context(), profile.ID)
+	// 主页题目统计与各难度通过始终汇总全部赛制，不受 judgeMode 参数影响。
+	stats, err := s.store.GetUserProfileStats(r.Context(), profile.ID, "")
 	if err != nil {
 		s.internalError(w, r, "get user stats", err)
 		return
@@ -306,7 +321,7 @@ func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recent, err := s.store.ListRecentSubmissionsForUser(r.Context(), profile.ID, 5)
+	recent, err := s.store.ListRecentSubmissionsForUser(r.Context(), profile.ID, 10, judgeMode)
 	if err != nil {
 		s.internalError(w, r, "get recent submissions", err)
 		return
@@ -318,6 +333,7 @@ func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 			Username:    profile.Username,
 			DisplayName: profile.DisplayName,
 			Bio:         profile.Bio,
+			AvatarID:    profile.AvatarID,
 			CreatedAt:   profile.CreatedAt,
 		},
 		Stats: userProfileStatsResponse{
@@ -325,6 +341,11 @@ func (s *Server) handleGetUserProfile(w http.ResponseWriter, r *http.Request) {
 			AcceptedSubmissions: stats.AcceptedSubmissions,
 			SolvedProblems:      stats.SolvedProblems,
 			AttemptedProblems:   stats.AttemptedProblems,
+			SolvedByDifficulty: solvedByDifficultyResponse{
+				Easy:   stats.SolvedEasy,
+				Medium: stats.SolvedMedium,
+				Hard:   stats.SolvedHard,
+			},
 		},
 		LanguageStats:     languageStats,
 		Heatmap:           heatmap,
@@ -337,14 +358,22 @@ type publicUserResponse struct {
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayName"`
 	Bio         string    `json:"bio"`
+	AvatarID    int16     `json:"avatarId"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
+type solvedByDifficultyResponse struct {
+	Easy   int `json:"easy"`
+	Medium int `json:"medium"`
+	Hard   int `json:"hard"`
+}
+
 type userProfileStatsResponse struct {
-	TotalSubmissions    int `json:"totalSubmissions"`
-	AcceptedSubmissions int `json:"acceptedSubmissions"`
-	SolvedProblems      int `json:"solvedProblems"`
-	AttemptedProblems   int `json:"attemptedProblems"`
+	TotalSubmissions    int                        `json:"totalSubmissions"`
+	AcceptedSubmissions int                        `json:"acceptedSubmissions"`
+	SolvedProblems      int                        `json:"solvedProblems"`
+	AttemptedProblems   int                        `json:"attemptedProblems"`
+	SolvedByDifficulty  solvedByDifficultyResponse `json:"solvedByDifficulty"`
 }
 
 type userProfileResponse struct {
@@ -480,7 +509,9 @@ func toSubmissionListItemResponses(items []store.SubmissionListItem) []submissio
 			Language:    row.Language,
 			Status:      row.Status,
 			Verdict:     row.Verdict,
+			JudgeMode:   row.JudgeMode,
 			PassedCount: row.PassedCount,
+			Score:       row.Score,
 			TotalCount:  row.TotalCount,
 			CurrentCase: row.CurrentCase,
 			TimeMs:      row.TimeMs,

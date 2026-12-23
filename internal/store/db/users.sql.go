@@ -337,6 +337,7 @@ const createSubmissionForUser = `-- name: CreateSubmissionForUser :one
 INSERT INTO submissions (
     problem_id,
     language,
+    judge_mode,
     source_code,
     user_id,
     session_token_hash,
@@ -348,15 +349,16 @@ INSERT INTO submissions (
 SELECT
     p.id,
     $1,
-    $2,
+    COALESCE(NULLIF($2::text, ''), 'icpc'),
     $3,
+    $4,
     '',
     p.active_version_id,
     p.active_testset_id,
     'PENDING',
     COALESCE((SELECT ts.case_count FROM test_sets ts WHERE ts.id = p.active_testset_id), 0)
 FROM problems p
-WHERE p.id = $4 AND p.published AND p.visibility = 'PUBLIC'
+WHERE p.id = $5 AND p.published AND p.visibility = 'PUBLIC'
 FOR SHARE OF p
 RETURNING id, status, total_count, created_at,
     (SELECT u.username FROM users u WHERE u.id = submissions.user_id) AS username
@@ -364,6 +366,7 @@ RETURNING id, status, total_count, created_at,
 
 type CreateSubmissionForUserParams struct {
 	Language   string    `json:"language"`
+	JudgeMode  string    `json:"judge_mode"`
 	SourceCode string    `json:"source_code"`
 	UserID     uuid.UUID `json:"user_id"`
 	ProblemID  int64     `json:"problem_id"`
@@ -381,6 +384,7 @@ type CreateSubmissionForUserRow struct {
 func (q *Queries) CreateSubmissionForUser(ctx context.Context, arg CreateSubmissionForUserParams) (CreateSubmissionForUserRow, error) {
 	row := q.db.QueryRow(ctx, createSubmissionForUser,
 		arg.Language,
+		arg.JudgeMode,
 		arg.SourceCode,
 		arg.UserID,
 		arg.ProblemID,
@@ -406,7 +410,7 @@ VALUES (
     'ACTIVE',
     $5
 )
-RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 `
 
 type CreateUserParams struct {
@@ -438,6 +442,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.IsLegacyAnon,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
@@ -604,7 +609,9 @@ SELECT
     s.source_code,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -635,7 +642,9 @@ type GetSubmissionForUserRow struct {
 	SourceCode      string             `json:"source_code"`
 	Status          string             `json:"status"`
 	Verdict         *string            `json:"verdict"`
-	PassedCount     int32              `json:"passed_count"`
+	JudgeMode       string             `json:"judge_mode"`
+	PassedCount     *int32             `json:"passed_count"`
+	Score           *float64           `json:"score"`
 	TotalCount      int32              `json:"total_count"`
 	CurrentCase     int32              `json:"current_case"`
 	TimeMs          *int32             `json:"time_ms"`
@@ -660,7 +669,9 @@ func (q *Queries) GetSubmissionForUser(ctx context.Context, arg GetSubmissionFor
 		&i.SourceCode,
 		&i.Status,
 		&i.Verdict,
+		&i.JudgeMode,
 		&i.PassedCount,
+		&i.Score,
 		&i.TotalCount,
 		&i.CurrentCase,
 		&i.TimeMs,
@@ -674,7 +685,7 @@ func (q *Queries) GetSubmissionForUser(ctx context.Context, arg GetSubmissionFor
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE lower(email) = lower($1)
 `
@@ -694,12 +705,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.IsLegacyAnon,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE id = $1
 `
@@ -719,12 +731,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.IsLegacyAnon,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 WHERE username = $1
 `
@@ -744,6 +757,7 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.IsLegacyAnon,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }
@@ -751,28 +765,44 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 const getUserProfileStats = `-- name: GetUserProfileStats :one
 SELECT
     count(*)::int AS total_submissions,
-    count(*) FILTER (WHERE verdict = 'AC')::int AS accepted_submissions,
-    count(DISTINCT problem_id) FILTER (WHERE verdict = 'AC')::int AS solved_problems,
-    count(DISTINCT problem_id)::int AS attempted_problems
-FROM submissions
-WHERE user_id = $1
+    count(*) FILTER (WHERE s.verdict = 'AC')::int AS accepted_submissions,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC')::int AS solved_problems,
+    count(DISTINCT s.problem_id)::int AS attempted_problems,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'easy')::int AS solved_easy,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'medium')::int AS solved_medium,
+    count(DISTINCT s.problem_id) FILTER (WHERE s.verdict = 'AC' AND p.difficulty = 'hard')::int AS solved_hard
+FROM submissions s
+LEFT JOIN problems p ON p.id = s.problem_id
+WHERE s.user_id = $1
+  AND ($2::text = '' OR s.judge_mode = $2::text)
 `
+
+type GetUserProfileStatsParams struct {
+	UserID    uuid.UUID `json:"user_id"`
+	JudgeMode string    `json:"judge_mode"`
+}
 
 type GetUserProfileStatsRow struct {
 	TotalSubmissions    int32 `json:"total_submissions"`
 	AcceptedSubmissions int32 `json:"accepted_submissions"`
 	SolvedProblems      int32 `json:"solved_problems"`
 	AttemptedProblems   int32 `json:"attempted_problems"`
+	SolvedEasy          int32 `json:"solved_easy"`
+	SolvedMedium        int32 `json:"solved_medium"`
+	SolvedHard          int32 `json:"solved_hard"`
 }
 
-func (q *Queries) GetUserProfileStats(ctx context.Context, userID uuid.UUID) (GetUserProfileStatsRow, error) {
-	row := q.db.QueryRow(ctx, getUserProfileStats, userID)
+func (q *Queries) GetUserProfileStats(ctx context.Context, arg GetUserProfileStatsParams) (GetUserProfileStatsRow, error) {
+	row := q.db.QueryRow(ctx, getUserProfileStats, arg.UserID, arg.JudgeMode)
 	var i GetUserProfileStatsRow
 	err := row.Scan(
 		&i.TotalSubmissions,
 		&i.AcceptedSubmissions,
 		&i.SolvedProblems,
 		&i.AttemptedProblems,
+		&i.SolvedEasy,
+		&i.SolvedMedium,
+		&i.SolvedHard,
 	)
 	return i, err
 }
@@ -864,7 +894,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -875,13 +907,15 @@ FROM submissions s
 JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
+  AND ($2::text = '' OR s.judge_mode = $2::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $2::int
+LIMIT $3::int
 `
 
 type ListRecentSubmissionsForUserParams struct {
-	UserID   uuid.UUID `json:"user_id"`
-	RowLimit int32     `json:"row_limit"`
+	UserID    uuid.UUID `json:"user_id"`
+	JudgeMode string    `json:"judge_mode"`
+	RowLimit  int32     `json:"row_limit"`
 }
 
 type ListRecentSubmissionsForUserRow struct {
@@ -894,7 +928,9 @@ type ListRecentSubmissionsForUserRow struct {
 	Language     string             `json:"language"`
 	Status       string             `json:"status"`
 	Verdict      *string            `json:"verdict"`
-	PassedCount  int32              `json:"passed_count"`
+	JudgeMode    string             `json:"judge_mode"`
+	PassedCount  *int32             `json:"passed_count"`
+	Score        *float64           `json:"score"`
 	TotalCount   int32              `json:"total_count"`
 	CurrentCase  int32              `json:"current_case"`
 	TimeMs       *int32             `json:"time_ms"`
@@ -904,7 +940,7 @@ type ListRecentSubmissionsForUserRow struct {
 }
 
 func (q *Queries) ListRecentSubmissionsForUser(ctx context.Context, arg ListRecentSubmissionsForUserParams) ([]ListRecentSubmissionsForUserRow, error) {
-	rows, err := q.db.Query(ctx, listRecentSubmissionsForUser, arg.UserID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listRecentSubmissionsForUser, arg.UserID, arg.JudgeMode, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -922,7 +958,9 @@ func (q *Queries) ListRecentSubmissionsForUser(ctx context.Context, arg ListRece
 			&i.Language,
 			&i.Status,
 			&i.Verdict,
+			&i.JudgeMode,
 			&i.PassedCount,
+			&i.Score,
 			&i.TotalCount,
 			&i.CurrentCase,
 			&i.TimeMs,
@@ -951,7 +989,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -990,7 +1030,9 @@ type ListSubmissionsForUserRow struct {
 	Language     string             `json:"language"`
 	Status       string             `json:"status"`
 	Verdict      *string            `json:"verdict"`
-	PassedCount  int32              `json:"passed_count"`
+	JudgeMode    string             `json:"judge_mode"`
+	PassedCount  *int32             `json:"passed_count"`
+	Score        *float64           `json:"score"`
 	TotalCount   int32              `json:"total_count"`
 	CurrentCase  int32              `json:"current_case"`
 	TimeMs       *int32             `json:"time_ms"`
@@ -1026,7 +1068,9 @@ func (q *Queries) ListSubmissionsForUser(ctx context.Context, arg ListSubmission
 			&i.Language,
 			&i.Status,
 			&i.Verdict,
+			&i.JudgeMode,
 			&i.PassedCount,
+			&i.Score,
 			&i.TotalCount,
 			&i.CurrentCase,
 			&i.TimeMs,
@@ -1140,7 +1184,7 @@ func (q *Queries) ListUserRoles(ctx context.Context, userID uuid.UUID) ([]string
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+SELECT id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 FROM users
 ORDER BY created_at DESC
 LIMIT $2::int OFFSET $1::int
@@ -1172,6 +1216,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.IsLegacyAnon,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AvatarID,
 		); err != nil {
 			return nil, err
 		}
@@ -1324,15 +1369,17 @@ UPDATE users
 SET display_name = $1,
     email = $2,
     bio = $3,
+    avatar_id = COALESCE($4::smallint, avatar_id),
     updated_at = now()
-WHERE id = $4
-RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at
+WHERE id = $5
+RETURNING id, username, email, display_name, bio, password_hash, status, invite_code_id, is_legacy_anon, created_at, updated_at, avatar_id
 `
 
 type UpdateUserProfileParams struct {
 	DisplayName string    `json:"display_name"`
 	Email       *string   `json:"email"`
 	Bio         string    `json:"bio"`
+	AvatarID    *int16    `json:"avatar_id"`
 	ID          uuid.UUID `json:"id"`
 }
 
@@ -1341,6 +1388,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		arg.DisplayName,
 		arg.Email,
 		arg.Bio,
+		arg.AvatarID,
 		arg.ID,
 	)
 	var i User
@@ -1356,6 +1404,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.IsLegacyAnon,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AvatarID,
 	)
 	return i, err
 }

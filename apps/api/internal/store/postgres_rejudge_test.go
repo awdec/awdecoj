@@ -173,12 +173,12 @@ func TestPostgresOutboxRejudgeAttemptsBatchesAndCancel(t *testing.T) {
 	waVerdict := "WA"
 	if affected, err := wq.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
 		ID: claimed.ID, ClaimToken: claimed.ClaimToken, Verdict: &waVerdict,
-		PassedCount: 0, TotalCount: 1,
+		PassedCount: int32PtrTest(0), TotalCount: 1,
 	}); err != nil || affected != 1 {
 		t.Fatalf("Finish initial = (%d, %v)", affected, err)
 	}
 	if err := wq.FinishJudgeAttempt(ctx, sqldb.FinishJudgeAttemptParams{
-		SubmissionID: claimed.ID, Verdict: &waVerdict, PassedCount: 0, TotalCount: 1, ResultsJson: []byte(`[]`),
+		SubmissionID: claimed.ID, Verdict: &waVerdict, PassedCount: int32PtrTest(0), TotalCount: 1, ResultsJson: []byte(`[]`),
 	}); err != nil {
 		t.Fatalf("FinishJudgeAttempt 1: %v", err)
 	}
@@ -210,12 +210,12 @@ func TestPostgresOutboxRejudgeAttemptsBatchesAndCancel(t *testing.T) {
 	acVerdict := "AC"
 	if affected, err := wq.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
 		ID: claimed2.ID, ClaimToken: claimed2.ClaimToken, Verdict: &acVerdict,
-		PassedCount: 1, TotalCount: 1,
+		PassedCount: int32PtrTest(1), TotalCount: 1,
 	}); err != nil || affected != 1 {
 		t.Fatalf("Finish rejudge = (%d, %v)", affected, err)
 	}
 	if err := wq.FinishJudgeAttempt(ctx, sqldb.FinishJudgeAttemptParams{
-		SubmissionID: claimed2.ID, Verdict: &acVerdict, PassedCount: 1, TotalCount: 1, ResultsJson: []byte(`[]`),
+		SubmissionID: claimed2.ID, Verdict: &acVerdict, PassedCount: int32PtrTest(1), TotalCount: 1, ResultsJson: []byte(`[]`),
 	}); err != nil {
 		t.Fatalf("FinishJudgeAttempt 2: %v", err)
 	}
@@ -257,3 +257,5 @@ func TestPostgresOutboxRejudgeAttemptsBatchesAndCancel(t *testing.T) {
 		t.Fatalf("GetQueueOverviewDB = (%+v, %v)", overview, err)
 	}
 }
+
+func int32PtrTest(v int32) *int32 { return &v }

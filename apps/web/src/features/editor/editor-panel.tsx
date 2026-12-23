@@ -26,7 +26,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/features/editor/preferences";
 import type { ProblemDetail } from "@/features/problems/types";
-import { languageLabels, type Language } from "@/features/submissions/types";
+import {
+  judgeModeDescriptions,
+  judgeModeLabels,
+  languageLabels,
+  type JudgeMode,
+  type Language,
+} from "@/features/submissions/types";
 import type { CodeEditorHandle, FormatStatus } from "./code-editor";
 import { TemplateDialog } from "./template-dialog";
 import { loadTemplates, type CodeTemplate } from "./templates";
@@ -56,6 +62,8 @@ export interface EditorPanelProps {
   customInputTooLarge?: boolean;
   onSubmit: () => void;
   submitting: boolean;
+  judgeMode?: JudgeMode;
+  onJudgeModeChange?: (mode: JudgeMode) => void;
   onSaveShortcut?: (source: string) => void;
 }
 
@@ -79,6 +87,8 @@ export function EditorPanel({
   customInputTooLarge = false,
   onSubmit,
   submitting,
+  judgeMode = "icpc",
+  onJudgeModeChange,
   onSaveShortcut,
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
@@ -367,7 +377,37 @@ export function EditorPanel({
           </p>
         ) : null}
 
-        <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-border/60 bg-card px-3.5 py-2.5 sm:px-4 sm:py-3 lg:static">
+        <div className="sticky bottom-0 z-10 flex flex-col gap-2.5 border-t border-border/60 bg-card px-3.5 py-2.5 sm:px-4 sm:py-3 lg:static">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-muted-foreground">赛制</span>
+              <div
+                role="group"
+                aria-label="提交赛制"
+                title={judgeModeDescriptions[judgeMode]}
+                className="inline-flex rounded-lg border border-border/80 bg-muted/40 p-0.5"
+              >
+                {(["icpc", "ioi"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={judgeMode === mode}
+                    onClick={() => onJudgeModeChange?.(mode)}
+                    className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors ${
+                      judgeMode === mode
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {judgeModeLabels[mode]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {judgeMode === "ioi" ? "全部测试点均分给分" : "遇错即停 · 只显示状态"}
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:justify-end">
             <Button
               variant="outline"

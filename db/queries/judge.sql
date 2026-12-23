@@ -60,6 +60,7 @@ RETURNING
     s.id,
     s.problem_id,
     s.language,
+    s.judge_mode,
     s.source_code,
     s.total_count,
     s.attempt_count,
@@ -112,6 +113,7 @@ RETURNING
     s.id,
     s.problem_id,
     s.language,
+    s.judge_mode,
     s.source_code,
     s.total_count,
     s.attempt_count,
@@ -163,7 +165,7 @@ ON CONFLICT (submission_id, attempt_no) DO NOTHING;
 -- name: FinishJudgeAttempt :exec
 UPDATE judge_attempts
 SET verdict = sqlc.arg(verdict),
-    passed_count = sqlc.arg(passed_count),
+    passed_count = COALESCE(sqlc.narg(passed_count)::int, 0),
     total_count = sqlc.arg(total_count),
     time_ms = sqlc.narg(time_ms),
     memory_kb = sqlc.narg(memory_kb),
@@ -245,9 +247,10 @@ VALUES (
 UPDATE submissions
 SET status = 'FINISHED',
     verdict = sqlc.arg(verdict),
-    passed_count = sqlc.arg(passed_count),
+    passed_count = sqlc.narg(passed_count),
+    score = sqlc.narg(score),
     total_count = sqlc.arg(total_count),
-    current_case = sqlc.arg(total_count),
+    current_case = sqlc.arg(current_case),
     time_ms = sqlc.narg(time_ms),
     memory_kb = sqlc.narg(memory_kb),
     compile_log = sqlc.narg(compile_log),

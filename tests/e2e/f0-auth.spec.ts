@@ -61,9 +61,13 @@ test("user profile page displays stats", async ({ page }) => {
 
   await page.goto(`/users/${testUsername}`);
   await expect(page.getByText(`@${testUsername}`)).toBeVisible();
-  await expect(page.getByText("总提交")).toBeVisible();
+  await expect(page.getByText("总提交", { exact: true })).toBeVisible();
   await expect(page.getByText("近 365 天提交热力图")).toBeVisible();
+  await expect(page.getByRole("button", { name: "编辑资料" })).toBeVisible();
+  await page.getByRole("button", { name: "编辑资料" }).click();
   await expect(page.getByText("编辑个人资料")).toBeVisible();
+  await expect(page.getByLabel("个人简介")).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("admin creates invitation, new user registers, sees 403 on admin and updates profile", async ({
@@ -109,11 +113,16 @@ test("admin creates invitation, new user registers, sees 403 on admin and update
 
   // Regular user can update profile and revoke other sessions.
   await userPage.goto(`/users/${username}`);
+  await userPage.getByRole("button", { name: "编辑资料" }).click();
+  await userPage.getByRole("radio", { name: "围巾企鹅" }).check();
   await userPage.getByLabel("个人简介").fill("E2E profile bio");
   await userPage.getByRole("button", { name: "保存资料" }).click();
   await expect(userPage.getByText("个人资料已更新")).toBeVisible();
+  await userPage.getByRole("tab", { name: "账号安全" }).click();
   await userPage.getByRole("button", { name: "吊销其他设备会话" }).click();
   await expect(userPage.getByText("已吊销除当前设备外的所有会话")).toBeVisible();
+  await userPage.reload();
+  await expect(userPage.getByRole("img", { name: "围巾企鹅" })).toHaveJSProperty("naturalWidth", 192);
 
   await userContext.close();
 });

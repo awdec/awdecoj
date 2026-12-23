@@ -79,6 +79,7 @@ const createSubmission = `-- name: CreateSubmission :one
 INSERT INTO submissions (
     problem_id,
     language,
+    judge_mode,
     source_code,
     session_token_hash,
     user_id,
@@ -90,7 +91,8 @@ INSERT INTO submissions (
 SELECT
     $1,
     $2,
-    $3,
+    COALESCE(NULLIF($3::text, ''), 'icpc'),
+    $4,
     us.token_hash,
     us.user_id,
     (SELECT active_version_id FROM problems WHERE id = $1),
@@ -103,7 +105,7 @@ SELECT
         WHERE p.id = $1
     ), 0)
 FROM user_sessions us
-WHERE us.token_hash = $4
+WHERE us.token_hash = $5
   AND us.revoked_at IS NULL
   AND us.expires_at > now()
 RETURNING id, status, total_count, created_at,
@@ -113,6 +115,7 @@ RETURNING id, status, total_count, created_at,
 type CreateSubmissionParams struct {
 	ProblemID        int64  `json:"problem_id"`
 	Language         string `json:"language"`
+	JudgeMode        string `json:"judge_mode"`
 	SourceCode       string `json:"source_code"`
 	SessionTokenHash string `json:"session_token_hash"`
 }
@@ -129,6 +132,7 @@ func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionPara
 	row := q.db.QueryRow(ctx, createSubmission,
 		arg.ProblemID,
 		arg.Language,
+		arg.JudgeMode,
 		arg.SourceCode,
 		arg.SessionTokenHash,
 	)
@@ -155,7 +159,9 @@ SELECT
     s.source_code,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -181,7 +187,9 @@ type GetSubmissionByIDRow struct {
 	SourceCode      string             `json:"source_code"`
 	Status          string             `json:"status"`
 	Verdict         *string            `json:"verdict"`
-	PassedCount     int32              `json:"passed_count"`
+	JudgeMode       string             `json:"judge_mode"`
+	PassedCount     *int32             `json:"passed_count"`
+	Score           *float64           `json:"score"`
 	TotalCount      int32              `json:"total_count"`
 	CurrentCase     int32              `json:"current_case"`
 	TimeMs          *int32             `json:"time_ms"`
@@ -206,7 +214,9 @@ func (q *Queries) GetSubmissionByID(ctx context.Context, id uuid.UUID) (GetSubmi
 		&i.SourceCode,
 		&i.Status,
 		&i.Verdict,
+		&i.JudgeMode,
 		&i.PassedCount,
+		&i.Score,
 		&i.TotalCount,
 		&i.CurrentCase,
 		&i.TimeMs,
@@ -231,7 +241,9 @@ SELECT
     s.source_code,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -262,7 +274,9 @@ type GetSubmissionForSessionRow struct {
 	SourceCode      string             `json:"source_code"`
 	Status          string             `json:"status"`
 	Verdict         *string            `json:"verdict"`
-	PassedCount     int32              `json:"passed_count"`
+	JudgeMode       string             `json:"judge_mode"`
+	PassedCount     *int32             `json:"passed_count"`
+	Score           *float64           `json:"score"`
 	TotalCount      int32              `json:"total_count"`
 	CurrentCase     int32              `json:"current_case"`
 	TimeMs          *int32             `json:"time_ms"`
@@ -287,7 +301,9 @@ func (q *Queries) GetSubmissionForSession(ctx context.Context, arg GetSubmission
 		&i.SourceCode,
 		&i.Status,
 		&i.Verdict,
+		&i.JudgeMode,
 		&i.PassedCount,
+		&i.Score,
 		&i.TotalCount,
 		&i.CurrentCase,
 		&i.TimeMs,
@@ -311,7 +327,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -348,7 +366,9 @@ type ListAllSubmissionsRow struct {
 	Language     string             `json:"language"`
 	Status       string             `json:"status"`
 	Verdict      *string            `json:"verdict"`
-	PassedCount  int32              `json:"passed_count"`
+	JudgeMode    string             `json:"judge_mode"`
+	PassedCount  *int32             `json:"passed_count"`
+	Score        *float64           `json:"score"`
 	TotalCount   int32              `json:"total_count"`
 	CurrentCase  int32              `json:"current_case"`
 	TimeMs       *int32             `json:"time_ms"`
@@ -383,7 +403,9 @@ func (q *Queries) ListAllSubmissions(ctx context.Context, arg ListAllSubmissions
 			&i.Language,
 			&i.Status,
 			&i.Verdict,
+			&i.JudgeMode,
 			&i.PassedCount,
+			&i.Score,
 			&i.TotalCount,
 			&i.CurrentCase,
 			&i.TimeMs,
@@ -458,7 +480,9 @@ SELECT
     s.language,
     s.status,
     s.verdict,
+    s.judge_mode,
     s.passed_count,
+    s.score,
     s.total_count,
     s.current_case,
     s.time_ms,
@@ -497,7 +521,9 @@ type ListSubmissionsForSessionRow struct {
 	Language     string             `json:"language"`
 	Status       string             `json:"status"`
 	Verdict      *string            `json:"verdict"`
-	PassedCount  int32              `json:"passed_count"`
+	JudgeMode    string             `json:"judge_mode"`
+	PassedCount  *int32             `json:"passed_count"`
+	Score        *float64           `json:"score"`
 	TotalCount   int32              `json:"total_count"`
 	CurrentCase  int32              `json:"current_case"`
 	TimeMs       *int32             `json:"time_ms"`
@@ -533,7 +559,9 @@ func (q *Queries) ListSubmissionsForSession(ctx context.Context, arg ListSubmiss
 			&i.Language,
 			&i.Status,
 			&i.Verdict,
+			&i.JudgeMode,
 			&i.PassedCount,
+			&i.Score,
 			&i.TotalCount,
 			&i.CurrentCase,
 			&i.TimeMs,

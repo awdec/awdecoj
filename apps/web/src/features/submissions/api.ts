@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api";
 import type {
   CreateSubmissionRequest,
   CreateSubmissionResponse,
+  JudgeMode,
   Language,
   SampleRunRequest,
   SampleRunResponse,
@@ -14,6 +15,7 @@ export interface CreateSubmissionInput {
   problemId: number;
   sourceCode: string;
   language?: CreateSubmissionRequest["language"];
+  judgeMode?: JudgeMode;
 }
 
 export interface ListSubmissionsParams {
@@ -35,6 +37,9 @@ export function createSubmission(
     language: input.language ?? "cpp20",
     sourceCode: input.sourceCode,
   };
+  if (input.judgeMode) {
+    payload.judgeMode = input.judgeMode;
+  }
   return apiRequest<CreateSubmissionResponse>("/api/v1/submissions", {
     method: "POST",
     body: JSON.stringify(payload),

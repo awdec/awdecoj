@@ -126,6 +126,7 @@ typecheck:
 
 test:
 	python3 -m unittest discover -s tests -p test_local_env.py
+	python3 -m unittest discover -s tests -p test_web_dockerfile.py
 	$(PNPM) --dir apps/web test
 	$(GO) test ./...
 

@@ -37,6 +37,18 @@ func (s *profileFixtureStore) ListUserLanguageStats(context.Context, uuid.UUID) 
 	}, nil
 }
 
+func (s *profileFixtureStore) GetUserProfileStats(context.Context, uuid.UUID, string) (store.UserProfileStats, error) {
+	return store.UserProfileStats{
+		TotalSubmissions:    20,
+		AcceptedSubmissions: 9,
+		SolvedProblems:      6,
+		AttemptedProblems:   8,
+		SolvedEasy:          4,
+		SolvedMedium:        2,
+		SolvedHard:          0,
+	}, nil
+}
+
 func TestUserProfileHeatmapJSONFieldNames(t *testing.T) {
 	mem := storetest.NewMemory()
 	password := "profile-test-pass-1"
@@ -81,6 +93,11 @@ func TestUserProfileHeatmapJSONFieldNames(t *testing.T) {
 	}
 	if strings.Contains(body, `"Language"`) {
 		t.Fatalf("profile response leaked Go field name (Language), body = %s", body)
+	}
+
+	// Difficulty solved counts must be nested under stats.solvedByDifficulty.
+	if !strings.Contains(body, `"solvedByDifficulty":{"easy":4,"medium":2,"hard":0}`) {
+		t.Fatalf("profile response missing solvedByDifficulty breakdown, body = %s", body)
 	}
 
 	// Sanity: the response must be valid JSON with a parseable heatmap array.

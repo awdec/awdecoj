@@ -1,9 +1,16 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { formatScore } from "./format-score";
 import type { Submission } from "./types";
 import { VerdictBadge } from "./verdict-badge";
 
-export function TestCasePanel({ results }: { results: Submission["testResults"] }) {
+export function TestCasePanel({
+  results,
+  scorePerPoint,
+}: {
+  results: Submission["testResults"];
+  scorePerPoint?: number;
+}) {
   if (results.length === 0) {
     return null;
   }
@@ -35,6 +42,19 @@ export function TestCasePanel({ results }: { results: Submission["testResults"] 
                 {item.timeMs}ms · {(item.memoryKb / 1024).toFixed(1)}M
               </span>
             </div>
+            {scorePerPoint !== undefined ? (
+              <div className="flex items-center justify-between border-t border-border/50 pt-1.5 text-[11px]">
+                <span className="text-muted-foreground">测试点得分</span>
+                <span
+                  className={cn(
+                    "font-mono font-semibold",
+                    item.verdict === "AC" ? "text-success" : "text-muted-foreground",
+                  )}
+                >
+                  {item.verdict === "AC" ? formatScore(scorePerPoint) : "0"} 分
+                </span>
+              </div>
+            ) : null}
           </div>
         ))}
       </div>

@@ -71,6 +71,7 @@ DO $$
 DECLARE
     target_db text := current_database();
     target_schema text := NULLIF(current_setting('oj.target_schema', true), '');
+    legacy_table text;
 BEGIN
     IF target_schema IS NULL THEN
         target_schema := current_schema();
@@ -106,6 +107,18 @@ BEGIN
 
     -- If tables have already been migrated under the admin/bootstrap owner, ensure runtime grants match.
     IF to_regclass(format('%I.submissions', target_schema)) IS NOT NULL THEN
+        -- 旧库可能由初始化账号建表。GRANT ALL 不含 ALTER TABLE 所需的所有权。
+        -- 只接管后续迁移需要 DDL 变更的初始化账号表，避免影响同一 schema 中其他对象。
+        FOR legacy_table IN SELECT unnest(ARRAY['users', 'submissions']) LOOP
+            IF EXISTS (
+                SELECT 1 FROM pg_catalog.pg_tables
+                WHERE schemaname = target_schema AND tablename = legacy_table
+                  AND tableowner = current_user AND tableowner <> 'oj_migrator'
+            ) THEN
+                EXECUTE format('ALTER TABLE %I.%I OWNER TO oj_migrator', target_schema, legacy_table);
+            END IF;
+        END LOOP;
+
         EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM PUBLIC, oj_worker, oj_app', target_schema);
         EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM PUBLIC, oj_worker, oj_app', target_schema);
         EXECUTE format('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA %I TO oj_migrator', target_schema);

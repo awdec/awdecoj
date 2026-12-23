@@ -94,7 +94,7 @@ func (f *fakeStore) CreateAuditLog(_ context.Context, _ store.CreateAuditLogPara
 	return nil
 }
 
-func (f *fakeStore) GetUserProfileStats(_ context.Context, _ uuid.UUID) (store.UserProfileStats, error) {
+func (f *fakeStore) GetUserProfileStats(_ context.Context, _ uuid.UUID, _ string) (store.UserProfileStats, error) {
 	return store.UserProfileStats{}, nil
 }
 
@@ -106,7 +106,7 @@ func (f *fakeStore) ListUserHeatmap(_ context.Context, _ uuid.UUID) ([]store.Use
 	return nil, nil
 }
 
-func (f *fakeStore) ListRecentSubmissionsForUser(_ context.Context, _ uuid.UUID, _ int) ([]store.SubmissionListItem, error) {
+func (f *fakeStore) ListRecentSubmissionsForUser(_ context.Context, _ uuid.UUID, _ int, _ string) ([]store.SubmissionListItem, error) {
 	return nil, nil
 }
 

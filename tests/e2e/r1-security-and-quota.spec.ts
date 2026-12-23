@@ -13,6 +13,7 @@ test("v1.0 R1: XSS payload in bio does not execute on user profile", async ({
   await page.goto(`/users/${username}`);
   const xssPayload =
     '<script>window.__r1Xss=1</script><img src=x onerror="window.__r1Xss=2">[bad](javascript:window.__r1Xss=3) 安全简介';
+  await page.getByRole("button", { name: "编辑资料" }).click();
   await page.getByLabel("个人简介").fill(xssPayload);
   await page.getByRole("button", { name: "保存资料" }).click();
   await expect(page.getByText("个人资料已更新")).toBeVisible();

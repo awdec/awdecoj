@@ -86,6 +86,7 @@ type ListProblemsResult struct {
 type CreateSubmissionParams struct {
 	ProblemID        int64
 	Language         string
+	JudgeMode        string
 	SourceCode       string
 	SessionTokenHash string
 }
@@ -101,7 +102,9 @@ type Submission struct {
 	SourceCode      string
 	Status          string
 	Verdict         *string
-	PassedCount     int32
+	JudgeMode       string
+	PassedCount     *int32
+	Score           *float64
 	TotalCount      int32
 	CurrentCase     int32
 	TimeMs          *int32
@@ -133,7 +136,9 @@ type SubmissionListItem struct {
 	Language     string
 	Status       string
 	Verdict      *string
-	PassedCount  int32
+	JudgeMode    string
+	PassedCount  *int32
+	Score        *float64
 	TotalCount   int32
 	CurrentCase  int32
 	TimeMs       *int32
@@ -183,6 +188,7 @@ type User struct {
 	Email        *string
 	DisplayName  string
 	Bio          string
+	AvatarID     int16
 	PasswordHash string
 	Status       string
 	InviteCodeID *uuid.UUID
@@ -206,6 +212,7 @@ type UpdateUserProfileParams struct {
 	DisplayName string
 	Email       *string
 	Bio         string
+	AvatarID    *int16
 	// PasswordHash, when set, is written in the same transaction and all other
 	// sessions except KeepSessionID are revoked.
 	PasswordHash  *string
@@ -281,6 +288,9 @@ type UserProfileStats struct {
 	AcceptedSubmissions int
 	SolvedProblems      int
 	AttemptedProblems   int
+	SolvedEasy          int
+	SolvedMedium        int
+	SolvedHard          int
 }
 
 type UserLanguageStat struct {
@@ -306,6 +316,7 @@ type ListSubmissionsForUserParams struct {
 type CreateSubmissionForUserParams struct {
 	ProblemID   int64
 	Language    string
+	JudgeMode   string
 	SourceCode  string
 	UserID      uuid.UUID
 	MaxInFlight int
@@ -356,10 +367,10 @@ type Store interface {
 
 	CreateAuditLog(ctx context.Context, params CreateAuditLogParams) error
 
-	GetUserProfileStats(ctx context.Context, userID uuid.UUID) (UserProfileStats, error)
+	GetUserProfileStats(ctx context.Context, userID uuid.UUID, judgeMode string) (UserProfileStats, error)
 	ListUserLanguageStats(ctx context.Context, userID uuid.UUID) ([]UserLanguageStat, error)
 	ListUserHeatmap(ctx context.Context, userID uuid.UUID) ([]UserHeatmapPoint, error)
-	ListRecentSubmissionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]SubmissionListItem, error)
+	ListRecentSubmissionsForUser(ctx context.Context, userID uuid.UUID, limit int, judgeMode string) ([]SubmissionListItem, error)
 	ListSubmissionsForUser(ctx context.Context, params ListSubmissionsForUserParams) (ListSubmissionsResult, error)
 	ListAllSubmissions(ctx context.Context, params ListSubmissionsParams) (ListSubmissionsResult, error)
 	GetSubmissionForUser(ctx context.Context, id, userID uuid.UUID) (Submission, error)

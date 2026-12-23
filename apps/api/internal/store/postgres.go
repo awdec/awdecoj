@@ -284,6 +284,7 @@ func (p *Postgres) CreateSubmission(
 	row, err := p.q.CreateSubmission(ctx, sqldb.CreateSubmissionParams{
 		ProblemID:        params.ProblemID,
 		Language:         params.Language,
+		JudgeMode:        params.JudgeMode,
 		SourceCode:       params.SourceCode,
 		SessionTokenHash: params.SessionTokenHash,
 	})
@@ -348,7 +349,9 @@ func (p *Postgres) GetSubmission(
 		SourceCode:      row.SourceCode,
 		Status:          row.Status,
 		Verdict:         row.Verdict,
+		JudgeMode:       row.JudgeMode,
 		PassedCount:     row.PassedCount,
+		Score:           row.Score,
 		TotalCount:      row.TotalCount,
 		CurrentCase:     row.CurrentCase,
 		TimeMs:          row.TimeMs,
@@ -406,7 +409,9 @@ func (p *Postgres) ListSubmissions(
 			Language:     row.Language,
 			Status:       row.Status,
 			Verdict:      row.Verdict,
+			JudgeMode:    row.JudgeMode,
 			PassedCount:  row.PassedCount,
+			Score:        row.Score,
 			TotalCount:   row.TotalCount,
 			CurrentCase:  row.CurrentCase,
 			TimeMs:       row.TimeMs,
@@ -509,6 +514,7 @@ func dbUserToUser(row sqldb.User) User {
 		Username:     row.Username,
 		DisplayName:  row.DisplayName,
 		Bio:          row.Bio,
+		AvatarID:     row.AvatarID,
 		PasswordHash: row.PasswordHash,
 		Status:       row.Status,
 		IsLegacyAnon: row.IsLegacyAnon,
@@ -825,8 +831,11 @@ func (p *Postgres) CreateAuditLog(ctx context.Context, params CreateAuditLogPara
 	return nil
 }
 
-func (p *Postgres) GetUserProfileStats(ctx context.Context, userID uuid.UUID) (UserProfileStats, error) {
-	row, err := p.q.GetUserProfileStats(ctx, userID)
+func (p *Postgres) GetUserProfileStats(ctx context.Context, userID uuid.UUID, judgeMode string) (UserProfileStats, error) {
+	row, err := p.q.GetUserProfileStats(ctx, sqldb.GetUserProfileStatsParams{
+		UserID:    userID,
+		JudgeMode: judgeMode,
+	})
 	if err != nil {
 		return UserProfileStats{}, fmt.Errorf("get user profile stats: %w", err)
 	}
@@ -835,6 +844,9 @@ func (p *Postgres) GetUserProfileStats(ctx context.Context, userID uuid.UUID) (U
 		AcceptedSubmissions: int(row.AcceptedSubmissions),
 		SolvedProblems:      int(row.SolvedProblems),
 		AttemptedProblems:   int(row.AttemptedProblems),
+		SolvedEasy:          int(row.SolvedEasy),
+		SolvedMedium:        int(row.SolvedMedium),
+		SolvedHard:          int(row.SolvedHard),
 	}, nil
 }
 
@@ -865,10 +877,11 @@ func (p *Postgres) ListUserHeatmap(ctx context.Context, userID uuid.UUID) ([]Use
 	return points, nil
 }
 
-func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid.UUID, limit int) ([]SubmissionListItem, error) {
+func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid.UUID, limit int, judgeMode string) ([]SubmissionListItem, error) {
 	rows, err := p.q.ListRecentSubmissionsForUser(ctx, sqldb.ListRecentSubmissionsForUserParams{
-		UserID:   userID,
-		RowLimit: int32(limit),
+		UserID:    userID,
+		JudgeMode: judgeMode,
+		RowLimit:  int32(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list recent submissions for user: %w", err)
@@ -885,7 +898,9 @@ func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid
 			Language:     row.Language,
 			Status:       row.Status,
 			Verdict:      row.Verdict,
+			JudgeMode:    row.JudgeMode,
 			PassedCount:  row.PassedCount,
+			Score:        row.Score,
 			TotalCount:   row.TotalCount,
 			CurrentCase:  row.CurrentCase,
 			TimeMs:       row.TimeMs,
@@ -936,7 +951,9 @@ func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmis
 			Language:     row.Language,
 			Status:       row.Status,
 			Verdict:      row.Verdict,
+			JudgeMode:    row.JudgeMode,
 			PassedCount:  row.PassedCount,
+			Score:        row.Score,
 			TotalCount:   row.TotalCount,
 			CurrentCase:  row.CurrentCase,
 			TimeMs:       row.TimeMs,
@@ -985,7 +1002,9 @@ func (p *Postgres) ListAllSubmissions(ctx context.Context, params ListSubmission
 			Language:     row.Language,
 			Status:       row.Status,
 			Verdict:      row.Verdict,
+			JudgeMode:    row.JudgeMode,
 			PassedCount:  row.PassedCount,
+			Score:        row.Score,
 			TotalCount:   row.TotalCount,
 			CurrentCase:  row.CurrentCase,
 			TimeMs:       row.TimeMs,
@@ -1045,7 +1064,9 @@ func (p *Postgres) GetSubmissionForUser(ctx context.Context, id, userID uuid.UUI
 		SourceCode:      row.SourceCode,
 		Status:          row.Status,
 		Verdict:         row.Verdict,
+		JudgeMode:       row.JudgeMode,
 		PassedCount:     row.PassedCount,
+		Score:           row.Score,
 		TotalCount:      row.TotalCount,
 		CurrentCase:     row.CurrentCase,
 		TimeMs:          row.TimeMs,
@@ -1085,7 +1106,9 @@ func (p *Postgres) GetSubmissionByID(ctx context.Context, id uuid.UUID) (Submiss
 		SourceCode:      row.SourceCode,
 		Status:          row.Status,
 		Verdict:         row.Verdict,
+		JudgeMode:       row.JudgeMode,
 		PassedCount:     row.PassedCount,
+		Score:           row.Score,
 		TotalCount:      row.TotalCount,
 		CurrentCase:     row.CurrentCase,
 		TimeMs:          row.TimeMs,
@@ -1170,6 +1193,7 @@ func (p *Postgres) CreateSubmissionForUser(ctx context.Context, params CreateSub
 		row, err := q.CreateSubmissionForUser(ctx, sqldb.CreateSubmissionForUserParams{
 			ProblemID:  params.ProblemID,
 			Language:   params.Language,
+			JudgeMode:  params.JudgeMode,
 			SourceCode: params.SourceCode,
 			UserID:     params.UserID,
 		})

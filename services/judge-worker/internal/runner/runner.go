@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -29,6 +30,9 @@ const (
 
 	StageCompiling = "COMPILING"
 	StageRunning   = "RUNNING"
+
+	JudgeModeICPC = "icpc"
+	JudgeModeIOI  = "ioi"
 
 	compileCPULimit      = 10 * time.Second
 	compileClockLimit    = 20 * time.Second
@@ -63,17 +67,20 @@ type TestResult struct {
 }
 
 type Outcome struct {
-	Verdict     string
-	PassedCount int32
-	TotalCount  int32
-	TimeMs      *int32
-	MemoryKb    *int32
-	CompileLog  *string
-	TestResults []TestResult
+	Verdict       string
+	PassedCount   int32
+	Score         *float64
+	TotalCount    int32
+	ExecutedCount int32
+	TimeMs        *int32
+	MemoryKb      *int32
+	CompileLog    *string
+	TestResults   []TestResult
 }
 
 type RunParams struct {
 	Language      string
+	JudgeMode     string
 	SourceCode    string
 	TestCases     []TestCase
 	TimeLimitMs   int32
@@ -185,11 +192,16 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 		return Outcome{}, fmt.Errorf("go-judge compile status %q: %s", compiled.Status, compiled.Error)
 	}
 	if compiled.Status != judge.StatusAccepted || compiled.ExitStatus != 0 {
-		return Outcome{
+		out := Outcome{
 			Verdict:    VerdictCE,
 			TotalCount: total,
 			CompileLog: compileLog(compiled),
-		}, nil
+		}
+		if params.JudgeMode == JudgeModeIOI {
+			zero := 0.0
+			out.Score = &zero
+		}
+		return out, nil
 	}
 
 	artifactID := compiled.FileIDs[spec.artifactKey]
@@ -206,7 +218,10 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 	firstFailVerdict := ""
 	var maxTimeNs int64
 	var maxMemoryBytes int64
+	executedCount := int32(0)
 	testResults := make([]TestResult, 0, len(params.TestCases))
+	isICPC := params.JudgeMode == JudgeModeICPC
+	isIOI := params.JudgeMode == JudgeModeIOI
 
 	for idx, testCase := range params.TestCases {
 		runCtx, cancelRun := context.WithTimeout(ctx, runTimeout(params.TimeLimitMs))
@@ -236,6 +251,7 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 			)
 		}
 
+		executedCount = int32(idx + 1)
 		caseVerdict := verdictFor(executed)
 		if caseVerdict == "" {
 			if OutputsMatch(params.Checker, testCase.Output, executed.Files["stdout"]) {
@@ -251,17 +267,24 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 			firstFailVerdict = caseVerdict
 		}
 
-		caseTimeMs, caseMemKb := caseMetrics(executed.Time, executed.Memory)
-		testResults = append(testResults, TestResult{
-			Ordinal:  testCase.Ordinal,
-			IsSample: testCase.IsSample,
-			Verdict:  caseVerdict,
-			TimeMs:   caseTimeMs,
-			MemoryKb: caseMemKb,
-		})
+		// ICPC 赛制不记录通过测试点数与逐点结果，遇到首个未通过测试点即终止评测。
+		if !isICPC {
+			caseTimeMs, caseMemKb := caseMetrics(executed.Time, executed.Memory)
+			testResults = append(testResults, TestResult{
+				Ordinal:  testCase.Ordinal,
+				IsSample: testCase.IsSample,
+				Verdict:  caseVerdict,
+				TimeMs:   caseTimeMs,
+				MemoryKb: caseMemKb,
+			})
+		}
 
 		if params.OnStage != nil {
 			params.OnStage(StageRunning, int32(idx+1))
+		}
+
+		if isICPC && caseVerdict != VerdictAC {
+			break
 		}
 	}
 
@@ -271,14 +294,22 @@ func RunSubmission(ctx context.Context, client Client, params RunParams) (Outcom
 	}
 
 	timeMs, memoryKb := metrics(maxTimeNs, maxMemoryBytes)
-	return Outcome{
+	out := Outcome{
 		Verdict:     overallVerdict,
-		PassedCount: passed,
 		TotalCount:  total,
 		TimeMs:      timeMs,
 		MemoryKb:    memoryKb,
 		TestResults: testResults,
-	}, nil
+	}
+	if !isICPC {
+		out.PassedCount = passed
+	}
+	if isIOI {
+		score := math.Round(float64(passed)*10000/float64(total)) / 100
+		out.Score = &score
+	}
+	out.ExecutedCount = executedCount
+	return out, nil
 }
 
 // RunSamples compiles and executes only public sample inputs or a custom short input.

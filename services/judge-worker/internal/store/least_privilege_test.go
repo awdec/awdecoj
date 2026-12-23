@@ -119,7 +119,7 @@ func TestWorkerRoleLeastPrivilege(t *testing.T) {
 		ID:          claimed.ID,
 		ClaimToken:  claimed.ClaimToken,
 		Verdict:     "AC",
-		PassedCount: 1,
+		PassedCount: int32ptr(1),
 		TotalCount:  1,
 		TimeMs:      &timeMs,
 		MemoryKb:    &memoryKb,

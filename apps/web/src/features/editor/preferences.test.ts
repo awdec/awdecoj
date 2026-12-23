@@ -11,11 +11,13 @@ import {
   clampSplitRatio,
   loadDraftPersistenceEnabled,
   loadFontSize,
+  loadPreferredJudgeMode,
   loadPreferredLanguage,
   loadSplitRatio,
   parseLanguageParam,
   saveDraftPersistenceEnabled,
   saveFontSize,
+  savePreferredJudgeMode,
   savePreferredLanguage,
   saveSplitRatio,
 } from "./preferences";
@@ -82,6 +84,13 @@ describe("editor font preferences", () => {
     expect(loadDraftPersistenceEnabled(storage)).toBe(true);
     saveDraftPersistenceEnabled(false, storage);
     expect(loadDraftPersistenceEnabled(storage)).toBe(false);
+
+    expect(loadPreferredJudgeMode(storage)).toBe("icpc");
+    savePreferredJudgeMode("ioi", storage);
+    expect(loadPreferredJudgeMode(storage)).toBe("ioi");
+    expect(loadPreferredJudgeMode(memoryStorage({ "modern-oj:editor-judge-mode": "bad" }))).toBe(
+      "icpc",
+    );
   });
 });
 

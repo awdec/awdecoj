@@ -252,6 +252,9 @@ func (m *Memory) UpdateUserProfile(_ context.Context, params store.UpdateUserPro
 	u.DisplayName = params.DisplayName
 	u.Email = params.Email
 	u.Bio = params.Bio
+	if params.AvatarID != nil {
+		u.AvatarID = *params.AvatarID
+	}
 	u.UpdatedAt = m.now()
 	if params.PasswordHash != nil {
 		u.PasswordHash = *params.PasswordHash
@@ -479,7 +482,7 @@ func (m *Memory) CreateAuditLog(_ context.Context, params store.CreateAuditLogPa
 	return nil
 }
 
-func (m *Memory) GetUserProfileStats(context.Context, uuid.UUID) (store.UserProfileStats, error) {
+func (m *Memory) GetUserProfileStats(context.Context, uuid.UUID, string) (store.UserProfileStats, error) {
 	return store.UserProfileStats{}, nil
 }
 
@@ -491,7 +494,7 @@ func (m *Memory) ListUserHeatmap(context.Context, uuid.UUID) ([]store.UserHeatma
 	return []store.UserHeatmapPoint{}, nil
 }
 
-func (m *Memory) ListRecentSubmissionsForUser(context.Context, uuid.UUID, int) ([]store.SubmissionListItem, error) {
+func (m *Memory) ListRecentSubmissionsForUser(context.Context, uuid.UUID, int, string) ([]store.SubmissionListItem, error) {
 	return []store.SubmissionListItem{}, nil
 }
 

@@ -76,7 +76,7 @@ VALUES (
     'INITIAL',
     sqlc.narg(testset_id),
     sqlc.narg(verdict),
-    sqlc.arg(passed_count),
+    COALESCE(sqlc.narg(passed_count)::int, 0),
     sqlc.arg(total_count),
     sqlc.narg(time_ms),
     sqlc.narg(memory_kb),
@@ -92,7 +92,8 @@ ON CONFLICT (submission_id, attempt_no) DO NOTHING;
 UPDATE submissions
 SET status = 'PENDING',
     verdict = NULL,
-    passed_count = 0,
+    passed_count = NULL,
+    score = NULL,
     total_count = sqlc.arg(total_count),
     current_case = 0,
     time_ms = NULL,

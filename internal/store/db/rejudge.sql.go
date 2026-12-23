@@ -189,7 +189,7 @@ VALUES (
     'INITIAL',
     $3,
     $4,
-    $5,
+    COALESCE($5::int, 0),
     $6,
     $7,
     $8,
@@ -207,7 +207,7 @@ type EnsureInitialAttemptSnapshotParams struct {
 	AttemptNo       int32              `json:"attempt_no"`
 	TestsetID       pgtype.UUID        `json:"testset_id"`
 	Verdict         *string            `json:"verdict"`
-	PassedCount     int32              `json:"passed_count"`
+	PassedCount     *int32             `json:"passed_count"`
 	TotalCount      int32              `json:"total_count"`
 	TimeMs          *int32             `json:"time_ms"`
 	MemoryKb        *int32             `json:"memory_kb"`
@@ -563,7 +563,7 @@ type LockProblemSubmissionsForRejudgeRow struct {
 	ID              uuid.UUID          `json:"id"`
 	Status          string             `json:"status"`
 	Verdict         *string            `json:"verdict"`
-	PassedCount     int32              `json:"passed_count"`
+	PassedCount     *int32             `json:"passed_count"`
 	TotalCount      int32              `json:"total_count"`
 	TimeMs          *int32             `json:"time_ms"`
 	MemoryKb        *int32             `json:"memory_kb"`
@@ -641,7 +641,7 @@ type LockSubmissionForAdminRow struct {
 	ProblemID              int64              `json:"problem_id"`
 	Status                 string             `json:"status"`
 	Verdict                *string            `json:"verdict"`
-	PassedCount            int32              `json:"passed_count"`
+	PassedCount            *int32             `json:"passed_count"`
 	TotalCount             int32              `json:"total_count"`
 	TimeMs                 *int32             `json:"time_ms"`
 	MemoryKb               *int32             `json:"memory_kb"`
@@ -698,7 +698,8 @@ const resetSubmissionForRejudge = `-- name: ResetSubmissionForRejudge :one
 UPDATE submissions
 SET status = 'PENDING',
     verdict = NULL,
-    passed_count = 0,
+    passed_count = NULL,
+    score = NULL,
     total_count = $1,
     current_case = 0,
     time_ms = NULL,

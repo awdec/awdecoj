@@ -58,8 +58,13 @@ export async function revokeOtherSessions(): Promise<void> {
   await apiRequest("/api/v1/me/sessions/revoke-others", { method: "POST" });
 }
 
-export async function getUserProfile(username: string): Promise<UserProfileResponse> {
-  return apiRequest(`/api/v1/users/${encodeURIComponent(username)}/profile`);
+export async function getUserProfile(
+  username: string,
+  signal?: AbortSignal,
+  judgeMode?: components["schemas"]["JudgeMode"],
+): Promise<UserProfileResponse> {
+  const search = judgeMode ? `?judgeMode=${encodeURIComponent(judgeMode)}` : "";
+  return apiRequest(`/api/v1/users/${encodeURIComponent(username)}/profile${search}`, { signal });
 }
 
 export async function listInvitations(page = 1, pageSize = 20) {

@@ -161,7 +161,7 @@ type Submission struct {
 	SessionTokenHash string             `json:"session_token_hash"`
 	Status           string             `json:"status"`
 	Verdict          *string            `json:"verdict"`
-	PassedCount      int32              `json:"passed_count"`
+	PassedCount      *int32             `json:"passed_count"`
 	TotalCount       int32              `json:"total_count"`
 	TimeMs           *int32             `json:"time_ms"`
 	MemoryKb         *int32             `json:"memory_kb"`
@@ -181,6 +181,8 @@ type Submission struct {
 	RejudgeBatchID   pgtype.UUID        `json:"rejudge_batch_id"`
 	JudgeAttemptSeq  int32              `json:"judge_attempt_seq"`
 	ContestID        pgtype.UUID        `json:"contest_id"`
+	JudgeMode        string             `json:"judge_mode"`
+	Score            *float64           `json:"score"`
 }
 
 type SubmissionTestResult struct {
@@ -240,6 +242,7 @@ type User struct {
 	IsLegacyAnon bool               `json:"is_legacy_anon"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	AvatarID     int16              `json:"avatar_id"`
 }
 
 type UserRole struct {

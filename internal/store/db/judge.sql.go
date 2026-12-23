@@ -178,6 +178,7 @@ RETURNING
     s.id,
     s.problem_id,
     s.language,
+    s.judge_mode,
     s.source_code,
     s.total_count,
     s.attempt_count,
@@ -204,6 +205,7 @@ type ClaimSubmissionRow struct {
 	ID              uuid.UUID   `json:"id"`
 	ProblemID       int64       `json:"problem_id"`
 	Language        string      `json:"language"`
+	JudgeMode       string      `json:"judge_mode"`
 	SourceCode      string      `json:"source_code"`
 	TotalCount      int32       `json:"total_count"`
 	AttemptCount    int32       `json:"attempt_count"`
@@ -228,6 +230,7 @@ func (q *Queries) ClaimSubmission(ctx context.Context, arg ClaimSubmissionParams
 		&i.ID,
 		&i.ProblemID,
 		&i.Language,
+		&i.JudgeMode,
 		&i.SourceCode,
 		&i.TotalCount,
 		&i.AttemptCount,
@@ -283,6 +286,7 @@ RETURNING
     s.id,
     s.problem_id,
     s.language,
+    s.judge_mode,
     s.source_code,
     s.total_count,
     s.attempt_count,
@@ -310,6 +314,7 @@ type ClaimSubmissionByIDRow struct {
 	ID              uuid.UUID   `json:"id"`
 	ProblemID       int64       `json:"problem_id"`
 	Language        string      `json:"language"`
+	JudgeMode       string      `json:"judge_mode"`
 	SourceCode      string      `json:"source_code"`
 	TotalCount      int32       `json:"total_count"`
 	AttemptCount    int32       `json:"attempt_count"`
@@ -334,6 +339,7 @@ func (q *Queries) ClaimSubmissionByID(ctx context.Context, arg ClaimSubmissionBy
 		&i.ID,
 		&i.ProblemID,
 		&i.Language,
+		&i.JudgeMode,
 		&i.SourceCode,
 		&i.TotalCount,
 		&i.AttemptCount,
@@ -471,7 +477,7 @@ func (q *Queries) ExtendSubmissionLease(ctx context.Context, arg ExtendSubmissio
 const finishJudgeAttempt = `-- name: FinishJudgeAttempt :exec
 UPDATE judge_attempts
 SET verdict = $1,
-    passed_count = $2,
+    passed_count = COALESCE($2::int, 0),
     total_count = $3,
     time_ms = $4,
     memory_kb = $5,
@@ -485,7 +491,7 @@ WHERE submission_id = $9
 
 type FinishJudgeAttemptParams struct {
 	Verdict         *string   `json:"verdict"`
-	PassedCount     int32     `json:"passed_count"`
+	PassedCount     *int32    `json:"passed_count"`
 	TotalCount      int32     `json:"total_count"`
 	TimeMs          *int32    `json:"time_ms"`
 	MemoryKb        *int32    `json:"memory_kb"`
@@ -600,23 +606,26 @@ UPDATE submissions
 SET status = 'FINISHED',
     verdict = $1,
     passed_count = $2,
-    total_count = $3,
-    current_case = $3,
-    time_ms = $4,
-    memory_kb = $5,
-    compile_log = $6,
-    judge_env_version = $7,
+    score = $3,
+    total_count = $4,
+    current_case = $5,
+    time_ms = $6,
+    memory_kb = $7,
+    compile_log = $8,
+    judge_env_version = $9,
     finished_at = now(),
     lease_until = NULL
-WHERE id = $8
-  AND claim_token = $9
+WHERE id = $10
+  AND claim_token = $11
   AND status IN ('COMPILING', 'RUNNING', 'JUDGING')
 `
 
 type FinishSubmissionParams struct {
 	Verdict         *string     `json:"verdict"`
-	PassedCount     int32       `json:"passed_count"`
+	PassedCount     *int32      `json:"passed_count"`
+	Score           *float64    `json:"score"`
 	TotalCount      int32       `json:"total_count"`
+	CurrentCase     int32       `json:"current_case"`
 	TimeMs          *int32      `json:"time_ms"`
 	MemoryKb        *int32      `json:"memory_kb"`
 	CompileLog      *string     `json:"compile_log"`
@@ -629,7 +638,9 @@ func (q *Queries) FinishSubmission(ctx context.Context, arg FinishSubmissionPara
 	result, err := q.db.Exec(ctx, finishSubmission,
 		arg.Verdict,
 		arg.PassedCount,
+		arg.Score,
 		arg.TotalCount,
+		arg.CurrentCase,
 		arg.TimeMs,
 		arg.MemoryKb,
 		arg.CompileLog,

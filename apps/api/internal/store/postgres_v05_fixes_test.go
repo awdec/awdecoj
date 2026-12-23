@@ -155,12 +155,12 @@ func (e *v05Env) judge(ctx context.Context, t *testing.T, id uuid.UUID, verdict 
 	}
 	v := verdict
 	if n, err := e.wq.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
-		ID: claimed.ID, ClaimToken: claimed.ClaimToken, Verdict: &v, PassedCount: 1, TotalCount: 1,
+		ID: claimed.ID, ClaimToken: claimed.ClaimToken, Verdict: &v, PassedCount: int32PtrTest(1), TotalCount: 1,
 	}); err != nil || n != 1 {
 		t.Fatalf("finish %s = (%d, %v)", id, n, err)
 	}
 	if err := e.wq.FinishJudgeAttempt(ctx, sqldb.FinishJudgeAttemptParams{
-		SubmissionID: claimed.ID, Verdict: &v, PassedCount: 1, TotalCount: 1, ResultsJson: []byte(`[]`),
+		SubmissionID: claimed.ID, Verdict: &v, PassedCount: int32PtrTest(1), TotalCount: 1, ResultsJson: []byte(`[]`),
 	}); err != nil {
 		t.Fatal(err)
 	}

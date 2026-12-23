@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Submit C++20 and Python 3 diagnostic fixtures and assert real sandbox verdicts.
 
-Covers the standard comparer on P1001 and the float_eps comparer on a dedicated problem that the
-script creates once (slug ``verify-float-eps``) and reuses afterwards.
+Covers IOI full-evaluation scoring and per-case results for the standard comparer on P1001 and the
+float_eps comparer on a dedicated problem (slug ``verify-float-eps``), plus ICPC short-circuit checks.
 """
 import http.cookiejar
 import json
@@ -123,12 +123,17 @@ def run_suite(failures, opener, fixtures, problem_id, language, cases, case_coun
             opener,
             "/api/v1/submissions",
             method="POST",
-            body={"problemId": problem_id, "language": language, "sourceCode": source},
+            body={
+                "problemId": problem_id,
+                "language": language,
+                "judgeMode": "ioi",
+                "sourceCode": source,
+            },
         )
         submission = wait_for_verdict(opener, created["submissionId"])
 
         verdict = submission.get("verdict") if submission else None
-        print(f"[{language}] {fixtures.name}/{name}: {verdict} (expected {expected})")
+        print(f"[{language} ioi] {fixtures.name}/{name}: {verdict} (expected {expected})")
         if verdict != expected:
             failures.append((name, expected, verdict))
             continue
@@ -143,6 +148,15 @@ def run_suite(failures, opener, fixtures, problem_id, language, cases, case_coun
                     submission.get("totalCount"),
                 )
             )
+        score = submission.get("score")
+        if expected == "AC" and score != 100:
+            failures.append((name, "IOI AC score must be 100", score))
+        elif expected == "CE" and score != 0:
+            failures.append((name, "IOI CE score must be 0", score))
+        elif expected not in ("AC", "CE") and (
+            not isinstance(score, (int, float)) or score < 0 or score >= 100
+        ):
+            failures.append((name, "IOI partial score out of range", score))
 
         test_results = submission.get("testResults")
         if not isinstance(test_results, list):
@@ -213,6 +227,34 @@ def ensure_float_problem(opener):
     return problem_id
 
 
+def run_icpc_suite(failures, opener):
+    """ICPC 短路模式：全 AC 跑满但不记通过点数/分数/明细；首个 WA 即停且不跑后续测试点。"""
+    for name, expected in (("ac.cpp", "AC"), ("wa.cpp", "WA")):
+        source = (FIXTURES / name).read_text()
+        created = request(
+            opener,
+            "/api/v1/submissions",
+            method="POST",
+            body={"problemId": 1, "language": "cpp20", "judgeMode": "icpc", "sourceCode": source},
+        )
+        submission = wait_for_verdict(opener, created["submissionId"])
+        verdict = submission.get("verdict") if submission else None
+        print(f"[cpp20 icpc] judge-fixtures/{name}: {verdict} (expected {expected})")
+        if verdict != expected:
+            failures.append(("icpc " + name, "verdict", expected, verdict))
+            continue
+        if submission.get("passedCount") is not None or submission.get("score") is not None:
+            failures.append(("icpc " + name, "ICPC must not record passedCount/score", submission.get("passedCount"), submission.get("score")))
+        if submission.get("testResults") != []:
+            failures.append(("icpc " + name, "ICPC must not return testResults", len(submission.get("testResults") or [])))
+        current_case = submission.get("currentCase", 0)
+        total_count = submission.get("totalCount", 0)
+        if expected == "AC" and current_case != total_count:
+            failures.append(("icpc " + name, "ICPC AC must run all cases", current_case, total_count))
+        if expected == "WA" and not (1 <= current_case < total_count):
+            failures.append(("icpc " + name, "ICPC WA must stop before last case", current_case, total_count))
+
+
 def main():
     failures = []
     opener = login()
@@ -223,6 +265,8 @@ def main():
     float_problem_id = ensure_float_problem(opener)
     for language, cases, case_count in FLOAT_SUITES:
         run_suite(failures, opener, FLOAT_FIXTURES, float_problem_id, language, cases, case_count)
+
+    run_icpc_suite(failures, opener)
 
     if failures:
         print("FAILED:", failures, file=sys.stderr)

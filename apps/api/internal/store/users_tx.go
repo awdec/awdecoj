@@ -110,6 +110,7 @@ func (p *Postgres) UpdateUserProfile(ctx context.Context, params UpdateUserProfi
 			DisplayName: params.DisplayName,
 			Email:       params.Email,
 			Bio:         params.Bio,
+			AvatarID:    params.AvatarID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound

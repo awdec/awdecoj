@@ -102,7 +102,7 @@ func TestPostgresSubmissionUsernameFiltersAndDetail(t *testing.T) {
 		t.Fatalf("own-scope = %+v, want student submission", mineOwn)
 	}
 
-	recent, err := pg.ListRecentSubmissionsForUser(ctx, student.ID, 10)
+	recent, err := pg.ListRecentSubmissionsForUser(ctx, student.ID, 10, "")
 	if err != nil {
 		t.Fatalf("ListRecentSubmissionsForUser: %v", err)
 	}

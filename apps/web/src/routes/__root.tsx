@@ -19,7 +19,7 @@ function RootLayout() {
   return (
     <AuthProvider>
       <TooltipProvider delayDuration={200}>
-        <div className="relative flex min-h-dvh flex-col has-[.problem-library]:h-dvh has-[.home-dashboard]:h-dvh has-[.admin-problems-library]:h-dvh has-[.submissions-library]:h-dvh lg:has-[.problem-workspace]:h-dvh">
+        <div className="relative flex min-h-dvh flex-col has-[.problem-library]:h-dvh has-[.home-dashboard]:h-dvh has-[.admin-problems-library]:h-dvh has-[.submissions-library]:h-dvh has-[.admin-invitations-library]:h-dvh lg:has-[.problem-workspace]:h-dvh">
           <a
             href="#main-content"
             className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:absolute focus:top-3 focus:left-3"
@@ -34,7 +34,7 @@ function RootLayout() {
           <CommandPalette />
           <main
             id="main-content"
-            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:min-h-0 has-[.home-dashboard]:py-4 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:py-4"
+            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:min-h-0 has-[.home-dashboard]:py-4 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 has-[.admin-invitations-library]:min-h-0 has-[.admin-invitations-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:py-4"
           >
             <AuthGuard>
               <Outlet />

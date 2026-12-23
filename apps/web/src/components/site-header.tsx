@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LogOut, Search, User } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 
 import logoUrl from "@/assets/modern-m.svg";
 import { openCommandPalette } from "@/components/command-palette-items";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Avatar } from "@/features/profile/avatar";
 import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
 
@@ -115,8 +116,17 @@ export function SiteHeader() {
           {user ? (
             <div className="flex items-center gap-2">
               <Button asChild variant="ghost" size="sm" className="gap-1.5">
-                <Link to="/users/$username" params={{ username: user.username }}>
-                  <User className="size-4" />
+                <Link
+                  to="/users/$username"
+                  aria-label={user.displayName}
+                  params={{ username: user.username }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
+                  >
+                    <Avatar id={user.avatarId} name={user.displayName} />
+                  </span>
                   <span className="hidden max-w-28 truncate sm:inline">{user.displayName}</span>
                 </Link>
               </Button>

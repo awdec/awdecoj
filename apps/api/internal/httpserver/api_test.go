@@ -661,7 +661,7 @@ func TestPython3SubmissionAndSanitizedTestResults(t *testing.T) {
 				SourceCode:      "print(0)",
 				Status:          "FINISHED",
 				Verdict:         &verdictWA,
-				PassedCount:     1,
+				PassedCount:     int32PtrTest(1),
 				TotalCount:      2,
 				CurrentCase:     2,
 				JudgeEnvVersion: &envVer,
@@ -719,7 +719,7 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 				Language:     "python3",
 				Status:       "FINISHED",
 				Verdict:      &verdictAC,
-				PassedCount:  6,
+				PassedCount:  int32PtrTest(6),
 				TotalCount:   6,
 				CurrentCase:  6,
 				CreatedAt:    time.Date(2026, 11, 26, 2, 0, 0, 0, time.UTC),
@@ -1175,3 +1175,5 @@ func TestProblemHiddenAtWrite(t *testing.T) {
 		})
 	}
 }
+
+func int32PtrTest(v int32) *int32 { return &v }

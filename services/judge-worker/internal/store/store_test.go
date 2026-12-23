@@ -274,7 +274,7 @@ func TestExpiredLeaseReclaimAndStaleWorkerRejection(t *testing.T) {
 		ID:          submissionID,
 		ClaimToken:  claimA.ClaimToken,
 		Verdict:     "WA",
-		PassedCount: 0,
+		PassedCount: int32ptr(0),
 		TotalCount:  6,
 	})
 	if err != nil {
@@ -297,7 +297,7 @@ func TestExpiredLeaseReclaimAndStaleWorkerRejection(t *testing.T) {
 		ID:              submissionID,
 		ClaimToken:      claimB.ClaimToken,
 		Verdict:         "AC",
-		PassedCount:     6,
+		PassedCount:     int32ptr(6),
 		TotalCount:      6,
 		TimeMs:          &timeMs,
 		MemoryKb:        &memoryKb,
@@ -328,7 +328,7 @@ func TestExpiredLeaseReclaimAndStaleWorkerRejection(t *testing.T) {
 		ID:          submissionID,
 		ClaimToken:  claimB.ClaimToken,
 		Verdict:     "WA",
-		PassedCount: 0,
+		PassedCount: int32ptr(0),
 		TotalCount:  6,
 	})
 	if err != nil || duplicateFinish {
@@ -563,7 +563,7 @@ func TestClaimPriorityAndJudgeAttemptsInWorkerStore(t *testing.T) {
 	}
 
 	ok, err := worker.Finish(ctx, store.FinishParams{
-		ID: c1.ID, ClaimToken: c1.ClaimToken, Verdict: "AC", PassedCount: 6, TotalCount: 6,
+		ID: c1.ID, ClaimToken: c1.ClaimToken, Verdict: "AC", PassedCount: int32ptr(6), TotalCount: 6,
 		TestResults: []store.TestResult{{Ordinal: 1, IsSample: true, Verdict: "AC", TimeMs: 3, MemoryKb: 256}},
 	})
 	if err != nil || !ok {
@@ -581,3 +581,5 @@ func TestClaimPriorityAndJudgeAttemptsInWorkerStore(t *testing.T) {
 		t.Fatalf("attempt = (%q, %q), want (AC, worker-priority-1)", attemptVerdict, attemptWorker)
 	}
 }
+
+func int32ptr(v int32) *int32 { return &v }

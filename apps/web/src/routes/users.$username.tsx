@@ -1,13 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { TriangleAlert, UserX } from "lucide-react";
 
-import { AccountSettingsCard } from "@/features/auth/account-settings-card";
-import { ActivityHeatmap } from "@/features/auth/activity-heatmap";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/use-auth";
+import { AccountSettingsDialog } from "@/features/profile/account-settings-dialog";
+import { LanguageBreakdown } from "@/features/profile/language-breakdown";
+import { ProfileHeatmap } from "@/features/profile/profile-heatmap";
+import { ProfileHeader, ProfileMetricStrip } from "@/features/profile/profile-header";
+import { SolvedOverviewCard } from "@/features/profile/solved-overview-card";
+import { usePreferredJudgeMode } from "@/features/submissions/use-preferred-judge-mode";
+import { ApiRequestError } from "@/lib/api";
 import { getUserProfile } from "@/lib/auth";
-import { sanitizePlainText } from "@/lib/sanitize";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 
 export const Route = createFileRoute("/users/$username")({
   component: UserProfilePage,
@@ -16,128 +23,134 @@ export const Route = createFileRoute("/users/$username")({
 function UserProfilePage() {
   const { username } = Route.useParams();
   const { user: currentUser } = useAuth();
-  const { data, isLoading, error } = useQuery({
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const isOwnProfile = currentUser?.username.toLowerCase() === username.toLowerCase();
+  const [judgeMode, setJudgeMode] = usePreferredJudgeMode(isOwnProfile);
+
+  // 主页指标、各难度通过、语言分布和热力图始终为全赛制汇总；开关只切换默认提交赛制。
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["user-profile", username],
-    queryFn: () => getUserProfile(username),
+    queryFn: ({ signal }) => getUserProfile(username, signal),
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) {
-    return <div className="py-12 text-center text-muted-foreground">加载中…</div>;
-  }
-  if (error || !data) {
-    return <div className="py-12 text-center text-destructive">用户不存在或加载失败</div>;
+    return <ProfileSkeleton />;
   }
 
-  const { user, stats, languageStats, heatmap, recentSubmissions } = data;
-  const safeDisplayName = sanitizePlainText(user.displayName) || user.username;
-  const safeBio = sanitizePlainText(user.bio, { allowNewlines: true });
-  const isOwnProfile = currentUser?.username.toLowerCase() === user.username.toLowerCase();
+  if (error || !data) {
+    const isNotFound = error instanceof ApiRequestError && error.status === 404;
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
+        {isNotFound ? (
+          <UserX className="size-10 text-muted-foreground" aria-hidden="true" />
+        ) : (
+          <TriangleAlert className="size-10 text-destructive" aria-hidden="true" />
+        )}
+        <h1 className="mt-4 text-xl font-semibold tracking-tight">
+          {isNotFound ? "用户不存在" : "个人主页加载失败"}
+        </h1>
+        <p className="mt-2 max-w-md text-sm text-muted-foreground">
+          {isNotFound
+            ? `未找到用户 @${username}，请确认用户名是否正确。`
+            : error instanceof Error
+              ? error.message
+              : "网络或服务暂时不可用，请稍后重试。"}
+        </p>
+        <div className="mt-6 flex items-center gap-3">
+          {isNotFound ? (
+            <Button asChild variant="outline">
+              <Link to="/problems">返回题库</Link>
+            </Button>
+          ) : (
+            <Button type="button" onClick={() => void refetch()} disabled={isFetching}>
+              {isFetching ? "重试中…" : "重试"}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const { user, stats, languageStats, heatmap } = data;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-2xl font-semibold text-primary">
-          {safeDisplayName.slice(0, 1).toUpperCase()}
+    <div className="animate-rise space-y-5">
+      <ProfileHeader
+        user={user}
+        isOwnProfile={isOwnProfile}
+        onEditProfile={isOwnProfile ? () => setSettingsOpen(true) : undefined}
+        judgeMode={judgeMode}
+        onJudgeModeChange={isOwnProfile ? setJudgeMode : undefined}
+      />
+      <ProfileMetricStrip stats={stats} />
+
+      <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
+          <ProfileHeatmap points={heatmap} />
         </div>
-        <div>
-          <h1 className="text-2xl font-semibold">{safeDisplayName}</h1>
-          <p className="text-muted-foreground">@{user.username}</p>
-        </div>
+
+        <aside className="space-y-5" aria-label="个人数据概览侧栏">
+          <LanguageBreakdown languageStats={languageStats} />
+          <SolvedOverviewCard stats={stats} isOwnProfile={isOwnProfile} />
+        </aside>
       </div>
-
-      {safeBio && (
-        <p data-testid="user-bio" className="text-sm whitespace-pre-line text-muted-foreground">
-          {safeBio}
-        </p>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">总提交</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{stats.totalSubmissions}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">通过提交</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{stats.acceptedSubmissions}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">已解题</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{stats.solvedProblems}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">尝试过</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{stats.attemptedProblems}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>语言分布</CardTitle>
-        </CardHeader>
-        <CardContent className="flex gap-2">
-          {languageStats.length === 0 ? (
-            <p className="text-sm text-muted-foreground">暂无提交记录</p>
-          ) : (
-            languageStats.map((stat) => (
-              <Badge key={stat.language} variant="secondary">
-                {stat.language === "cpp20" ? "C++20" : "Python 3"} · {stat.count}
-              </Badge>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      <ActivityHeatmap points={heatmap} />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>近期提交</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {recentSubmissions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">暂无提交记录</p>
-          ) : (
-            <div className="space-y-2">
-              {recentSubmissions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="flex items-center justify-between rounded-md border p-3 text-sm"
-                >
-                  <div>
-                    <p className="font-medium">{sub.problem.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {sub.problem.code} · {sub.language}
-                    </p>
-                  </div>
-                  <Badge variant={sub.verdict === "AC" ? "default" : "secondary"}>
-                    {sub.verdict ?? sub.status}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {isOwnProfile && currentUser ? (
-        <AccountSettingsCard key={currentUser.id} user={currentUser} />
+        <AccountSettingsDialog
+          user={currentUser}
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+        />
       ) : null}
+    </div>
+  );
+}
+
+function ProfileSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="个人主页加载中">
+      <span className="sr-only">个人主页加载中…</span>
+      <Card>
+        <CardContent className="flex items-center gap-4 p-6">
+          <Skeleton className="size-16 rounded-2xl" />
+          <div className="flex-1 space-y-2.5">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-4 w-56" />
+            <Skeleton className="h-4 w-full max-w-md" />
+          </div>
+        </CardContent>
+      </Card>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Card key={index}>
+            <CardContent className="p-4">
+              <Skeleton className="h-3.5 w-12" />
+              <Skeleton className="mt-2 h-7 w-16" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-44" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Skeleton className="h-4 w-full max-w-xs" />
+            <Skeleton className="h-28 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-5 w-24" />
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

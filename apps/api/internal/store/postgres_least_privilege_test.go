@@ -100,7 +100,25 @@ func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 		_ = sqlDB.Close()
 		t.Fatalf("provision roles: %v", err)
 	}
-	_ = sqlDB.Close()
+	defer sqlDB.Close()
+	// 模拟旧库由管理员建表后，启动流程切换到迁移角色执行 DDL。
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE oj_migrator"); err != nil {
+		t.Fatalf("switch to migrator: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE users ADD COLUMN migration_probe smallint NOT NULL DEFAULT 0"); err != nil {
+		t.Fatalf("alter legacy users as migrator: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE submissions ADD COLUMN migration_probe smallint"); err != nil {
+		t.Fatalf("alter legacy submissions as migrator: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 
 	appURL := roleURLForTest(t, scopedAdminURL, "TEST_APP_DATABASE_URL", "oj_app", migrations.DevAppPassword, schemaName)
 	appStore, err := store.NewPostgres(ctx, appURL)
@@ -194,6 +212,7 @@ func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 		sql  string
 	}{
 		{name: "create table ddl", sql: "CREATE TABLE api_forbidden (id int)"},
+		{name: "alter users", sql: "ALTER TABLE users ADD COLUMN forbidden int"},
 		{name: "delete audit_logs", sql: "DELETE FROM audit_logs"},
 		{name: "delete users", sql: "DELETE FROM users"},
 		{name: "delete user_sessions", sql: "DELETE FROM user_sessions"},

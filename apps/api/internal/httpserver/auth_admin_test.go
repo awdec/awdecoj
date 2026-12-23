@@ -595,3 +595,37 @@ func TestAdminUsersSelfLockoutProtectionAndSessionRevocation(t *testing.T) {
 		t.Fatalf("invitation note was not sanitized: %q", createdInv.Note)
 	}
 }
+
+func TestProfileAvatar(t *testing.T) {
+	mem := storetest.NewMemory()
+	u := mem.AddUser("alice", mustHash(t, "old-password-1"), auth.StatusActive, auth.RoleUser)
+	mem.AddUser("bob", mustHash(t, "visitor-password"), auth.StatusActive, auth.RoleUser)
+	handler := newAuthTestServer(mem, 0)
+	cookies := []*http.Cookie{loginAndGetCookie(t, handler, "alice", "old-password-1")}
+	for _, id := range []int{1, 20, -1, 21, 0} {
+		old := mem.User(u.ID).AvatarID
+		res := doJSONRequest(t, handler, http.MethodPatch, "/api/v1/me", map[string]any{"avatarId": id}, cookies)
+		if id < 0 || id > 20 {
+			if res.Code != 400 || mem.User(u.ID).AvatarID != old {
+				t.Fatalf("accepted invalid avatar %d", id)
+			}
+			continue
+		}
+		if res.Code != 200 || int(mem.User(u.ID).AvatarID) != id {
+			t.Fatalf("avatar update %d: %s", id, res.Body.String())
+		}
+		if id == 20 {
+			if res := doJSONRequest(t, handler, http.MethodPatch, "/api/v1/me", map[string]any{"bio": "hello"}, cookies); res.Code != http.StatusOK {
+				t.Fatalf("bio patch failed: %d", res.Code)
+			}
+			fresh := loginAndGetCookie(t, handler, "alice", "old-password-1")
+			visitor := loginAndGetCookie(t, handler, "bob", "visitor-password")
+			for path, cookie := range map[string]*http.Cookie{"/api/v1/me": fresh, "/api/v1/users/alice/profile": visitor} {
+				got := doJSONRequest(t, handler, http.MethodGet, path, nil, []*http.Cookie{cookie})
+				if got.Code != 200 || !strings.Contains(got.Body.String(), `"avatarId":20`) {
+					t.Errorf("avatar missing at %s", path)
+				}
+			}
+		}
+	}
+}

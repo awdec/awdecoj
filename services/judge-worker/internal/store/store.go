@@ -20,6 +20,7 @@ type ClaimedSubmission struct {
 	ID                uuid.UUID
 	ProblemID         int64
 	Language          string
+	JudgeMode         string
 	SourceCode        string
 	TotalCount        int32
 	AttemptCount      int32
@@ -63,8 +64,10 @@ type FinishParams struct {
 	ID              uuid.UUID
 	ClaimToken      pgtype.UUID
 	Verdict         string
-	PassedCount     int32
+	PassedCount     *int32
+	Score           *float64
 	TotalCount      int32
+	CurrentCase     int32
 	TimeMs          *int32
 	MemoryKb        *int32
 	CompileLog      *string
@@ -286,6 +289,7 @@ func (s *Store) claimSubmissionTx(
 		ID:                row.ID,
 		ProblemID:         row.ProblemID,
 		Language:          row.Language,
+		JudgeMode:         row.JudgeMode,
 		SourceCode:        row.SourceCode,
 		TotalCount:        row.TotalCount,
 		AttemptCount:      row.AttemptCount,
@@ -380,13 +384,19 @@ func (s *Store) Finish(ctx context.Context, params FinishParams) (bool, error) {
 	}()
 
 	qtx := s.q.WithTx(tx)
+	currentCase := params.CurrentCase
+	if currentCase <= 0 {
+		currentCase = params.TotalCount
+	}
 
 	affected, err := qtx.FinishSubmission(ctx, sqldb.FinishSubmissionParams{
 		ID:              params.ID,
 		ClaimToken:      params.ClaimToken,
 		Verdict:         &params.Verdict,
 		PassedCount:     params.PassedCount,
+		Score:           params.Score,
 		TotalCount:      params.TotalCount,
+		CurrentCase:     currentCase,
 		TimeMs:          params.TimeMs,
 		MemoryKb:        params.MemoryKb,
 		CompileLog:      params.CompileLog,
@@ -415,7 +425,11 @@ func (s *Store) Finish(ctx context.Context, params FinishParams) (bool, error) {
 		}
 	}
 
-	encodedResults, err := json.Marshal(params.TestResults)
+	results := params.TestResults
+	if results == nil {
+		results = []TestResult{}
+	}
+	encodedResults, err := json.Marshal(results)
 	if err != nil {
 		return false, fmt.Errorf("marshal attempt results: %w", err)
 	}

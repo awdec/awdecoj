@@ -17,9 +17,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { formatScore } from "./format-score";
+import { JudgeModeBadge } from "./judge-mode-badge";
 import { useSubmissionQuery } from "./queries";
 import { TestCasePanel } from "./test-case-panel";
-import { languageLabels, type Submission, type SubmissionStatus } from "./types";
+import {
+  judgeModeDescriptions,
+  languageLabels,
+  type Submission,
+  type SubmissionStatus,
+} from "./types";
 import { VerdictBadge } from "./verdict-badge";
 
 const statusMeta: Record<
@@ -171,6 +178,10 @@ export function SubmissionResult({
   const status = statusMeta[submission.status];
   const StatusIcon = status.icon;
   const active = isActiveJudging(submission.status);
+  const judgeMode = submission.judgeMode ?? "icpc";
+  const isICPC = judgeMode === "icpc";
+  const scorePerPoint =
+    submission.totalCount > 0 ? Math.round((100 / submission.totalCount) * 100) / 100 : 0;
 
   return (
     <motion.div
@@ -189,11 +200,12 @@ export function SubmissionResult({
           <div className="flex flex-wrap items-center gap-2" aria-live="polite">
             <Badge variant={status.variant} className="gap-1.5">
               <StatusIcon className={cn("size-3", active && "animate-spin")} aria-hidden="true" />
-              {submission.status === "RUNNING" && submission.totalCount > 0
+              {submission.status === "RUNNING" && submission.totalCount > 0 && !isICPC
                 ? `运行中 (${submission.currentCase}/${submission.totalCount})`
                 : status.label}
             </Badge>
             {submission.verdict ? <VerdictBadge verdict={submission.verdict} /> : null}
+            <JudgeModeBadge mode={judgeMode} />
             <Badge variant="outline" className="font-mono text-[10px]">
               {submission.problem.code}
             </Badge>
@@ -214,7 +226,9 @@ export function SubmissionResult({
                   : submission.status === "COMPILING"
                     ? "正在编译或检查语法"
                     : submission.status === "RUNNING"
-                      ? `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
+                      ? isICPC
+                        ? "正在按顺序评测测试点"
+                        : `正在运行测试点（${submission.currentCase}/${submission.totalCount}）`
                       : active
                         ? "判题进行中"
                         : "已进入判题队列"}
@@ -235,21 +249,20 @@ export function SubmissionResult({
             status={submission.status}
             currentCase={submission.currentCase}
             totalCount={submission.totalCount}
+            hideCaseProgress={isICPC}
           />
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div
+            className={cn("grid grid-cols-2 gap-3", isICPC ? "sm:grid-cols-3" : "sm:grid-cols-4")}
+          >
             <Metric label="评测结果" value={submission.verdict ?? "—"} mono />
-            <Metric
-              label="通过测试点"
-              value={
-                submission.status === "FINISHED"
-                  ? `${submission.passedCount}/${submission.totalCount}`
-                  : submission.status === "RUNNING"
-                    ? `${submission.currentCase}/${submission.totalCount}`
-                    : `—/${submission.totalCount}`
-              }
-              mono
-            />
+            {!isICPC ? (
+              <Metric
+                label="本次得分"
+                value={submission.score === null ? "—" : `${formatScore(submission.score)} 分`}
+                mono
+              />
+            ) : null}
             <Metric
               label="耗时峰值"
               value={submission.timeMs === null ? "—" : `${submission.timeMs} ms`}
@@ -275,7 +288,28 @@ export function SubmissionResult({
             </div>
           ) : null}
 
-          <TestCasePanel results={submission.testResults} />
+          {isICPC ? (
+            <p className="rounded-lg border border-border/60 bg-muted/20 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+              {judgeModeDescriptions.icpc}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {submission.status === "FINISHED" && submission.passedCount !== null ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    通过测试点{" "}
+                    <strong className="font-mono text-foreground">
+                      {submission.passedCount}/{submission.totalCount}
+                    </strong>
+                  </span>
+                  {submission.totalCount > 0 ? (
+                    <span>单点分值 {formatScore(scorePerPoint)} 分</span>
+                  ) : null}
+                </div>
+              ) : null}
+              <TestCasePanel results={submission.testResults} scorePerPoint={scorePerPoint} />
+            </div>
+          )}
 
           {showDetailLink ? (
             <Link
@@ -297,10 +331,12 @@ function Timeline({
   status,
   currentCase,
   totalCount,
+  hideCaseProgress = false,
 }: {
   status: SubmissionStatus;
   currentCase: number;
   totalCount: number;
+  hideCaseProgress?: boolean;
 }) {
   const isCancelled = status === "CANCELLED";
   // A cancelled run has no meaningful stage: every step stays neutral and the last one explains why.
@@ -311,7 +347,11 @@ function Timeline({
       key: "RUNNING",
       label: "运行测试",
       hint:
-        status === "RUNNING" && totalCount > 0 ? `第 ${currentCase}/${totalCount} 点` : "逐点核验",
+        status === "RUNNING" && totalCount > 0
+          ? hideCaseProgress
+            ? "顺序评测"
+            : `第 ${currentCase}/${totalCount} 点`
+          : "逐点核验",
     },
     isCancelled
       ? { key: "CANCELLED", label: "已取消", hint: "管理员已将任务移出队列" }

@@ -50,6 +50,7 @@ import { SampleRunnerDialog } from "@/features/submissions/sample-runner-dialog"
 import { isCustomInputTooLarge, isSampleRunBusy } from "@/features/submissions/sample-run-utils";
 import { SubmissionDialog } from "@/features/submissions/submission-result";
 import type { Language, SampleRunResponse } from "@/features/submissions/types";
+import { usePreferredJudgeMode } from "@/features/submissions/use-preferred-judge-mode";
 import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "@/features/auth/use-auth";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -150,6 +151,7 @@ function ProblemWorkspace({
   const [customInput, setCustomInput] = useState(problem.samples[0]?.input ?? "");
   const [latestSampleRun, setLatestSampleRun] = useState<SampleRunResponse | null>(null);
   const [codeVisited, setCodeVisited] = useState(false);
+  const [judgeMode, handleJudgeModeChange] = usePreferredJudgeMode();
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -175,12 +177,14 @@ function ProblemWorkspace({
       activeSubmissionQuery.data.verdict === "AC");
 
   const createSubmissionMutation = useMutation({
-    mutationFn: () => createSubmission({ problemId: problem.id, language, sourceCode: source }),
+    mutationFn: () =>
+      createSubmission({ problemId: problem.id, language, judgeMode, sourceCode: source }),
     onSuccess: (response) => {
       setSubmissionId(response.submissionId);
       handleMobileViewChange("code");
       void queryClient.invalidateQueries({ queryKey: ["submissions"] });
       void queryClient.invalidateQueries({ queryKey: ["problems"] });
+      void queryClient.invalidateQueries({ queryKey: ["user-profile"] });
     },
   });
 
@@ -676,6 +680,8 @@ function ProblemWorkspace({
               customInputTooLarge={sampleInputTooLarge}
               onSubmit={handleSubmit}
               submitting={createSubmissionMutation.isPending}
+              judgeMode={judgeMode}
+              onJudgeModeChange={handleJudgeModeChange}
               onSaveShortcut={handleSaveShortcut}
             />
           </div>
