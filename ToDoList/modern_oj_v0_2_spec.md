@@ -1,5 +1,7 @@
 # Modern OJ — V0.2 实施规格（Hardened Core & Controlled Beta）
 
+> **原位归档** · 以下为历史规格，版本与勾选状态仅代表当时记录。参见[当前任务](README.md)。
+
 > 状态：已完成（E0–E4 全部验收通过，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
 > 制定日期：2026-11-26
 > 基线文档：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md) · [`../docs/DEMO_V0_1.md`](../docs/DEMO_V0_1.md)

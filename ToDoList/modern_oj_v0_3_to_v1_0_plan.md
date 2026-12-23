@@ -1,5 +1,7 @@
 # Modern OJ — V0.3 至 V1.0 小版本规划任务书（附 V1.1 比赛衔接契约）
 
+> **原位归档** · 以下为历史规格，版本与勾选状态仅代表当时记录。参见[当前任务](README.md)。
+
 > 状态：**V0.3（F0–F4）、V0.4（G0–G4）、V0.5（H0–H4）、V1.0（R0–R4，`v1.0.0`）与 V1.0.1（P0，`v1.0.1`）已完成验收** · 当前基线 `v1.0.1` · 下一阶段 V1.1 比赛系统暂停
 > 制定日期：2026-11-26
 > 已完成基线：[`modern_oj_demo_v0_1_spec.md`](./modern_oj_demo_v0_1_spec.md)（D0–D4） · [`modern_oj_v0_2_spec.md`](./modern_oj_v0_2_spec.md)（E0–E4，见 [`../docs/RELEASE_V0_2.md`](../docs/RELEASE_V0_2.md)）
@@ -105,11 +107,11 @@ flowchart LR
   - `GET /api/v1/admin/tags`、`POST /api/v1/admin/tags`
 
 ### 2.3 子任务拆解
-- **`G0` 对象存储抽象与版本化迁移（已完成）**：实现 `internal/objstore`（S3/MinIO + 本地 `file://` 目录双驱动）；完成 `00007` 迁移与 `P1001`–`P1008` 种子归档。验收记录见 `../report/2026-11-26/v0_4_g0_report.md`。
-- **`G1` ZIP 测试包安全解析管线（已完成）**：拒绝 `..` 路径穿越、绝对路径与符号链接，限制压缩包体积 `≤ 64 MiB`、解压总体积 `≤ 256 MiB`、文件数 `≤ 400`，自动配对 `*.in`/`*.out`（兼容 `.ans`）、规范化换行符并写入私有存储。验收记录见 `../report/2026-11-26/v0_4_g1_report.md`。
-- **`G2` Judge Worker 本地 CAS 缓存（已完成）**：按 `testset_id + archive_sha256` 缓存在受限本地目录（`0700`），`singleflight` 防并发重复下载，支持磁盘上限 LRU 自动清理。验收记录见 `../report/2026-11-26/v0_4_g2_report.md`。
-- **`G3` 管理端题库 API 与标程验题（已完成）**：实现草稿创建、版本保存、普通用户可见性隔离（严格仅暴露 `PUBLIC`）、标程沙箱验题与审计日志；Go 单测、OpenAPI 契约与 PostgreSQL 集成测试已通过。验收记录见 `../report/2026-11-26/v0_4_g3_g4_report.md`。
-- **`G4` 出题工作台 `/admin/problems`（已完成）**：实现管理端导航与角色守卫、Markdown + KaTeX 双栏实时预览、样例编辑、ZIP 拖拽上传清单检视、标程一键验题及 Playwright E2E；`make check`、`go test -race ./...`、`make verify-judge` 与 `make test-e2e` 全量通过。验收记录见 `../report/2026-11-26/v0_4_g3_g4_report.md` 与 `../docs/RELEASE_V0_4.md`。
+- **`G0` 对象存储抽象与版本化迁移（已完成）**：实现 `internal/objstore`（S3/MinIO + 本地 `file://` 目录双驱动）；完成 `00007` 迁移与 `P1001`–`P1008` 种子归档。验收记录见 `../archive/report/2026-11-26/v0_4_g0_report.md`。
+- **`G1` ZIP 测试包安全解析管线（已完成）**：拒绝 `..` 路径穿越、绝对路径与符号链接，限制压缩包体积 `≤ 64 MiB`、解压总体积 `≤ 256 MiB`、文件数 `≤ 400`，自动配对 `*.in`/`*.out`（兼容 `.ans`）、规范化换行符并写入私有存储。验收记录见 `../archive/report/2026-11-26/v0_4_g1_report.md`。
+- **`G2` Judge Worker 本地 CAS 缓存（已完成）**：按 `testset_id + archive_sha256` 缓存在受限本地目录（`0700`），`singleflight` 防并发重复下载，支持磁盘上限 LRU 自动清理。验收记录见 `../archive/report/2026-11-26/v0_4_g2_report.md`。
+- **`G3` 管理端题库 API 与标程验题（已完成）**：实现草稿创建、版本保存、普通用户可见性隔离（严格仅暴露 `PUBLIC`）、标程沙箱验题与审计日志；Go 单测、OpenAPI 契约与 PostgreSQL 集成测试已通过。验收记录见 `../archive/report/2026-11-26/v0_4_g3_g4_report.md`。
+- **`G4` 出题工作台 `/admin/problems`（已完成）**：实现管理端导航与角色守卫、Markdown + KaTeX 双栏实时预览、样例编辑、ZIP 拖拽上传清单检视、标程一键验题及 Playwright E2E；`make check`、`go test -race ./...`、`make verify-judge` 与 `make test-e2e` 全量通过。验收记录见 `../archive/report/2026-11-26/v0_4_g3_g4_report.md` 与 `../docs/RELEASE_V0_4.md`。
 
 ---
 
@@ -135,7 +137,7 @@ flowchart LR
 - **`H1` Outbox 发布器与优先级调度器（已完成）**：Worker 按 `contest > realtime > rejudge` 加权消费并防饥饿（Redis 不可用时回退 DB 优先级扫描），MiniServer 与实库集成测试已通过。
 - **`H2` 单条/批量重判与统计一致性（已完成）**：重判前归档旧结论至 `judge_attempts`，按当前激活 `testset_id` 重跑，支持批量进度与 `CANCELLED` 取消任务，Go 单测与 PostgreSQL 集成测试已通过。
 - **`H3` `float_eps` 误差比较器（已完成）**：支持配置 `abs_eps` / `rel_eps`（默认 `1e-6`，拦截 `NaN`/`Inf`），新增双语言浮点夹具与 Worker 判题/验题单测。
-- **`H4` 管理端重判与运维视图（已完成）**：构建 `/admin/rejudge` 批次进度页、单提交多轮 `judge_attempts` 对比抽屉、`/admin/system` 队列健康面板、测试集 `float_eps` 面板与 [h4-rejudge-and-float.spec.ts](file:///home/awdec/myoj/tests/e2e/h4-rejudge-and-float.spec.ts)；`apps/web/src/routeTree.gen.ts` 已同步更新，验证记录见 `../docs/RELEASE_V0_5.md` §3。详细记录见 `../report/2026-11-26/v0_5_implementation_report.md` 与 `../docs/RELEASE_V0_5.md`。
+- **`H4` 管理端重判与运维视图（已完成）**：构建 `/admin/rejudge` 批次进度页、单提交多轮 `judge_attempts` 对比抽屉、`/admin/system` 队列健康面板、测试集 `float_eps` 面板与 [h4-rejudge-and-float.spec.ts](file:///home/awdec/myoj/tests/e2e/h4-rejudge-and-float.spec.ts)；`apps/web/src/routeTree.gen.ts` 已同步更新，验证记录见 `../docs/RELEASE_V0_5.md` §3。详细记录见 `../archive/report/2026-11-26/v0_5_implementation_report.md` 与 `../docs/RELEASE_V0_5.md`。
 
 ---
 
@@ -148,17 +150,17 @@ flowchart LR
 - **`R0` 品牌登录门户与训练总览首页 `/` + 命令面板（已完成）**：
   - 未登录入口 `/login` 全站拦截回跳；登录后 `/` 呈现个人训练总览（继续上次未完草稿、推荐题单、近期提交动态、全站判题吞吐脉搏 `GET /api/v1/stats/judge-activity`）；
   - 全局 `Ctrl/Cmd + K` 快速搜题、跳转页面、切换主题（后台入口按角色隔离）；
-  - CI 构建自动断言常规页首屏核心 JS gzip `≤ 250 KiB`（实测最重常规页 `158.5 KiB`）。详见 `../report/2026-11-26/v1_0_r0_report.md`。
+  - CI 构建自动断言常规页首屏核心 JS gzip `≤ 250 KiB`（实测最重常规页 `158.5 KiB`）。详见 `../archive/report/2026-11-26/v1_0_r0_report.md`。
 - **`R1` 防滥用配额与内容安全审查（已完成）**：
   - 限制单用户并发在途提交上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 自然日配额（`SUBMIT_DAILY_QUOTA=200`），事务咨询锁防并发穿透，管理端重判不占用用户配额；
-  - 对题面 Markdown、昵称、个人简介、邀请码备注与标签名执行前后端白名单清洗及危险协议拦截。详见 `../report/2026-11-26/v1_0_r1_report.md`。
+  - 对题面 Markdown、昵称、个人简介、邀请码备注与标签名执行前后端白名单清洗及危险协议拦截。详见 `../archive/report/2026-11-26/v1_0_r1_report.md`。
 - **`R2` 最小权限拆分与沙箱红队复审（已完成）**：
   - 迁移 `00013` 与 `make db-init-roles` 拆分 `oj_migrator`（DDL）与 `oj_app` / `oj_worker`（最小表级 DML，Worker 对 `users`、`user_sessions`、`invitation_codes`、`audit_logs` 零权限）；
-  - 收紧运行期 `ProcLimit=8`，完成网络禁出站、cgroup v2 内存/PID 炸弹、文件句柄与符号链接逃逸红队回归（`make verify-sandbox`）。详见 `../report/2026-11-26/v1_0_r2_report.md`。
+  - 收紧运行期 `ProcLimit=8`，完成网络禁出站、cgroup v2 内存/PID 炸弹、文件句柄与符号链接逃逸红队回归（`make verify-sandbox`）。详见 `../archive/report/2026-11-26/v1_0_r2_report.md`。
 - **`R3` 联合备份恢复演练与监控告警（已完成）**：
-  - 交付并实测 `scripts/backup-all.sh`、`scripts/restore-all.sh`、`apps/api/cmd/backup-tool` 与 `make backup-drill`（PostgreSQL + 对象存储跨介质 SHA-256 对账与篡改拒绝）及 `infra/monitoring/alerts.yaml`。详见 `../report/2026-11-26/v1_0_r3_report.md`。
+  - 交付并实测 `scripts/backup-all.sh`、`scripts/restore-all.sh`、`apps/api/cmd/backup-tool` 与 `make backup-drill`（PostgreSQL + 对象存储跨介质 SHA-256 对账与篡改拒绝）及 `infra/monitoring/alerts.yaml`。详见 `../archive/report/2026-11-26/v1_0_r3_report.md`。
 - **`R4` 性能基准、跨浏览器回归与 V1.0 签收（已完成）**：
-  - 完成混合负载 + SSE 压测（题库/统计 `p95 < 10ms`）、Chromium/Firefox/WebKit 跨浏览器回归与 Core Web Vitals（`LCP ≤ 2.5s`、`INP ≤ 200ms`、`CLS ≤ 0.1`）实测，补齐生产编排/Nginx/CI 终审加固，输出 `../docs/RELEASE_V1_0.md` 并签收 `v1.0.0`。详见 `../report/2026-11-26/v1_0_r4_report.md` 与 `../report/2026-11-26/v1_0_final_acceptance_report.md`。
+  - 完成混合负载 + SSE 压测（题库/统计 `p95 < 10ms`）、Chromium/Firefox/WebKit 跨浏览器回归与 Core Web Vitals（`LCP ≤ 2.5s`、`INP ≤ 200ms`、`CLS ≤ 0.1`）实测，补齐生产编排/Nginx/CI 终审加固，输出 `../docs/RELEASE_V1_0.md` 并签收 `v1.0.0`。详见 `../archive/report/2026-11-26/v1_0_r4_report.md` 与 `../archive/report/2026-11-26/v1_0_final_acceptance_report.md`。
 
 ---
 

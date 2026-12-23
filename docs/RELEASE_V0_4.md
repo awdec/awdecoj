@@ -2,8 +2,8 @@
 
 > 发布日期：2026-11-26
 > 版本基线：`0.4.0-g4`（G0–G4 全量签收）
-> 实施规格：[modern_oj_v0_3_to_v1_0_plan.md](file:///home/awdec/myoj/ToDoList/modern_oj_v0_3_to_v1_0_plan.md)
-> 详细记录：[v0_4_g1_g2_review.md](file:///home/awdec/myoj/report/2026-11-26/v0_4_g1_g2_review.md) · [v0_4_g3_g4_report.md](file:///home/awdec/myoj/report/2026-11-26/v0_4_g3_g4_report.md)
+> 实施规格：[modern_oj_v0_3_to_v1_0_plan.md](../ToDoList/modern_oj_v0_3_to_v1_0_plan.md)
+> 详细记录：[v0_4_g1_g2_review.md](../archive/report/2026-11-26/v0_4_g1_g2_review.md) · [v0_4_g3_g4_report.md](../archive/report/2026-11-26/v0_4_g3_g4_report.md)
 
 ## 1. 里程碑完成总览（G0 – G4）
 

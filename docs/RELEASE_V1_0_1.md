@@ -4,7 +4,7 @@
 > 发布提交：`e617eb1f2ee65ff8618144a599df6b006106b8a0`
 > 上一基线：`v1.0.0` / `ed8c3f1c87a955bf17b07d77dfb1f94675f20ec2`
 > 发布范围：仅本机 Stable（`http://127.0.0.1:3000`），未部署生产环境
-> 详细执行记录：[`report/2026-12-22/v1_0_1_stable_verification.md`](../report/2026-12-22/v1_0_1_stable_verification.md)
+> 详细执行记录：[`archive/report/2026-12-22/v1_0_1_stable_verification.md`](../archive/report/2026-12-22/v1_0_1_stable_verification.md)
 
 ## 1. 本版交付
 

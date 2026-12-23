@@ -8,7 +8,7 @@
 >
 > 发布范围：仅本机 Stable（`http://127.0.0.1:3000`），未部署生产环境
 >
-> 详细执行记录：[`report/2026-12-22/v1_0_6_stable_verification.md`](../report/2026-12-22/v1_0_6_stable_verification.md)
+> 详细执行记录：[`archive/report/2026-12-22/v1_0_6_stable_verification.md`](../archive/report/2026-12-22/v1_0_6_stable_verification.md)
 
 ## 1. 本版交付
 

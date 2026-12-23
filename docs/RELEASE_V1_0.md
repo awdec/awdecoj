@@ -2,20 +2,20 @@
 
 > 发布日期：2026-11-26
 > 版本基线：`1.0.0`（Git Tag：`v1.0.0`，R0–R4 全量验收签收）
-> 实施计划：[v1_0_implementation_plan.md](file:///home/awdec/myoj/ToDoList/2026-11-26/v1_0_implementation_plan.md)
-> 终审报告：[v1_0_final_acceptance_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_final_acceptance_report.md)
-> 架构与运行手册：[modern_oj_v0_3_to_v1_0_plan.md](file:///home/awdec/myoj/ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [backup-restore-and-rollback.md](file:///home/awdec/myoj/docs/runbooks/backup-restore-and-rollback.md) · [judge-threat-model-and-hardening.md](file:///home/awdec/myoj/docs/runbooks/judge-threat-model-and-hardening.md)
+> 实施计划：[v1_0_implementation_plan.md](../archive/ToDoList/2026-11-26/v1_0_implementation_plan.md)
+> 终审报告：[v1_0_final_acceptance_report.md](../archive/report/2026-11-26/v1_0_final_acceptance_report.md)
+> 架构与运行手册：[modern_oj_v0_3_to_v1_0_plan.md](../ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [backup-restore-and-rollback.md](file:///home/awdec/myoj/docs/runbooks/backup-restore-and-rollback.md) · [judge-threat-model-and-hardening.md](file:///home/awdec/myoj/docs/runbooks/judge-threat-model-and-hardening.md)
 
 ## 1. V1.0 核心交付总览（R0 – R4 + 终审加固）
 
 | 阶段 | 主题 | 状态 | 核心交付与验收文件 |
 |---|---|---|---|
-| **R0** | 训练总览首页与命令面板 | **已验收** | `/` 总览页、全局 `Ctrl/Cmd+K` 命令面板、`GET /api/v1/stats/judge-activity`、首屏包体积门禁 `≤ 250 KiB gzip`（见 [v1_0_r0_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_r0_report.md)） |
-| **R1** | 防滥用配额与内容安全 | **已验收** | 单用户并发上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 日配额（`SUBMIT_DAILY_QUOTA=200`）、前后端 HTML/Markdown 白名单清洗（见 [v1_0_r1_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_r1_report.md)） |
-| **R2** | 最小权限拆分与沙箱红队复审 | **已验收** | PostgreSQL 三角色拆分（`oj_migrator` / `oj_app` / `oj_worker`，[00013_least_privilege_roles.sql](file:///home/awdec/myoj/db/migrations/00013_least_privilege_roles.sql)）、`ProcLimit=8` 运行期收紧与 `go-judge` 红队回归（见 [v1_0_r2_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_r2_report.md)） |
-| **R3** | 联合备份恢复与监控告警 | **已验收** | [backup-all.sh](file:///home/awdec/myoj/scripts/backup-all.sh)、[restore-all.sh](file:///home/awdec/myoj/scripts/restore-all.sh)、[backup-tool](file:///home/awdec/myoj/apps/api/cmd/backup-tool/main.go)、[alerts.yaml](file:///home/awdec/myoj/infra/monitoring/alerts.yaml) 及 `make backup-drill` 全流程演练（见 [v1_0_r3_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_r3_report.md)） |
-| **R4** | 性能基准、跨浏览器回归与签收 | **已验收** | [loadtest-k6.js](file:///home/awdec/myoj/scripts/loadtest-k6.js)、[bench-mixed-api.py](file:///home/awdec/myoj/scripts/bench-mixed-api.py)（`p95 <= 5.90ms`）、三浏览器 E2E 与 CWV 实测达标（见 [v1_0_r4_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_r4_report.md)） |
-| **终审** | 生产交付闭环与上线门禁加固 | **已验收** | 生产 Compose Redis 鉴权与 `OBJSTORE_*` 对齐、`Dockerfile.api` 5 二进制打包、Nginx `66m` 测试包上传专道、CI 生产编排与实 Redis 流测试门禁、`v13 -> v3 -> v13` 迁移回滚复验（见 [v1_0_final_acceptance_report.md](file:///home/awdec/myoj/report/2026-11-26/v1_0_final_acceptance_report.md)） |
+| **R0** | 训练总览首页与命令面板 | **已验收** | `/` 总览页、全局 `Ctrl/Cmd+K` 命令面板、`GET /api/v1/stats/judge-activity`、首屏包体积门禁 `≤ 250 KiB gzip`（见 [v1_0_r0_report.md](../archive/report/2026-11-26/v1_0_r0_report.md)） |
+| **R1** | 防滥用配额与内容安全 | **已验收** | 单用户并发上限（`SUBMIT_MAX_IN_FLIGHT=3`）与 UTC 日配额（`SUBMIT_DAILY_QUOTA=200`）、前后端 HTML/Markdown 白名单清洗（见 [v1_0_r1_report.md](../archive/report/2026-11-26/v1_0_r1_report.md)） |
+| **R2** | 最小权限拆分与沙箱红队复审 | **已验收** | PostgreSQL 三角色拆分（`oj_migrator` / `oj_app` / `oj_worker`，[00013_least_privilege_roles.sql](file:///home/awdec/myoj/db/migrations/00013_least_privilege_roles.sql)）、`ProcLimit=8` 运行期收紧与 `go-judge` 红队回归（见 [v1_0_r2_report.md](../archive/report/2026-11-26/v1_0_r2_report.md)） |
+| **R3** | 联合备份恢复与监控告警 | **已验收** | [backup-all.sh](file:///home/awdec/myoj/scripts/backup-all.sh)、[restore-all.sh](file:///home/awdec/myoj/scripts/restore-all.sh)、[backup-tool](file:///home/awdec/myoj/apps/api/cmd/backup-tool/main.go)、[alerts.yaml](file:///home/awdec/myoj/infra/monitoring/alerts.yaml) 及 `make backup-drill` 全流程演练（见 [v1_0_r3_report.md](../archive/report/2026-11-26/v1_0_r3_report.md)） |
+| **R4** | 性能基准、跨浏览器回归与签收 | **已验收** | [loadtest-k6.js](file:///home/awdec/myoj/scripts/loadtest-k6.js)、[bench-mixed-api.py](file:///home/awdec/myoj/scripts/bench-mixed-api.py)（`p95 <= 5.90ms`）、三浏览器 E2E 与 CWV 实测达标（见 [v1_0_r4_report.md](../archive/report/2026-11-26/v1_0_r4_report.md)） |
+| **终审** | 生产交付闭环与上线门禁加固 | **已验收** | 生产 Compose Redis 鉴权与 `OBJSTORE_*` 对齐、`Dockerfile.api` 5 二进制打包、Nginx `66m` 测试包上传专道、CI 生产编排与实 Redis 流测试门禁、`v13 -> v3 -> v13` 迁移回滚复验（见 [v1_0_final_acceptance_report.md](../archive/report/2026-11-26/v1_0_final_acceptance_report.md)） |
 
 ---
 

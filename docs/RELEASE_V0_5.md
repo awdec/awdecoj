@@ -2,9 +2,9 @@
 
 > 发布日期：2026-11-26
 > 版本基线：`0.5.0`（H0–H4 交付）
-> 实施规格：[modern_oj_v0_3_to_v1_0_plan.md](file:///home/awdec/myoj/ToDoList/modern_oj_v0_3_to_v1_0_plan.md) §3
+> 实施规格：[modern_oj_v0_3_to_v1_0_plan.md](../ToDoList/modern_oj_v0_3_to_v1_0_plan.md) §3
 > 架构决策：[0002-tiered-streams-and-rejudge.md](file:///home/awdec/myoj/docs/adr/0002-tiered-streams-and-rejudge.md)
-> 详细记录：[v0_5_implementation_report.md](file:///home/awdec/myoj/report/2026-11-26/v0_5_implementation_report.md)
+> 详细记录：[v0_5_implementation_report.md](../archive/report/2026-11-26/v0_5_implementation_report.md)
 
 ## 1. 里程碑完成总览（H0 – H4）
 
