@@ -32,6 +32,94 @@ class LocalEnvironment(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", version)
         self.git("tag", version)
 
+    def snapshot_env(self):
+        env.initialize(self.repo)
+        local = env.Local(self.repo, "stable")
+        deps = patch.object(local, "dependencies")
+        deps.start()
+        self.addCleanup(deps.stop)
+
+        def database(*args, **kwargs):
+            if "pg_dump" in args:
+                kwargs["stdout"].write(b"temporary dump")
+            else:
+                self.assertIn("pg_restore", args)
+                self.assertEqual(kwargs["stdin"].read(), b"temporary dump")
+
+        compose = patch.object(local, "compose", side_effect=database)
+        compose.start()
+        self.addCleanup(compose.stop)
+        (local.home / "testsets/sample").write_text("first")
+        return local
+
+    def test_rotate_and_restore_snapshots(self):
+        local = self.snapshot_env()
+        root = local.home / "backups"
+        local.backup()
+        first = next(root.iterdir())
+        local.backup()
+        second = max(root.iterdir())
+        self.assertTrue((first / "testsets.tar").samefile(second / "testsets.tar"))
+        self.assertFalse((first / "db.dump").samefile(second / "db.dump"))
+        (local.home / "testsets/sample").write_text("changed")
+        local.backup()
+        local.backup()
+        self.assertFalse(first.exists())
+        self.assertEqual(len(list(root.iterdir())), 3)
+        a, b, c = sorted(root.iterdir())
+        self.assertFalse((a / "testsets.tar").samefile(b / "testsets.tar"))
+        self.assertTrue((b / "testsets.tar").samefile(c / "testsets.tar"))
+        for snap, expected in zip((a, b, c), ("first", "changed", "changed")):
+            subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=snap, check=True)
+            data = subprocess.check_output(["tar", "-xOf", snap / "testsets.tar", "testsets/sample"])
+            self.assertEqual(data.decode(), expected)
+
+    def test_rotation_skips_unmanaged_and_failed_backups(self):
+        local = self.snapshot_env()
+        root = local.home / "backups"
+        local.backup()
+        bad = next(root.iterdir())
+        (bad / "db.dump").write_bytes(b"corrupt")
+        local.backup()
+        extra = max(root.iterdir())
+        (extra / "keep").touch()
+        link = root / "1000000000000000000"
+        link.symlink_to(extra)
+        for _ in range(4):
+            local.backup()
+        self.assertEqual(len(list(root.iterdir())), 6)
+        self.assertTrue(link.is_symlink() and (extra / "keep").exists() and bad.exists())
+        before = set(root.iterdir())
+        with patch.object(local, "run", side_effect=OSError("tar failed")):
+            with self.assertRaises(OSError):
+                local.backup()
+        self.assertEqual(set(root.iterdir()), before)
+        with self.assertRaises(ValueError):
+            env.Local(self.repo, "dev").backup()
+
+    def test_snapshot_link_fallback_and_invalid_manifest(self):
+        local = self.snapshot_env()
+        root = local.home / "backups"
+        local.backup()
+        with patch.object(os, "link", side_effect=OSError("unsupported")):
+            local.backup()
+        first, second = sorted(root.iterdir())
+        self.assertFalse((first / "testsets.tar").samefile(second / "testsets.tar"))
+        local.backup()
+        before = set(root.iterdir())
+        write = local.write_snapshot
+
+        def corrupt(stage):
+            write(stage)
+            (stage / "testsets.tar").write_bytes(b"damaged")
+
+        with patch.object(local, "write_snapshot", side_effect=corrupt):
+            with self.assertRaisesRegex(ValueError, "校验失败"):
+                local.backup()
+        self.assertEqual(set(root.iterdir()), before)
+        for snap in before:
+            subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=snap, check=True)
+
     def test_layout(self):
         env.initialize(self.repo)
         env.initialize(self.repo)

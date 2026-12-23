@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager, nullcontext
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -10,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -231,6 +233,41 @@ def clean_env():
         "HOME", "PATH", "USER", "LANG", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
         "GOCACHE", "GOPATH", "PNPM_HOME", "PLAYWRIGHT_CHROMIUM_PATH",
     ) if k in os.environ}
+
+
+SNAPSHOT_FILES = ("db.dump", "testsets.tar", "revision")
+SNAPSHOT_KEEP = 3
+
+
+def snapshot_digest(path, cache):
+    # 已共享的归档在一次轮换中只读一遍。
+    st = path.stat()
+    key = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+    if key not in cache:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        cache[key] = digest.hexdigest()
+    return cache[key]
+
+
+def verified_archive(snapshot, cache):
+    # 只识别控制器生成的四件套，绝不按外部清单提供的路径读写。
+    if snapshot.is_symlink() or not snapshot.is_dir() or snapshot.is_mount():
+        return None
+    entries = list(snapshot.iterdir())
+    if {p.name for p in entries} != {*SNAPSHOT_FILES, "SHA256SUMS"}:
+        return None
+    if any(p.is_symlink() or not p.is_file() or not p.stat().st_size for p in entries):
+        return None
+    if not re.fullmatch(rb"[0-9a-f]{40,64}\n", (snapshot / "revision").read_bytes()):
+        return None
+    expected = {name: snapshot_digest(snapshot / name, cache) for name in SNAPSHOT_FILES}
+    manifest = "".join(f"{digest}  {name}\n" for name, digest in expected.items())
+    if (snapshot / "SHA256SUMS").read_bytes() != manifest.encode():
+        return None
+    return expected["testsets.tar"]
 
 
 class Local:
@@ -527,7 +564,53 @@ class Local:
         print(f"旧 Dev 数据已移至 {archive}，下次 make dev 会创建空环境")
 
     def backup(self):
-        dest = private_dir(self.home / "backups" / str(time.time_ns()))
+        if not self.stable:
+            raise ValueError("快照轮换仅适用于本机 Stable")
+        root = private_dir(self.home / "backups")
+        # 调用方已持有环境锁。临时目录与正式快照同盘，校验后原子发布。
+        with tempfile.TemporaryDirectory(prefix=".pending-", dir=root) as tmp:
+            stage = private_dir(Path(tmp) / "snapshot")
+            self.write_snapshot(stage)
+            cache = {}
+            digest = verified_archive(stage, cache)
+            if not digest:
+                raise ValueError("新快照校验失败，保留所有历史快照")
+            history = []
+            for old in sorted(root.iterdir(), reverse=True):
+                if not re.fullmatch(r"[0-9]{19}", old.name):
+                    continue
+                old_digest = verified_archive(old, cache)
+                if old_digest:
+                    history.append((old, old_digest))
+                else:
+                    print(f"跳过异常快照 {old.name}", file=sys.stderr)
+
+            for old, old_digest in history[:SNAPSHOT_KEEP - 1]:
+                if old_digest == digest:
+                    shared = Path(tmp) / "shared.tar"
+                    try:
+                        os.link(old / "testsets.tar", shared)
+                        shared.replace(stage / "testsets.tar")
+                    except OSError as exc:
+                        print(f"无法共享归档，保留独立副本：{exc}", file=sys.stderr)
+                    break
+            dest = root / str(time.time_ns())
+            if any(old.name >= dest.name for old, _ in history) or os.path.lexists(dest):
+                raise ValueError("快照时间戳冲突或系统时钟回退，保留历史快照")
+            stage.rename(dest)
+        print(f"本机快照完成 {dest}")
+
+        # 只清理已验证的历史快照，不递归删除目录中新出现的文件。
+        for old, _ in history[SNAPSHOT_KEEP - 1:]:
+            try:
+                for name in ("SHA256SUMS", *SNAPSHOT_FILES):
+                    (old / name).unlink()
+                old.rmdir()
+                print(f"已轮换旧快照 {old.name}")
+            except OSError as exc:
+                print(f"旧快照清理未完成：{exc}", file=sys.stderr)
+
+    def write_snapshot(self, dest):
         self.dependencies()
         with (dest / "db.dump").open("xb") as dump:
             self.compose("exec", "-T", "postgres", "pg_dump", "-U", self.db,
@@ -540,8 +623,6 @@ class Local:
         with (dest / "SHA256SUMS").open("xb") as manifest:
             subprocess.run(["sha256sum", "db.dump", "testsets.tar", "revision"],
                            cwd=dest, stdout=manifest, check=True)
-        subprocess.run(["sha256sum", "-c", "SHA256SUMS"], cwd=dest, check=True)
-        print(f"本机快照完成 {dest}")
 
     def version(self):
         check_tree(self.repo)

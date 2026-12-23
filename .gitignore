@@ -15,6 +15,12 @@ blob-report/
 .env
 .env.*
 !.env.example
+init.env
+judge.env
+*.pem
+*.key
+*.password
+*.token
 
 # 运行时数据
 .run/
@@ -22,6 +28,11 @@ blob-report/
 infra/data/
 pgdata/
 *.pid
+*.dump
+*.tar
+*.tar.gz
+*.sqlite
+*.db
 
 # 日志与临时文件
 __pycache__/
