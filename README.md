@@ -1,27 +1,16 @@
 # Modern OJ
 
-现代化在线判题系统（**V1.0.6 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
+现代化在线判题系统（**V1.1.0 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
-- 当前基线：**V1.0.6（`v1.0.6`）**；V1.0（R0–R4，`v1.0.0`）已完成验收；**V1.1 ICPC 比赛系统暂停**。
-- V1.0 发行与运维手册：[`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) · [`v1_0_implementation_plan.md`](./ToDoList/2026-11-26/v1_0_implementation_plan.md)
-- V1.0.6 发布与 Stable 验收：[`RELEASE_V1_0_6.md`](./docs/RELEASE_V1_0_6.md) · [`v1_0_6_stable_verification.md`](./report/2026-12-22/v1_0_6_stable_verification.md)
-- V1.0.5 发布与 Stable 验收：[`RELEASE_V1_0_5.md`](./docs/RELEASE_V1_0_5.md) · [`v1_0_5_stable_verification.md`](./report/2026-12-22/v1_0_5_stable_verification.md)
-- V1.0.4 发布与 Stable 验收：[`RELEASE_V1_0_4.md`](./docs/RELEASE_V1_0_4.md) · [`v1_0_4_stable_verification.md`](./report/2026-12-22/v1_0_4_stable_verification.md)
-- V1.0.3 发布与 Stable 验收：[`RELEASE_V1_0_3.md`](./docs/RELEASE_V1_0_3.md) · [`v1_0_3_stable_verification.md`](./report/2026-12-22/v1_0_3_stable_verification.md)
-- V1.0.2 私有题面图片与运行规则：[`statement_images_review.md`](./report/2026-12-22/statement_images_review.md) · [双环境运行手册](./docs/runbooks/local-environments.md)
-- V1.0.1 发布与 Stable 验收：[`RELEASE_V1_0_1.md`](./docs/RELEASE_V1_0_1.md) · [`v1_0_1_stable_verification.md`](./report/2026-12-22/v1_0_1_stable_verification.md)
-- V1.0.1 修复范围与 Dev 验收：[`p0_workspace_plan.md`](./ToDoList/2026-12-22/p0_workspace_plan.md) · [`p0_workspace_review.md`](./report/2026-12-22/p0_workspace_review.md)
-- V0.5 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_5.md`](./docs/RELEASE_V0_5.md) · [`ADR-0002`](./docs/adr/0002-tiered-streams-and-rejudge.md)
-- V0.4 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_4.md`](./docs/RELEASE_V0_4.md)
-- V0.3 规格与验收：[`modern_oj_v0_3_to_v1_0_plan.md`](./ToDoList/modern_oj_v0_3_to_v1_0_plan.md) · [`RELEASE_V0_3.md`](./docs/RELEASE_V0_3.md)
-- V0.2 规格与验收：[`modern_oj_v0_2_spec.md`](./ToDoList/modern_oj_v0_2_spec.md) · [`RELEASE_V0_2.md`](./docs/RELEASE_V0_2.md) · [`ADR-0001`](./docs/adr/0001-queue-and-realtime-in-v0-2.md)
-- V0.1 规格与记录：[`modern_oj_demo_v0_1_spec.md`](./ToDoList/modern_oj_demo_v0_1_spec.md) · [`DEMO_V0_1.md`](./docs/DEMO_V0_1.md)
-- 总体路线：[`modern_oj_roadmap_v1.md`](./ToDoList/modern_oj_roadmap_v1.md)
+- [当前任务](ToDoList/README.md) · [验收与部署记录](report/README.md) · [双环境运行手册](docs/runbooks/local-environments.md)
+- [V1.1.0 发布基线](docs/RELEASE_V1_1_0.md) · [架构路线](ToDoList/modern_oj_roadmap_v1.md) · [历史归档](archive/README.md)
+- V1.1.0 已支持 ICPC / IOI 双判题模式、预设头像与个人主页改进、邀请码自适应分页；后续 V1.1.x 规划做题计时与训练用时（见 [V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)）。
 
 > 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 核心能力（V1.0.6）
+## 核心能力（V1.1.0）
 
+- **V1.1.0 判题模式、个人主页与邀请码分页**：支持 ICPC（首错即停，仅显示状态）与 IOI（全量评测、测试点均分满分 100）模式，提交绑定提交时赛制；个人主页新增 20 款预设头像、各难度通过卡片与仅本人可见的 IOI/ICPC 胶囊开关，指标统计不受赛制开关影响；提交记录表展示绑定赛制，邀请码列表支持按视口高度自适应分页。
 - **V1.0.6 标签、编辑器与提交记录**：标签按来源/年份/算法以黄/蓝/绿区分，ECNU 当前题面保留年份与来源标签且无「题目来源」；题库移除重复筛选芯片和页码文字。编辑器增加竞赛补全、Ctrl/⌘+S 的 WASM 格式化与草稿保存及浏览器本机自定义模板。提交记录改为九列对齐表格，新增提交用户列、详情标识和忽略大小写的精确用户名搜索。
 - **V1.0.5 题库 UI 与分级配额**：题库列表改为内联自适应题号胶囊 + 左侧三态圆圈标识（未尝试虚线空圆 / 尝试中琥珀黄半满圆 / 已通过翠绿对勾）并去掉重复状态文案；移除做题页分栏提示小字；每日提交配额按角色分级（普通用户 `200` / 出题人 `500` / 管理员 `2000`）。
 - **V1.0.4 做题页体验**：桌面端工作区占满页头以下区域，整页不滚动；左侧题面独立滚动，右侧编辑器与上方时空限制从分隔条起固定；极矮视口仅编辑器区域滚动，移动端 Tab 布局不变。
@@ -78,7 +67,7 @@ corepack prepare pnpm@12.23.0 --activate
 
 ### 本机双环境
 
-在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.0.6`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
+在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.1.0`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
 
 ```bash
 make env-doctor && make env-init
@@ -87,7 +76,7 @@ make dev
 make env-status
 ```
 
-- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.0.6` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
+- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.1.0` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
 - [Dev](http://127.0.0.1:5173) 使用当前工作区的 `develop` 分支和 Vite 热更新，开发管理员为 `admin` / `admin_dev_password`。
 - 两套服务在后台运行。分别使用 `make stable-down` 和 `make dev-down` 关闭。旧版单环境保留为 `make legacy-dev` 和 `make legacy-down`，请勿与 Dev 同时运行。
 - 双环境使用独立的新数据库。旧的 Compose 卷与 `.data` 不会自动导入。正式生产部署仍按 [V1.0 手册](docs/RELEASE_V1_0.md) 执行。
@@ -110,7 +99,7 @@ make env-status
 | `GET` / `POST` / `PATCH` | `/api/v1/admin/invitations` · `/admin/users` | 邀请码管理与用户启停/角色分配 |
 | `GET` | `/api/v1/healthz` · `/api/v1/readyz` | 存活与数据库就绪探针 |
 
-完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.0.6`）为准。
+完整契约以 [`contracts/openapi.yaml`](./contracts/openapi.yaml)（`1.1.0`）为准。
 
 ### 常用命令
 
@@ -145,11 +134,16 @@ make env-status
 | **V1.0.3** | 补丁 | 做题页编辑器列吸附、题面滚动与矮视口提交按钮可见性 | 已完成（[`RELEASE_V1_0_3.md`](./docs/RELEASE_V1_0_3.md)） |
 | **V1.0.4** | 补丁 | 做题页整页不滚动、左栏题面独立滚动、右栏编辑器与时空限制固定 | 已完成（[`RELEASE_V1_0_4.md`](./docs/RELEASE_V1_0_4.md)） |
 | **V1.0.5** | 补丁 | 题库内联题号胶囊与三态圆圈、移除做题页分栏提示、角色分级每日提交配额 | 已完成（[`RELEASE_V1_0_5.md`](./docs/RELEASE_V1_0_5.md)） |
-| **V1.0.6** | 补丁 | 标签三分类配色、编辑器补全/格式化/模板、题库筛选精简、提交九列对齐与用户名搜索 | **当前基线（[`RELEASE_V1_0_6.md`](./docs/RELEASE_V1_0_6.md)）** |
-| **V1.1** | 后续 | ICPC 比赛系统与封榜榜单（数据列与队列优先级钩子已就绪） | 暂停 |
+| **V1.0.6** | 补丁 | 标签三分类配色、编辑器补全/格式化/模板、题库筛选精简、提交九列对齐与用户名搜索 | 已验收（[`RELEASE_V1_0_6.md`](./docs/RELEASE_V1_0_6.md)） |
+| **V1.0.7** | 补丁 | 品牌图标、编辑器交互与格式化性能、题库已通过计数 | 已验收（[`RELEASE_V1_0_7.md`](./docs/RELEASE_V1_0_7.md)） |
+| **V1.1.0** | 小版本 | ICPC/IOI 判题模式、预设头像与个人主页改进、邀请码自适应分页 | **[当前基线](docs/RELEASE_V1_1_0.md)** |
+| **V1.1.x** | 后续 | 做题计时、训练用时与判题模式体验细化 | 规划中 |
+| 待定 | 后续 | 多人比赛系统与封榜榜单 | 暂停 |
 
 ## 运维与架构文档
 
+- [V1.1.0 发布验收记录](./docs/RELEASE_V1_1_0.md)
+- [V1.0.7 发布验收记录](./docs/RELEASE_V1_0_7.md)
 - [V1.0.6 发布验收记录](./docs/RELEASE_V1_0_6.md)
 - [V1.0.5 发布验收记录](./docs/RELEASE_V1_0_5.md)
 - [V1.0.4 发布验收记录](./docs/RELEASE_V1_0_4.md)

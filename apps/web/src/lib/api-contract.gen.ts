@@ -28,6 +28,7 @@ export interface components {
       id: string;
       username: string;
       displayName: string;
+      avatarId: number;
       bio: string;
       createdAt: string;
     };
@@ -36,6 +37,7 @@ export interface components {
       username: string;
       email: string | null;
       displayName: string;
+      avatarId: number;
       bio: string;
       roles: components["schemas"]["UserRole"][];
       status: components["schemas"]["UserStatus"];
@@ -60,6 +62,7 @@ export interface components {
     UpdateMeRequest: {
       displayName?: string;
       email?: string | null;
+      avatarId?: number;
       bio?: string;
       currentPassword?: string;
       newPassword?: string;
@@ -71,6 +74,11 @@ export interface components {
         acceptedSubmissions: number;
         solvedProblems: number;
         attemptedProblems: number;
+        solvedByDifficulty?: {
+          easy: number;
+          medium: number;
+          hard: number;
+        };
       };
       languageStats: {
         language: components["schemas"]["Language"];
@@ -185,6 +193,7 @@ export interface components {
       tagCounts: Record<string, number>;
       difficultyCounts: components["schemas"]["DifficultyCounts"];
     };
+    JudgeMode: "icpc" | "ioi";
     Language: "cpp20" | "python3";
     SubmissionStatus: "PENDING" | "COMPILING" | "RUNNING" | "JUDGING" | "FINISHED" | "CANCELLED";
     Verdict: "AC" | "WA" | "TLE" | "MLE" | "RE" | "OLE" | "CE" | "SE";
@@ -198,6 +207,7 @@ export interface components {
     CreateSubmissionRequest: {
       problemId: number;
       language: components["schemas"]["Language"];
+      judgeMode?: components["schemas"]["JudgeMode"];
       sourceCode: string;
     };
     CreateSubmissionResponse: {
@@ -217,7 +227,9 @@ export interface components {
       language: components["schemas"]["Language"];
       status: components["schemas"]["SubmissionStatus"];
       verdict: components["schemas"]["Verdict"] | null;
-      passedCount: number;
+      judgeMode: components["schemas"]["JudgeMode"];
+      passedCount: number | null;
+      score: number | null;
       totalCount: number;
       currentCase: number;
       timeMs: number | null;
@@ -240,7 +252,9 @@ export interface components {
       sourceCode: string;
       status: components["schemas"]["SubmissionStatus"];
       verdict: components["schemas"]["Verdict"] | null;
-      passedCount: number;
+      judgeMode: components["schemas"]["JudgeMode"];
+      passedCount: number | null;
+      score: number | null;
       totalCount: number;
       currentCase: number;
       timeMs: number | null;

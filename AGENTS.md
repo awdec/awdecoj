@@ -1,12 +1,8 @@
 # AGENTS.md
 
-本文件是 AI Agent 与人类贡献者在 Modern OJ 仓库中的协作约定。开始任何任务前，先阅读：
+本文件是 AI Agent 与人类贡献者在 Modern OJ 仓库中的协作约定。日常开发先读 [当前任务](ToDoList/README.md) 和 [双环境运行手册](docs/runbooks/local-environments.md)。按任务查阅 [当前验收记录](report/README.md)、相关运行手册与架构决策。
 
-1. `ToDoList/modern_oj_v0_3_to_v1_0_plan.md`（V0.3–V1.0 小版本规划任务书，当前演进蓝图）
-2. `ToDoList/modern_oj_v0_2_spec.md`（V0.2 实施规格，已完成）
-3. `ToDoList/modern_oj_demo_v0_1_spec.md`（Demo V0.1 基线规格，已完成）
-4. `ToDoList/modern_oj_roadmap_v1.md`（长期架构与冻结决策）
-5. `docs/RELEASE_V1_0_7.md`、`docs/RELEASE_V1_0_6.md`、`docs/RELEASE_V1_0_5.md`、`docs/RELEASE_V1_0_4.md`、`docs/RELEASE_V1_0_3.md`、`docs/RELEASE_V1_0_1.md`、`docs/RELEASE_V1_0.md`、`docs/RELEASE_V0_5.md`、`docs/RELEASE_V0_4.md`、`docs/RELEASE_V0_3.md`、`docs/RELEASE_V0_2.md` 与 `docs/DEMO_V0_1.md`（阶段验收记录）
+默认跳过 `archive/`、已完成的历史规格和旧版发布记录。检索时排除归档目录，仅在追溯历史、排查回归或用户明确要求时读取。历史清单中的未勾选项不自动转入开发计划。
 
 ## 本机 Stable 与 Dev
 
@@ -18,19 +14,10 @@
 
 ## 当前阶段
 
-Demo V0.1（D0–D4）、Controlled Beta **V0.2（E0–E4）**、**V0.3（F0–F4）**、**V0.4（G0–G4）**、**V0.5（H0–H4）** 与首个正式大版本 **V1.0（R0–R4，`v1.0.0`）** 均已完成验收，当前发布基线为 **V1.0.7（`v1.0.7`）**，**V1.1 暂停**：
-- **V0.3（F0–F4，已完成）**：全站登录门禁（未登录一律拦截至 `/login`）、邀请码注册（邮箱选填）、可吊销会话、历史匿名提交统一归档至 `admin`、RBAC + 审计日志、个人主页
-- **V0.4（G0–G4，已完成）**：S3/MinIO 与本地 `file://` 私有测试包、Worker CAS 缓存、ZIP 安全上传、题目不可变版本化、可视化出题工作台 `/admin/problems` 与 `go-judge` 标程验题（详见 `docs/RELEASE_V0_4.md`）
-- **V0.5（H0–H4，已完成）**：Outbox + Redis Streams 分级队列（`contest > realtime > rejudge`）、单条/整题重判、历次评测留痕 `judge_attempts`、`float_eps` 比较器、`/admin/rejudge` 与 `/admin/system`（详见 `docs/RELEASE_V0_5.md`）
-- **V1.0（R0–R4，已完成验收 · `v1.0.0`）**：训练总览首页 `/`、`Ctrl/Cmd + K` 命令面板、`GET /api/v1/stats/judge-activity`、首屏体积门禁（`≤ 250 KiB gzip`）、单用户在途/日提交配额与前后端白名单 XSS 清洗、PostgreSQL 三角色最小权限拆分（`oj_migrator` / `oj_app` / `oj_worker`）与 `go-judge` 红队回归、PostgreSQL + 对象存储跨介质 SHA-256 联合备份恢复演练与 Prometheus 告警规则、混合负载压测与三浏览器 Core Web Vitals 达标签收（详见 `docs/RELEASE_V1_0.md` 与 `ToDoList/2026-11-26/v1_0_implementation_plan.md`）
-- **V1.0.1（P0 · `v1.0.1`）**：本机双环境与会话隔离、题库多标签筛选与动态分页、编辑器/首页/提交流程修复、提交及样例运行写入时可见性加固、本机最小权限迁移与目标配置发布（详见 `docs/RELEASE_V1_0_1.md` 与 `report/2026-12-22/v1_0_1_stable_verification.md`）
-- **V1.0.2（`v1.0.2`）**：私有题面图片上传、重编码与元数据清理、出题人/管理员预览、公开题面按 slug 鉴权及联合备份摘要校验（详见 `docs/runbooks/local-environments.md` 与 `report/2026-12-22/statement_images_review.md`）
-- **V1.0.3（`v1.0.3`）**：做题页桌面端编辑器列吸附、题面随页面滚动、矮视口下提交按钮保持可见，移动端布局不变（详见 `docs/RELEASE_V1_0_3.md` 与 `report/2026-12-22/v1_0_3_stable_verification.md`）
-- **V1.0.4（`v1.0.4`）**：做题页桌面端整页不滚动、左侧题面独立滚动，右侧编辑器与上方时空限制从分隔条起固定；极矮视口仅编辑器区域滚动，移动端布局不变（详见 `docs/RELEASE_V1_0_4.md` 与 `report/2026-12-22/v1_0_4_stable_verification.md`）
-- **V1.0.5（`v1.0.5`）**：题库列表改为内联自适应题号胶囊与左侧三态圆圈图标（移除重复「已通过/尝试中」文案）、移除做题页分栏提示小字，每日提交配额按角色分级（普通用户 200 / 出题人 500 / 管理员 2000）（详见 `docs/RELEASE_V1_0_5.md` 与 `report/2026-12-22/v1_0_5_stable_verification.md`）
-- **V1.0.6（`v1.0.6`）**：标签按来源/年份/算法采用黄/蓝/绿色，保留 ECNU 年份与来源标签并移除当前题面「题目来源」；编辑器增加竞赛补全、Ctrl/⌘+S 的 WASM 格式化与草稿保存及浏览器本机自定义模板；题库移除重复筛选芯片和页码文字；提交记录改为九列对齐表格并增加提交用户列、详情标识与用户名搜索；修复 dev-prune 对 cases 对象的保留（详见 `docs/RELEASE_V1_0_6.md` 与 `report/2026-12-22/v1_0_6_stable_verification.md`）
-- **V1.0.7（当前基线 · `v1.0.7` · V1.1 前收官版）**：统一 Modern M 品牌图标与做题页编辑器视觉/高频交互修复（补全提示词替换、模板与保存队列竞态修复、移动端懒加载与吸底操作区等），增加 WASM 等静态资源预压缩与 `gzip_static` 按需分发、格式化器按焦点/悬停/切换语言预热、`Ctrl/⌘+S` 格式化后保持光标位置与单步撤销，以及题库筛选摘要展示当前筛选结果已通过题数（`solvedCount`）（详见 `docs/RELEASE_V1_0_7.md` 与 `report/2026-12-23/v1_0_7_stable_verification.md`）
-- **V1.1（下一阶段，当前暂停）**：ICPC 比赛系统与封榜榜单（已在 V0.4/V0.5 预留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 优先级与重判观察者钩子）
+当前发布基线为 [V1.1.0](docs/RELEASE_V1_1_0.md)。云端部署状态单独查阅 [部署报告](report/2026-12-23/lighthouse_judge_sandbox_and_deploy_report.md)。
+
+- **[V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)**：V1.1.0 已落地 ICPC / IOI 两种个人判题模式（ICPC 首个非 AC 点短路且不记录通过点数/分数；IOI 全量评测、测试点均分满分 100 并记录 `score`；提交绑定 `judgeMode`）、个人主页第一期（预设头像、热力图、各难度通过、仅本人可见且不影响统计的赛制胶囊开关）及邀请码自适应分页。做题计时与训练用时、题目级模式配置待确认后于 V1.1.x 实施。
+- **多人比赛系统（版本待定）**：报名、比赛榜单与封榜继续暂停。保留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 与重判观察者。
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
 
@@ -85,8 +72,9 @@ D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行
 ## 工作计划与工作报告存放约定
 
 - **工作计划**（任务拆解、修复计划、实施方案等）一律放在 `ToDoList/` 下；**工作报告**（审查报告、验收记录、修复总结、测试结果等）一律放在 `report/` 下。
-- 每天产生的文件放入以**当天日期**命名的子文件夹，格式 `YYYY-MM-DD`，例如 `ToDoList/2026-11-26/v0_3_fix_plan.md`、`report/2026-11-26/v0_3_review.md`；当天文件夹不存在时先创建。
+- 每天产生的文件放入以**当天日期**命名的子文件夹，格式 `YYYY-MM-DD`，例如 `ToDoList/2026-11-26/v0_3_fix_plan.md`、`archive/report/2026-11-26/v0_3_review.md`；当天文件夹不存在时先创建。
 - 文件名使用英文小写 + 下划线，内容使用中文；同一天同主题的文件追加更新，不重复新建。
+- 任务完成并被新版验收覆盖后，将计划与报告连同附件移入 `archive/ToDoList/` 和 `archive/report/`，保留日期层级，核对引用并更新两份入口。先把未解决事项转入当前清单。
 - 已有的长期规格与路线图（`ToDoList/modern_oj_*.md`）保持原位，不迁入日期目录；`docs/` 仍只放正式发布/运行手册类文档。
 
 ## 代码规范
