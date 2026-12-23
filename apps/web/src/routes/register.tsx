@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import logoUrl from "@/assets/modern-m.svg";
 
 import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ function RegisterPage() {
   return (
     <div className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col justify-center">
       <div className="mb-8 text-center">
+        <img src={logoUrl} alt="" className="mx-auto mb-4 size-16 rounded-2xl" />
         <h1 className="text-2xl font-semibold tracking-tight">注册 Modern OJ</h1>
         <p className="mt-2 text-sm text-muted-foreground">使用有效邀请码创建账号</p>
       </div>

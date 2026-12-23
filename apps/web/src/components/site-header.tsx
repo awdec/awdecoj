@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Search, User } from "lucide-react";
 
-import logoUrl from "@/assets/logo.jpg";
+import logoUrl from "@/assets/modern-m.svg";
 import { openCommandPalette } from "@/components/command-palette-items";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/features/auth/use-auth";
@@ -21,11 +21,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-4 xl:gap-8">
           <Link to="/" aria-label="Modern OJ" className="group flex shrink-0 items-center gap-2.5">
-            <img
-              src={logoUrl}
-              alt=""
-              className="size-9 rounded-xl border border-primary/30 object-cover shadow-[0_0_28px_-10px_var(--primary)]"
-            />
+            <img src={logoUrl} alt="" className="size-9 rounded-xl" />
             <span className="hidden flex-col leading-none sm:flex">
               <span className="text-sm font-semibold tracking-tight">Modern OJ</span>
               <span className="mt-1 text-[10px] tracking-[0.22em] text-muted-foreground uppercase">

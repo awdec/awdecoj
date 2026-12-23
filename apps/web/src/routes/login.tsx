@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
+import logoUrl from "@/assets/modern-m.svg";
 
 import { useAuth } from "@/features/auth/use-auth";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ function LoginPage() {
   return (
     <div className="mx-auto flex min-h-[60vh] w-full max-w-md flex-col justify-center">
       <div className="mb-8 text-center">
+        <img src={logoUrl} alt="" className="mx-auto mb-4 size-16 rounded-2xl" />
         <h1 className="text-2xl font-semibold tracking-tight">登录 Modern OJ</h1>
         <p className="mt-2 text-sm text-muted-foreground">使用用户名与密码进入训练工作台</p>
       </div>
