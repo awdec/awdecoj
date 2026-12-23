@@ -114,6 +114,27 @@ test("Ctrl+S formats C++ with WASM and saves the formatted draft without submitt
   );
 });
 
+test("Ctrl+S keeps the caret at the same code position after formatting", async ({
+  page,
+}) => {
+  await page.goto("/problems/a-plus-b");
+  const editor = page.locator(".cm-content");
+  await expect(editor).toBeVisible();
+  await setEditorSource(page, "int main(){int x=1;\nreturn x;}");
+  // Caret right after "return"; the formatter re-indents this line.
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+
+  await page.keyboard.press("Control+s");
+  await expect(
+    page.locator('[role="status"][aria-live="polite"]'),
+  ).toContainText("格式化完成", { timeout: 30_000 });
+  await expect(editor).toContainText("int x = 1;");
+
+  await page.keyboard.type("Z");
+  await expect(editor).toContainText("returnZ x;");
+  await expect(editor).not.toContainText("Zint main");
+});
+
 test("submit and sample run stay disabled while the formatter is loading", async ({
   page,
 }) => {

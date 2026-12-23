@@ -8,6 +8,9 @@ COPY apps/web/package.json apps/web/pnpm-lock.yaml ./apps/web/
 RUN pnpm --dir apps/web install --frozen-lockfile
 COPY apps/web ./apps/web
 RUN pnpm --dir apps/web contract:check && pnpm --dir apps/web build
+# 预压缩静态资源供 Nginx gzip_static 直接发送，避免低带宽下首次格式化等待 WASM 下载。
+RUN find apps/web/dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.wasm' -o -name '*.svg' \) \
+      -size +1k -exec sh -c 'gzip -9 -n -c "$1" > "$1.gz"' _ {} \;
 
 FROM nginx:1.27-alpine
 COPY infra/nginx/modern-oj.conf /etc/nginx/conf.d/default.conf

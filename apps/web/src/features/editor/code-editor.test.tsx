@@ -1,19 +1,35 @@
+import { createRef } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { undo } from "@codemirror/commands";
+import { EditorSelection } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ThemeProvider } from "@/components/theme-provider";
-import CodeEditor from "./code-editor";
+import CodeEditor, { type CodeEditorHandle } from "./code-editor";
 
-const { formatSourceMock } = vi.hoisted(() => ({ formatSourceMock: vi.fn() }));
+const { formatSourceMock, preloadFormatterMock } = vi.hoisted(() => ({
+  formatSourceMock: vi.fn(),
+  preloadFormatterMock: vi.fn(),
+}));
 vi.mock("./formatter", () => ({
   formatSource: formatSourceMock,
+  preloadFormatter: preloadFormatterMock,
   formatterErrorMessage: () => "格式化失败，请检查代码语法后重试；原文已保留。",
 }));
 
 afterEach(cleanup);
 beforeEach(() => {
   formatSourceMock.mockReset();
+  preloadFormatterMock.mockReset();
 });
+
+function editorView(): EditorView {
+  const content = screen.getByRole("textbox", { name: "代码编辑器" });
+  const view = EditorView.findFromDOM(content);
+  if (!view) throw new Error("editor view not found");
+  return view;
+}
 
 it.each(["cpp20", "python3"] as const)("indents and dedents with Tab in %s", (language) => {
   const change = vi.fn();
@@ -104,6 +120,83 @@ it("formats and immediately saves with Ctrl+S", async () => {
   expect(change).toHaveBeenLastCalledWith(formatted);
   expect(status).toHaveBeenCalledWith("formatting");
   expect(status).toHaveBeenCalledWith("success", "格式化完成");
+});
+
+it("keeps the cursor at the same code position and undoes formatting in one step", async () => {
+  const original = "int main(){int x=1;return x;}";
+  const formatted = "int main() {\n    int x = 1;\n    return x;\n}\n";
+  formatSourceMock.mockResolvedValue(formatted);
+  const save = vi.fn();
+  render(
+    <ThemeProvider>
+      <CodeEditor value={original} onChange={vi.fn()} fontSize={14} onSaveShortcut={save} />
+    </ThemeProvider>,
+  );
+  const view = editorView();
+  const caret = original.indexOf("return") + 3;
+  const selectionFrom = original.indexOf("int x");
+  const selectionTo = selectionFrom + "int x".length;
+  act(() => {
+    view.dispatch({
+      selection: EditorSelection.create(
+        [EditorSelection.range(selectionFrom, selectionTo), EditorSelection.cursor(caret)],
+        1,
+      ),
+    });
+  });
+
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "代码编辑器" }), {
+    key: "s",
+    keyCode: 83,
+    ctrlKey: true,
+  });
+  await waitFor(() => expect(save).toHaveBeenCalledWith(formatted));
+
+  expect(view.state.doc.toString()).toBe(formatted);
+  const { ranges, main } = view.state.selection;
+  expect(main.head).toBe(formatted.indexOf("return") + 3);
+  expect(main.empty).toBe(true);
+  expect(ranges).toHaveLength(2);
+  const mappedFrom = formatted.indexOf("int x");
+  expect(ranges[0]?.from).toBe(mappedFrom);
+  expect(ranges[0]?.to).toBe(mappedFrom + "int x".length);
+
+  act(() => {
+    undo(view);
+  });
+  expect(view.state.doc.toString()).toBe(original);
+});
+
+it("warms the formatter on focus only for editors with a save shortcut", async () => {
+  const ref = createRef<CodeEditorHandle>();
+  const view = (language: "cpp20" | "python3", withSave: boolean) => (
+    <ThemeProvider>
+      <CodeEditor
+        ref={ref}
+        value="int x;"
+        onChange={vi.fn()}
+        fontSize={14}
+        language={language}
+        onSaveShortcut={withSave ? vi.fn() : undefined}
+      />
+    </ThemeProvider>
+  );
+  const { rerender } = render(view("cpp20", false));
+  fireEvent.focus(screen.getByRole("textbox", { name: "代码编辑器" }));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(preloadFormatterMock).not.toHaveBeenCalled();
+
+  rerender(view("cpp20", true));
+  fireEvent.focus(screen.getByRole("textbox", { name: "代码编辑器" }));
+  await waitFor(() => expect(preloadFormatterMock).toHaveBeenCalledWith("cpp20"));
+  fireEvent.focus(screen.getByRole("textbox", { name: "代码编辑器" }));
+  ref.current?.warmFormatter();
+
+  rerender(view("python3", true));
+  await waitFor(() => expect(preloadFormatterMock).toHaveBeenCalledWith("python3"));
+  expect(preloadFormatterMock).toHaveBeenCalledTimes(2);
 });
 
 it("does not overwrite newer edits when an older format operation finishes", async () => {

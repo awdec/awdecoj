@@ -171,6 +171,8 @@ export function EditorPanel({
                   size="icon"
                   className="size-7 text-muted-foreground hover:text-foreground"
                   onClick={() => void codeEditorRef.current?.formatAndSave()}
+                  onPointerEnter={() => codeEditorRef.current?.warmFormatter()}
+                  onFocus={() => codeEditorRef.current?.warmFormatter()}
                   disabled={formatting || empty || !editorReady}
                   aria-label="格式化代码"
                   aria-keyshortcuts="Control+S Meta+S"

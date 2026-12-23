@@ -51,6 +51,18 @@ const loadRuff = cachedLoader(async (): Promise<RuffModule> => {
 });
 
 /**
+ * Start fetching and compiling the WASM formatter for `language` ahead of an
+ * explicit format request. The multi-MiB binary dominates first-format latency
+ * on low-bandwidth deployments, so warming it while the user is typing hides
+ * that cost. Failures are swallowed: `cachedLoader` resets, and the explicit
+ * format call will retry and surface a proper error message.
+ */
+export function preloadFormatter(language: Language): void {
+  const loader = language === "python3" ? loadRuff : loadClang;
+  loader().catch(() => undefined);
+}
+
+/**
  * Format in the browser only. The WASM modules are dynamically imported by the
  * caller's lazy formatter chunk and are never sent to the API or judge worker.
  */

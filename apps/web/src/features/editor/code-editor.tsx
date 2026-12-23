@@ -7,10 +7,10 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { indentWithTab } from "@codemirror/commands";
+import { indentWithTab, isolateHistory } from "@codemirror/commands";
 import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
@@ -18,6 +18,7 @@ import { basicSetup } from "codemirror";
 import { useTheme } from "@/components/theme-provider";
 import type { Language } from "@/features/submissions/types";
 import { competitionCompletionExtension } from "./completions";
+import { formatChange, mapFormattedOffset } from "./format-selection";
 import type { CodeTemplate } from "./templates";
 
 // 覆盖 basicSetup 默认浅色高亮中的低对比色（如注释 #940、特殊字符串 #e40），全部满足 AA 对比度。
@@ -87,6 +88,8 @@ export type FormatStatus = "idle" | "formatting" | "success" | "error";
 
 export interface CodeEditorHandle {
   formatAndSave: () => Promise<boolean>;
+  /** Prefetch the current language's WASM formatter without formatting. */
+  warmFormatter: () => void;
   focus: () => void;
 }
 
@@ -142,6 +145,11 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     generation: number;
   } | null>(null);
   const formatAndSaveRef = useRef<(() => Promise<boolean>) | null>(null);
+  // Languages whose formatter warm-up has been requested. `formatterWantedRef`
+  // records that the user showed intent to edit, so a later language switch
+  // warms the new formatter too.
+  const warmedLanguagesRef = useRef(new Set<Language>());
+  const formatterWantedRef = useRef(false);
   const themeCompartmentRef = useRef(new Compartment());
   const languageCompartmentRef = useRef(new Compartment());
   const completionCompartmentRef = useRef(new Compartment());
@@ -172,6 +180,19 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     onReadyChangeRef.current = onReadyChange;
   }, [onReadyChange]);
 
+  const warmFormatter = useCallback(() => {
+    formatterWantedRef.current = true;
+    const target = languageRef.current;
+    if (warmedLanguagesRef.current.has(target)) return;
+    warmedLanguagesRef.current.add(target);
+    void import("./formatter")
+      .then((formatter) => formatter.preloadFormatter(target))
+      .catch(() => {
+        // Allow a later focus to retry; the explicit format reports errors.
+        warmedLanguagesRef.current.delete(target);
+      });
+  }, []);
+
   useEffect(() => {
     if (languageRef.current === language) return;
     languageRef.current = language;
@@ -179,7 +200,8 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     // A queued shortcut belongs to the language in which it was pressed. Do
     // not let an older language's queue format the newly selected document.
     formatQueuedRef.current = null;
-  }, [language]);
+    if (formatterWantedRef.current) warmFormatter();
+  }, [language, warmFormatter]);
 
   const formatAndSave = useCallback(async (): Promise<boolean> => {
     const view = viewRef.current;
@@ -252,11 +274,34 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         return false;
       }
 
-      if (formatted !== original) {
+      const change = formatChange(original, formatted);
+      if (change) {
+        // Replacing the whole document would collapse every selection to the
+        // replaced range's edge (the document start). Map each range through
+        // the formatting instead so the caret stays at the same code position.
+        const { ranges, mainIndex } = view.state.selection;
+        const map = (offset: number, assoc: -1 | 1) =>
+          mapFormattedOffset(original, formatted, offset, assoc);
         view.dispatch({
-          changes: { from: 0, to: original.length, insert: formatted },
+          changes: change,
+          selection: EditorSelection.create(
+            ranges.map((range) => {
+              if (range.empty) return EditorSelection.cursor(map(range.head, -1));
+              // Shrink-wrap non-empty selections around the same tokens so
+              // inserted whitespace at either edge is not pulled in.
+              const from = map(range.from, 1);
+              const to = Math.max(from, map(range.to, -1));
+              return range.head < range.anchor
+                ? EditorSelection.range(to, from)
+                : EditorSelection.range(from, to);
+            }),
+            mainIndex,
+          ),
           scrollIntoView: true,
           userEvent: "input.format",
+          // Keep formatting as its own undo step instead of merging it with
+          // the keystrokes typed right before Ctrl/Cmd+S.
+          annotations: isolateHistory.of("full"),
         });
       }
       onSaveShortcutRef.current?.(formatted);
@@ -305,7 +350,11 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     viewRef.current?.focus();
   }, []);
 
-  useImperativeHandle(ref, () => ({ formatAndSave, focus }), [formatAndSave, focus]);
+  useImperativeHandle(ref, () => ({ formatAndSave, warmFormatter, focus }), [
+    formatAndSave,
+    warmFormatter,
+    focus,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -354,6 +403,14 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
             },
           ]),
         ),
+        EditorView.domEventHandlers({
+          focus: () => {
+            // Only editors with Ctrl/Cmd+S formatting benefit from the warm-up;
+            // read-only or admin editors should not pull multi-MiB WASM.
+            if (onSaveShortcutRef.current) warmFormatter();
+            return false;
+          },
+        }),
         ariaCompartmentRef.current.of(
           EditorView.contentAttributes.of({
             "aria-label": initialAriaLabelRef.current ?? "代码编辑器",
@@ -380,7 +437,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
       view.destroy();
       viewRef.current = null;
     };
-  }, [formatAndSave]);
+  }, [formatAndSave, warmFormatter]);
 
   useEffect(() => {
     const view = viewRef.current;
