@@ -354,6 +354,26 @@ export interface components {
       generatedAt: string;
       buckets: components["schemas"]["JudgeActivityBucket"][];
     };
+    TimeZone: string;
+    CheckInFortune: "凶" | "大凶" | "吉" | "大吉";
+    CheckInQuote: {
+      content: string;
+      source: string;
+    };
+    CheckInRecord: {
+      fortune: components["schemas"]["CheckInFortune"];
+      quote: components["schemas"]["CheckInQuote"];
+    };
+    DailyCheckInResponse: {
+      checkInDate: string;
+      timeZone: components["schemas"]["TimeZone"];
+      totalDays: number;
+      streakDays: number;
+      today: components["schemas"]["CheckInRecord"] | null;
+    };
+    CreateDailyCheckInRequest: {
+      timeZone: components["schemas"]["TimeZone"];
+    };
     CheckerType: "standard" | "float_eps";
     CheckerConfig: {
       absEps: number;

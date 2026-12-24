@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { PencilLine } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { PublicUser } from "@/lib/auth";
+import { ENTRY_EASE, getEntryInitial, getStaggerDelay } from "@/lib/motion-preferences";
 import { sanitizePlainText } from "@/lib/sanitize";
 import { cn } from "@/lib/utils";
 import type { JudgeMode } from "@/features/submissions/types";
@@ -90,18 +92,24 @@ export function ProfileHeader({
   onJudgeModeChange?: (mode: JudgeMode) => void;
 }) {
   const [bioExpanded, setBioExpanded] = useState(false);
+  const reduceMotion = useReducedMotion();
   const safeDisplayName = sanitizePlainText(user.displayName) || user.username;
   const safeBio = sanitizePlainText(user.bio, { allowNewlines: true });
   const bioIsLong = safeBio.length > 120 || safeBio.split("\n").length > 3;
 
   return (
-    <Card className="animate-rise overflow-hidden">
+    <Card className="overflow-hidden">
       <CardContent className="p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
-            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/12 text-2xl font-semibold text-primary sm:size-16">
+            <motion.div
+              initial={getEntryInitial(reduceMotion, { opacity: 0, scale: 0.9 })}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.3, delay: reduceMotion ? 0 : 0.04, ease: ENTRY_EASE }}
+              className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/12 text-2xl font-semibold text-primary sm:size-16"
+            >
               <Avatar id={user.avatarId} name={safeDisplayName} />
-            </div>
+            </motion.div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div className="flex min-w-0 items-center gap-2">
@@ -160,22 +168,33 @@ export function ProfileHeader({
 }
 
 export function ProfileMetricStrip({ stats }: { stats: ProfileStats }) {
+  const reduceMotion = useReducedMotion();
+  const metrics = [
+    { label: "已解题", value: stats.solvedProblems },
+    { label: "尝试过", value: stats.attemptedProblems },
+    { label: "总提交", value: stats.totalSubmissions },
+    { label: "通过提交", value: stats.acceptedSubmissions },
+  ];
+
   return (
-    <Card className="animate-rise">
+    <Card>
       <CardContent className="p-0">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/60 sm:grid-cols-4">
-          <div className="bg-card">
-            <Metric label="已解题" value={stats.solvedProblems} />
-          </div>
-          <div className="bg-card">
-            <Metric label="尝试过" value={stats.attemptedProblems} />
-          </div>
-          <div className="bg-card">
-            <Metric label="总提交" value={stats.totalSubmissions} />
-          </div>
-          <div className="bg-card">
-            <Metric label="通过提交" value={stats.acceptedSubmissions} />
-          </div>
+          {metrics.map((metric, index) => (
+            <div key={metric.label} className="bg-card">
+              <motion.div
+                initial={getEntryInitial(reduceMotion, { opacity: 0, y: 6 })}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.24,
+                  delay: getStaggerDelay(reduceMotion, index, 0.04, 0.1),
+                  ease: ENTRY_EASE,
+                }}
+              >
+                <Metric label={metric.label} value={metric.value} />
+              </motion.div>
+            </div>
+          ))}
         </dl>
       </CardContent>
     </Card>

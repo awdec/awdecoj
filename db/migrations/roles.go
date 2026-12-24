@@ -142,6 +142,12 @@ BEGIN
         );
         EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO oj_app', target_schema);
 
+        -- Newer migrations add their own grants. Reprovision them on restart when present,
+        -- while remaining compatible with databases that have not applied 00016 yet.
+        IF to_regclass(format('%I.daily_check_ins', target_schema)) IS NOT NULL THEN
+            EXECUTE format('GRANT SELECT, INSERT ON %I.daily_check_ins TO oj_app', target_schema);
+        END IF;
+
         EXECUTE format(
             'GRANT SELECT ON %I.problems, %I.problem_versions, %I.test_sets, %I.test_case_manifests TO oj_worker',
             target_schema, target_schema, target_schema, target_schema

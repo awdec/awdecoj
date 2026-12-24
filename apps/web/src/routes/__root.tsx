@@ -2,6 +2,7 @@ import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from "@tan
 import { TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,13 @@ export const Route = createRootRoute({
 });
 
 function RootLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isProblemWorkspace = /^\/problems\/[^/]+\/?$/.test(pathname);
+
   return (
     <AuthProvider>
       <TooltipProvider delayDuration={200}>
-        <div className="relative flex min-h-dvh flex-col has-[.problem-library]:h-dvh has-[.home-dashboard]:h-dvh has-[.admin-problems-library]:h-dvh has-[.submissions-library]:h-dvh has-[.admin-invitations-library]:h-dvh lg:has-[.problem-workspace]:h-dvh">
+        <div className="relative flex min-h-dvh flex-col has-[.problem-library]:h-dvh has-[.problem-library]:min-h-[520px] lg:has-[.home-dashboard]:h-dvh lg:has-[.home-dashboard]:min-h-[840px] has-[.admin-problems-library]:h-dvh has-[.admin-problems-library]:min-h-[460px] has-[.submissions-library]:h-dvh has-[.submissions-library]:min-h-[480px] has-[.admin-invitations-library]:h-dvh has-[.admin-invitations-library]:min-h-[480px] lg:has-[.problem-workspace]:h-dvh">
           <a
             href="#main-content"
             className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:absolute focus:top-3 focus:left-3"
@@ -34,22 +38,24 @@ function RootLayout() {
           <CommandPalette />
           <main
             id="main-content"
-            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:min-h-0 has-[.home-dashboard]:py-4 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 has-[.admin-invitations-library]:min-h-0 has-[.admin-invitations-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:py-4"
+            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:py-4 lg:has-[.home-dashboard]:min-h-0 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 has-[.admin-invitations-library]:min-h-0 has-[.admin-invitations-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:py-4"
           >
             <AuthGuard>
               <Outlet />
             </AuthGuard>
           </main>
+          {isProblemWorkspace ? null : <SiteFooter />}
         </div>
       </TooltipProvider>
     </AuthProvider>
   );
 }
 
-const publicPaths = ["/login", "/register"];
+const guestOnlyPaths = ["/login", "/register"];
+const openPaths = ["/changelog", "/about"];
 
-function isPublicPath(pathname: string): boolean {
-  return publicPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+function matchesPath(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -59,15 +65,16 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isLoading) return;
-    const isPublic = isPublicPath(location.pathname);
-    if (!user && !isPublic) {
+    const isGuestOnly = matchesPath(location.pathname, guestOnlyPaths);
+    const isOpen = matchesPath(location.pathname, openPaths);
+    if (!user && !isGuestOnly && !isOpen) {
       void navigate({
         to: "/login",
         search: { redirect: location.pathname + location.searchStr },
       });
     }
-    if (user && isPublic) {
-      void navigate({ to: "/problems" });
+    if (user && isGuestOnly) {
+      void navigate({ to: "/problems", replace: true });
     }
   }, [user, isLoading, location.pathname, location.searchStr, navigate]);
 
@@ -75,8 +82,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     return <div className="py-12 text-center text-muted-foreground">加载中…</div>;
   }
 
-  const isPublic = isPublicPath(location.pathname);
-  if (!user && !isPublic) {
+  const isGuestOnly = matchesPath(location.pathname, guestOnlyPaths);
+  const isOpen = matchesPath(location.pathname, openPaths);
+  if (!user && !isGuestOnly && !isOpen) {
     return null;
   }
 

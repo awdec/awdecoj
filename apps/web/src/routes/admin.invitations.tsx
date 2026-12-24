@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { listInvitations, createInvitation, updateInvitation } from "@/lib/auth";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { sanitizePlainText } from "@/lib/sanitize";
 import { useAuth } from "@/features/auth/use-auth";
-import { fitPageSize } from "@/features/problems/page-size";
+import { fitPageSize, pageForOffset } from "@/features/problems/page-size";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,17 +15,35 @@ import { Badge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 
 export const Route = createFileRoute("/admin/invitations")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
+    page: serializePageParam(parsePageParam(search.page)),
+  }),
   component: AdminInvitationsPage,
 });
 
 function AdminInvitationsPage() {
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
+  const page = search.page ?? 1;
   const { isAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [maxUses, setMaxUses] = useState(1);
-  const [page, setPage] = useState(1);
   const listArea = useRef<HTMLDivElement>(null);
+  const prevPageSizeRef = useRef(0);
+  const currentPageRef = useRef(page);
   const [pageSize, setPageSize] = useState(0);
+
+  useEffect(() => {
+    currentPageRef.current = page;
+  }, [page]);
+
+  function setPage(next: number, replace = false) {
+    void navigate({
+      search: (prev) => ({ ...prev, page: serializePageParam(Math.max(1, next)) }),
+      replace,
+    });
+  }
 
   // 根据剩余可视高度自适应每页条数，避免页面或列表出现纵向滚动条。
   useLayoutEffect(() => {
@@ -38,33 +57,54 @@ function AdminInvitationsPage() {
         parseFloat(style.rowGap),
       );
       setPageSize(size);
+      // 仅在窗口高度变化导致每页条数改变时按当前首条偏移重算页码，避免轻微高度波动把用户踢回第 1 页。
+      if (prevPageSizeRef.current > 0 && prevPageSizeRef.current !== size) {
+        const activePage = currentPageRef.current;
+        if (activePage > 1) {
+          const nextPage = Math.max(
+            1,
+            pageForOffset((activePage - 1) * prevPageSizeRef.current, size),
+          );
+          if (nextPage !== activePage) {
+            void navigate({
+              search: (prev) => ({ ...prev, page: serializePageParam(nextPage) }),
+              replace: true,
+            });
+          }
+        }
+      }
+      prevPageSizeRef.current = size;
     }
     measure(area);
     const observer = new ResizeObserver(() => measure(area));
     observer.observe(area);
     return () => observer.disconnect();
-  }, []);
+  }, [navigate]);
 
-  // 窗口高度变化导致每页条数改变时重置到第 1 页，避免当前页超出总页数。
-  const [prevPageSize, setPrevPageSize] = useState(pageSize);
-  if (prevPageSize !== pageSize) {
-    setPrevPageSize(pageSize);
-    setPage(1);
-  }
-
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey: ["admin-invitations", page, pageSize],
     queryFn: () => listInvitations(page, pageSize),
     enabled: isAdmin && pageSize > 0,
     placeholderData: keepPreviousData,
   });
 
+  useEffect(() => {
+    if (!data || isPlaceholderData || isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (page > maxPage) {
+      void navigate({
+        search: (prev) => ({ ...prev, page: serializePageParam(maxPage) }),
+        replace: true,
+      });
+    }
+  }, [data, isFetching, isPlaceholderData, navigate, page]);
+
   const createMutation = useMutation({
     mutationFn: () => createInvitation({ note, maxUses }),
     onSuccess: () => {
       setNote("");
       setMaxUses(1);
-      setPage(1);
+      if (page !== 1) setPage(1, true);
       void queryClient.invalidateQueries({ queryKey: ["admin-invitations"] });
     },
   });
@@ -125,12 +165,28 @@ function AdminInvitationsPage() {
         <CardContent className="flex min-h-0 flex-1 flex-col p-4 pt-0">
           <div
             ref={listArea}
-            className="flex min-h-[var(--row-height)] flex-1 flex-col gap-2 overflow-hidden [--row-height:6.75rem] sm:[--row-height:4.25rem]"
-            aria-busy={data ? undefined : true}
+            className="flex min-h-[var(--row-height)] flex-1 flex-col gap-2 overflow-y-auto [--row-height:6.75rem] sm:[--row-height:4.25rem]"
+            aria-busy={isFetching && !data ? true : undefined}
           >
-            {isLoading || !data ? (
+            {isLoading ? (
               <p className="text-sm text-muted-foreground">加载中…</p>
-            ) : !data.items.length ? (
+            ) : isError && !data ? (
+              <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                <p role="alert" className="text-destructive">
+                  邀请码列表加载失败，请重试。
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                    重试
+                  </Button>
+                  {page > 1 ? (
+                    <Button variant="ghost" size="sm" onClick={() => setPage(1, true)}>
+                      回到第 1 页
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : !data || !data.items.length ? (
               <p className="text-sm text-muted-foreground">暂无邀请码</p>
             ) : (
               data.items.slice(0, pageSize).map((inv) => (
@@ -172,7 +228,7 @@ function AdminInvitationsPage() {
 
       <div className="flex h-8 shrink-0 items-center justify-center">
         <Pagination
-          page={page}
+          page={data?.page ?? page}
           totalPages={data?.totalPages ?? 1}
           onPageChange={setPage}
           className="max-sm:gap-0.5 max-sm:[&_button]:size-7"

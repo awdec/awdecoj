@@ -81,23 +81,29 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR p.slug = $2::text)
-  AND ($3::text = '' OR s.verdict = $3::text)
-  AND ($4::text = '' OR s.language = $4::text)
-  AND ($5::text = '' OR u.username = $5::text)
+  AND (
+    $3::text = ''
+    OR UPPER(p.code) = UPPER($3::text)
+  )
+  AND ($4::text = '' OR s.verdict = $4::text)
+  AND ($5::text = '' OR s.language = $5::text)
+  AND ($6::text = '' OR u.username = $6::text)
 `
 
 type CountSubmissionsForUserParams struct {
-	UserID      uuid.UUID `json:"user_id"`
-	ProblemSlug string    `json:"problem_slug"`
-	Verdict     string    `json:"verdict"`
-	Language    string    `json:"language"`
-	Username    string    `json:"username"`
+	UserID       uuid.UUID `json:"user_id"`
+	ProblemSlug  string    `json:"problem_slug"`
+	ProblemQuery string    `json:"problem_query"`
+	Verdict      string    `json:"verdict"`
+	Language     string    `json:"language"`
+	Username     string    `json:"username"`
 }
 
 func (q *Queries) CountSubmissionsForUser(ctx context.Context, arg CountSubmissionsForUserParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countSubmissionsForUser,
 		arg.UserID,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,
@@ -1003,21 +1009,26 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR p.slug = $2::text)
-  AND ($3::text = '' OR s.verdict = $3::text)
-  AND ($4::text = '' OR s.language = $4::text)
-  AND ($5::text = '' OR u.username = $5::text)
+  AND (
+    $3::text = ''
+    OR UPPER(p.code) = UPPER($3::text)
+  )
+  AND ($4::text = '' OR s.verdict = $4::text)
+  AND ($5::text = '' OR s.language = $5::text)
+  AND ($6::text = '' OR u.username = $6::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $7::int OFFSET $6::int
+LIMIT $8::int OFFSET $7::int
 `
 
 type ListSubmissionsForUserParams struct {
-	UserID      uuid.UUID `json:"user_id"`
-	ProblemSlug string    `json:"problem_slug"`
-	Verdict     string    `json:"verdict"`
-	Language    string    `json:"language"`
-	Username    string    `json:"username"`
-	PageOffset  int32     `json:"page_offset"`
-	PageSize    int32     `json:"page_size"`
+	UserID       uuid.UUID `json:"user_id"`
+	ProblemSlug  string    `json:"problem_slug"`
+	ProblemQuery string    `json:"problem_query"`
+	Verdict      string    `json:"verdict"`
+	Language     string    `json:"language"`
+	Username     string    `json:"username"`
+	PageOffset   int32     `json:"page_offset"`
+	PageSize     int32     `json:"page_size"`
 }
 
 type ListSubmissionsForUserRow struct {
@@ -1045,6 +1056,7 @@ func (q *Queries) ListSubmissionsForUser(ctx context.Context, arg ListSubmission
 	rows, err := q.db.Query(ctx, listSubmissionsForUser,
 		arg.UserID,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,

@@ -20,6 +20,16 @@ type AuditLog struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DailyCheckIn struct {
+	UserID       uuid.UUID          `json:"user_id"`
+	CheckInDate  pgtype.Date        `json:"check_in_date"`
+	CheckedAt    pgtype.Timestamptz `json:"checked_at"`
+	Fortune      string             `json:"fortune"`
+	QuoteID      string             `json:"quote_id"`
+	QuoteContent string             `json:"quote_content"`
+	QuoteSource  string             `json:"quote_source"`
+}
+
 type InvitationCode struct {
 	ID         uuid.UUID          `json:"id"`
 	Code       string             `json:"code"`

@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies } from "./admin-session";
+import {
+  getAdminCookies,
+  openAdminDestination,
+  setJudgeModeOnProfile,
+} from "./admin-session";
 
 test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue overview", async ({
   page,
@@ -11,8 +15,8 @@ test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue
   await page.goto("/problems");
   await expect(page).toHaveURL(/\/problems/);
 
-  // Create a floating-point problem in admin workbench.
-  await page.getByRole("link", { name: "出题后台" }).click();
+  // Create a floating-point problem through the management hub.
+  await openAdminDestination(page, "出题后台");
   await page.getByRole("link", { name: "新建题目" }).click();
 
   const suffix = Date.now().toString().slice(-6);
@@ -57,7 +61,9 @@ test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue
   await page.getByRole("button", { name: "公开发布" }).click();
   await expect(page.getByText("已发布 PUBLIC")).toBeVisible();
 
+  await setJudgeModeOnProfile(page, "ioi");
   await page.goto(`/problems/${slug}`);
+  await expect(page.getByRole("group", { name: "提交赛制" })).toHaveCount(0);
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
   await page.keyboard.insertText(
@@ -86,7 +92,7 @@ test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue
 
   // Trigger problem-wide batch rejudge in /admin/rejudge (behind a confirmation) and wait for the
   // batch to actually finish before checking /admin/system.
-  await page.getByRole("link", { name: "重判中心" }).click();
+  await openAdminDestination(page, "重判中心");
   await expect(page.getByRole("heading", { name: "重判中心" })).toBeVisible();
   const targetOpt = await page
     .getByLabel("目标题目")
@@ -103,8 +109,7 @@ test("v0.5 float_eps checker, rejudge workflow, judge attempts history and queue
     { timeout: 30_000 },
   );
 
-  // exact: the page also has a "查看队列监控" button-link, which a substring match would hit too.
-  await page.getByRole("link", { name: "队列监控", exact: true }).click();
+  await page.getByRole("link", { name: "查看队列监控", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "队列健康监控" }),
   ).toBeVisible();

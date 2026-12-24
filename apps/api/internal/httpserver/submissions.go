@@ -134,6 +134,12 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	problemQuery := strings.TrimSpace(r.URL.Query().Get("problemQuery"))
+	if len([]rune(problemQuery)) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_problem_query", "problemQuery is too long")
+		return
+	}
+
 	username := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("username")))
 	if len([]rune(username)) > 24 {
 		writeError(w, http.StatusBadRequest, "invalid_username", "username is too long")
@@ -179,22 +185,24 @@ func (s *Server) handleListSubmissions(w http.ResponseWriter, r *http.Request) {
 	)
 	if scope == "all" {
 		result, err = s.store.ListAllSubmissions(r.Context(), store.ListSubmissionsParams{
-			Username:    username,
-			ProblemSlug: problemSlug,
-			Verdict:     verdict,
-			Language:    language,
-			Page:        page,
-			PageSize:    pageSize,
+			Username:     username,
+			ProblemSlug:  problemSlug,
+			ProblemQuery: problemQuery,
+			Verdict:      verdict,
+			Language:     language,
+			Page:         page,
+			PageSize:     pageSize,
 		})
 	} else {
 		result, err = s.store.ListSubmissionsForUser(r.Context(), store.ListSubmissionsForUserParams{
-			UserID:      user.ID,
-			Username:    username,
-			ProblemSlug: problemSlug,
-			Verdict:     verdict,
-			Language:    language,
-			Page:        page,
-			PageSize:    pageSize,
+			UserID:       user.ID,
+			Username:     username,
+			ProblemSlug:  problemSlug,
+			ProblemQuery: problemQuery,
+			Verdict:      verdict,
+			Language:     language,
+			Page:         page,
+			PageSize:     pageSize,
 		})
 	}
 	if err != nil {

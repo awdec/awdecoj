@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { Target } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { difficultyLabels, type Difficulty } from "@/features/problems/types";
+import { ENTRY_EASE, getEntryInitial, getStaggerDelay } from "@/lib/motion-preferences";
 
 interface SolvedOverviewStats {
   solvedProblems: number;
@@ -29,6 +31,7 @@ export function SolvedOverviewCard({
   stats: SolvedOverviewStats;
   isOwnProfile: boolean;
 }) {
+  const reduceMotion = useReducedMotion();
   const breakdown = stats.solvedByDifficulty;
   const maxCount = breakdown ? Math.max(breakdown.easy, breakdown.medium, breakdown.hard) : 0;
 
@@ -50,7 +53,7 @@ export function SolvedOverviewCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4 p-5 pt-1">
-        {difficultyOrder.map((difficulty) => {
+        {difficultyOrder.map((difficulty, index) => {
           const count = breakdown ? breakdown[difficulty] : undefined;
           const width =
             count !== undefined && maxCount > 0 ? Math.round((count / maxCount) * 100) : 0;
@@ -79,8 +82,15 @@ export function SolvedOverviewCard({
                 aria-valuemax={maxCount || 1}
               >
                 {count !== undefined && width > 0 ? (
-                  <div
-                    className={`h-full rounded-full ${styles.bar}`}
+                  <motion.div
+                    initial={getEntryInitial(reduceMotion, { scaleX: 0 })}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: 0.42,
+                      delay: getStaggerDelay(reduceMotion, index, 0.05, 0.3),
+                      ease: ENTRY_EASE,
+                    }}
+                    className={`h-full origin-left rounded-full ${styles.bar}`}
                     style={{ width: `${width}%` }}
                   />
                 ) : null}

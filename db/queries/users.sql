@@ -274,6 +274,10 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
+  AND (
+    sqlc.arg(problem_query)::text = ''
+    OR UPPER(p.code) = UPPER(sqlc.arg(problem_query)::text)
+  )
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
   AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
   AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text)
@@ -287,6 +291,10 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
   AND (sqlc.arg(problem_slug)::text = '' OR p.slug = sqlc.arg(problem_slug)::text)
+  AND (
+    sqlc.arg(problem_query)::text = ''
+    OR UPPER(p.code) = UPPER(sqlc.arg(problem_query)::text)
+  )
   AND (sqlc.arg(verdict)::text = '' OR s.verdict = sqlc.arg(verdict)::text)
   AND (sqlc.arg(language)::text = '' OR s.language = sqlc.arg(language)::text)
   AND (sqlc.arg(username)::text = '' OR u.username = sqlc.arg(username)::text);

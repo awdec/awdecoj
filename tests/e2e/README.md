@@ -35,8 +35,9 @@ make test-e2e
 - 做题页桌面端工作区占满页头以下区域，分隔条、时空限制和编辑器从顶部固定，题面在左栏独立滚动；覆盖分栏调整、极矮视口右栏兜底及移动端普通文档流（`p0-sticky-editor.spec.ts`）；
 - 出题工作台真实上传 PNG、草稿预览、匿名拒绝、普通用户发布前不可读、发布后显示和归档后不可读（`g4-admin-problems.spec.ts`，每个浏览器额外注册一个普通用户）；
 - 题库页不加载 CodeMirror / KaTeX；
-- `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控（`h4-rejudge-and-float.spec.ts`）；
-- 训练总览首页四块内容与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）、`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）；
+- 管理员用户名悬停/键盘聚焦进入管理后台、管理区域导航仅保留首页与管理后台、分角色聚合卡片、命令面板入口收敛，普通用户不可见也不能直接打开（`admin-navigation.spec.ts` 与 `r0-home-and-palette.spec.ts`）；
+- `float_eps` 比较器出题与验题、单条/整题重判（含二次确认）、历次评测结论、队列监控；流程经用户名菜单与管理后台聚合页进入（`h4-rejudge-and-float.spec.ts`）；
+- 训练总览首页顶部日期/问候语整体左对齐、问候语紧邻日期右侧且不显示统计、四块内容（判题脉搏、每日打卡、推荐题单、近期提交）与判题脉搏（24 小时双折线、通过率、键盘逐小时查看）；每日打卡覆盖真实抽签、总天数/连续天数、刷新持久化和重复请求幂等；`Ctrl+K` 命令面板跳页/搜题/切换主题、普通用户不显示后台入口（`r0-home-and-palette.spec.ts`，未配置账号时会通过一次性邀请码注册普通测试用户，也可以设置 `OJ_TEST_STUDENT_USERNAME` / `OJ_TEST_STUDENT_PASSWORD`）；
 - 编辑器竞赛 snippet 展开、C++/Python 真实 WASM 格式化、`Ctrl+S` 立即草稿保存及失败保留原文、重复快捷键串行保存、格式化期间提交/样例运行保护与之后的 `Ctrl+Enter` 真实判题、WASM 网络错误重试、懒加载就绪态、公用设备模式、自定义模板新增/插入/持久化/编辑/删除、跨语言拦截与焦点恢复（`editor-enhancements.spec.ts`）。
 
 浏览器可用 `PLAYWRIGHT_CHROMIUM_PATH` 指定；不设置时使用 Playwright 自带的 Chromium。

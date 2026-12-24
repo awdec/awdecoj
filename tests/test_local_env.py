@@ -445,7 +445,7 @@ class LocalEnvironment(unittest.TestCase):
         # 保留清单查询必须读取 test_case_manifests，否则 cases 会被误删
         queries = [call.args[0] for call in psql_mock.call_args_list]
         self.assertTrue(any("test_case_manifests" in q for q in queries))
-        self.assertIn("^(u|r0|r1|g4|s1|h4|f0|e2e)_[a-z0-9]+$", env.PRUNE_DEV_SQL)
+        self.assertIn("^(u|r0|r1|g4|s1|h4|f0|e2e|setter)_[a-z0-9]+$", env.PRUNE_DEV_SQL)
 
         self.assertTrue(keep_zip.is_file())
         self.assertFalse(orphan_zip.exists())

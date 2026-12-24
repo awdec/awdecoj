@@ -165,6 +165,19 @@ func TestRouterAndResponsesMatchOpenAPIContract(t *testing.T) {
 			}},
 			Total: 1,
 		},
+		checkInStatus: store.DailyCheckInStatus{
+			TotalDays:  2,
+			StreakDays: 2,
+			Today: &store.DailyCheckInRecord{
+				CheckInDate: "2026-12-24",
+				Fortune:     "吉",
+				Quote: store.CheckInQuote{
+					ID:      "quote-1",
+					Content: "路曼曼其修远兮，吾将上下而求索。",
+					Source:  "屈原",
+				},
+			},
+		},
 		createdSampleRun: store.SampleRun{
 			ID:        sampleRunID,
 			ProblemID: 1,
@@ -246,6 +259,24 @@ func TestRouterAndResponsesMatchOpenAPIContract(t *testing.T) {
 			wantStatus: http.StatusOK,
 			buildReq: func() *http.Request {
 				return httptest.NewRequest(http.MethodGet, "/api/v1/readyz", nil)
+			},
+		},
+		{
+			name:       "GET /api/v1/me/check-in",
+			schemaName: "DailyCheckInResponse",
+			wantStatus: http.StatusOK,
+			buildReq: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "/api/v1/me/check-in?timeZone=UTC", nil)
+			},
+		},
+		{
+			name:       "POST /api/v1/me/check-in",
+			schemaName: "DailyCheckInResponse",
+			wantStatus: http.StatusOK,
+			buildReq: func() *http.Request {
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/me/check-in", strings.NewReader(`{"timeZone":"UTC"}`))
+				req.Header.Set("Content-Type", "application/json")
+				return req
 			},
 		},
 		{

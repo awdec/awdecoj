@@ -57,6 +57,7 @@ describe("submission API client", () => {
       page: 1,
       pageSize: 10,
       problemSlug: " a-plus-b ",
+      problemQuery: " P1001 ",
       username: " AdMin ",
       scope: "all",
     });
@@ -64,6 +65,7 @@ describe("submission API client", () => {
     const [url] = fetchMock.mock.calls[0]! as [string, RequestInit];
     const parsed = new URL(url, "http://oj.local");
     expect(parsed.searchParams.get("problemSlug")).toBe("a-plus-b");
+    expect(parsed.searchParams.get("problemQuery")).toBe("P1001");
     expect(parsed.searchParams.get("username")).toBe("AdMin");
     expect(parsed.searchParams.get("scope")).toBe("all");
   });

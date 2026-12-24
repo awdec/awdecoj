@@ -227,6 +227,15 @@ func (f *fakeStore) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB
 	return store.QueueOverviewDB{}, nil
 }
 
+func (f *fakeStore) GetDailyCheckIn(_ context.Context, _ uuid.UUID, _ string) (store.DailyCheckInStatus, error) {
+	return f.checkInStatus, f.checkInErr
+}
+
+func (f *fakeStore) CreateDailyCheckIn(_ context.Context, params store.CreateDailyCheckInParams) (store.DailyCheckInStatus, error) {
+	f.checkInParams = params
+	return f.checkInStatus, f.checkInErr
+}
+
 func (f *fakeStore) JudgeActivity(_ context.Context, windowHours int) (store.JudgeActivityStats, error) {
 	return store.JudgeActivityStats{WindowHours: windowHours}, nil
 }

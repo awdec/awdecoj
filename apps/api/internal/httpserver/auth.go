@@ -455,18 +455,22 @@ func (s *Server) recordAuditOptionalActor(r *http.Request, actorID *uuid.UUID, a
 	}
 }
 
-func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
+func decodeJSONBody[T any](w http.ResponseWriter, r *http.Request, dst *T) error {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil ||
 		mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
-		return err
+		if err != nil {
+			return err
+		}
+		return errors.New("unsupported media type")
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
-	if err := decoder.Decode(dst); err != nil {
+	// Decode through the pointer so JSON null cannot silently become a zero-valued request.
+	if err := decoder.Decode(&dst); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
 			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "request body is too large")
@@ -475,9 +479,21 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
 		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be valid JSON")
 		return err
 	}
+	if dst == nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be a JSON object")
+		return errors.New("null request body")
+	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", "request body is too large")
+			return err
+		}
 		writeError(w, http.StatusBadRequest, "invalid_json", "request body must contain a single JSON object")
-		return err
+		if err != nil {
+			return err
+		}
+		return errors.New("request body contains trailing JSON data")
 	}
 	return nil
 }

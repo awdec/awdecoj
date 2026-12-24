@@ -4,12 +4,16 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 rev=${1:-v1.0.6}
-[[ $# -le 1 && ($rev == v1.0.6 || $rev =~ ^[[:xdigit:]]{7,40}$) ]] ||
-  { echo '用法: bash scripts/lighthouse-pack.sh [v1.0.6 或同版本提交号]' >&2; exit 2; }
+[[ $# -le 1 && ($rev == v1.1.0 || $rev == v1.0.6 || $rev =~ ^[[:xdigit:]]{7,40}$) ]] ||
+  { echo '用法: bash scripts/lighthouse-pack.sh [v1.1.0 或 v1.0.6 系列提交]' >&2; exit 2; }
 commit=$(git rev-parse --verify "$rev^{commit}")
 git merge-base --is-ancestor v1.0.6 "$commit"
-git diff --quiet v1.0.6 "$commit" -- infra db/migrations internal/version go.mod apps/web/package.json ||
+if [[ $rev == v1.1.0 ]]; then
+  [[ $commit == c6b3635c28225e864f33c4967ebc79d698ab198f ]] || exit 1
+else
+  git diff --quiet v1.0.6 "$commit" -- infra db/migrations internal/version go.mod apps/web/package.json ||
   { echo '此脚本只适用于 v1.0.6 同版本构建' >&2; exit 1; }
+fi
 engine=(docker)
 if ! docker info >/dev/null 2>&1; then
   engine=(sudo -n docker)

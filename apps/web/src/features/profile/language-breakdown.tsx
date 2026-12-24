@@ -1,7 +1,9 @@
 import { Code2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Language } from "@/features/submissions/types";
+import { ENTRY_EASE, getEntryInitial, getStaggerDelay } from "@/lib/motion-preferences";
 import { getLanguageBreakdown } from "./profile-utils";
 
 export function LanguageBreakdown({
@@ -9,6 +11,7 @@ export function LanguageBreakdown({
 }: {
   languageStats: readonly { language: Language; count: number }[];
 }) {
+  const reduceMotion = useReducedMotion();
   const items = getLanguageBreakdown(languageStats);
   const total = items.reduce((sum, item) => sum + item.count, 0);
 
@@ -44,8 +47,15 @@ export function LanguageBreakdown({
                     aria-valuemin={0}
                     aria-valuemax={100}
                   >
-                    <div
-                      className={`h-full rounded-full ${barColorClass}`}
+                    <motion.div
+                      initial={getEntryInitial(reduceMotion, { scaleX: 0 })}
+                      animate={{ scaleX: 1 }}
+                      transition={{
+                        duration: 0.42,
+                        delay: getStaggerDelay(reduceMotion, index, 0.05, 0.24),
+                        ease: ENTRY_EASE,
+                      }}
+                      className={`h-full origin-left rounded-full ${barColorClass}`}
                       style={{ width: `${item.percent}%` }}
                     />
                   </div>

@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, History, LoaderCircle, RotateCcw } from "lucide-react";
+import {
+  ArrowUpRight,
+  History,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,32 +27,57 @@ import {
   type Verdict,
 } from "@/features/submissions/types";
 import { VerdictBadge } from "@/features/submissions/verdict-badge";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 export const Route = createFileRoute("/submissions/")({
+  validateSearch: (search: Record<string, unknown>): { page?: number; scope?: "all" } => ({
+    scope: search.scope === "all" ? "all" : undefined,
+    page: serializePageParam(parsePageParam(search.page)),
+  }),
   component: SubmissionsPage,
 });
 
 const PAGE_SIZE = 10;
 
 function SubmissionsPage() {
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
   const { isAdmin } = useAuth();
-  const [scope, setScope] = useState<"mine" | "all">("mine");
-  const [problemSlug, setProblemSlug] = useState("");
+  const scope: "mine" | "all" = search.scope === "all" ? "all" : "mine";
+  const page = search.page ?? 1;
+  const [problemQuery, setProblemQuery] = useState("");
   const [username, setUsername] = useState("");
   const [verdict, setVerdict] = useState<Verdict | "all">("all");
   const [language, setLanguage] = useState<Language | "all">("all");
-  const [page, setPage] = useState(1);
-  const debouncedSlug = useDebouncedValue(problemSlug, 250);
+  const debouncedProblemQuery = useDebouncedValue(problemQuery, 250);
   const debouncedUsername = useDebouncedValue(username, 250);
   const effectiveScope = isAdmin ? scope : "mine";
+
+  function setPage(next: number, replace = false) {
+    void navigate({
+      search: (prev) => ({ ...prev, page: serializePageParam(Math.max(1, next)) }),
+      replace,
+    });
+  }
+
+  function setScope(next: "mine" | "all") {
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        scope: next === "all" ? "all" : undefined,
+        page: undefined,
+      }),
+      replace: true,
+    });
+  }
 
   const query = useQuery({
     queryKey: [
       "submissions",
       "global",
       effectiveScope,
-      debouncedSlug,
+      debouncedProblemQuery,
       debouncedUsername,
       verdict,
       language,
@@ -56,7 +88,7 @@ function SubmissionsPage() {
         {
           page,
           pageSize: PAGE_SIZE,
-          problemSlug: debouncedSlug,
+          problemQuery: debouncedProblemQuery,
           username: debouncedUsername,
           verdict,
           language,
@@ -71,12 +103,24 @@ function SubmissionsPage() {
     },
   });
 
+  useEffect(() => {
+    const data = query.data;
+    if (!data || query.isPlaceholderData || query.isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (page > maxPage) {
+      void navigate({
+        search: (prev) => ({ ...prev, page: serializePageParam(maxPage) }),
+        replace: true,
+      });
+    }
+  }, [navigate, page, query.data, query.isFetching, query.isPlaceholderData]);
+
   function resetFilters() {
-    setProblemSlug("");
+    setProblemQuery("");
     setUsername("");
     setVerdict("all");
     setLanguage("all");
-    setPage(1);
+    if (page !== 1) setPage(1, true);
   }
 
   return (
@@ -91,10 +135,7 @@ function SubmissionsPage() {
               type="button"
               size="sm"
               variant={effectiveScope === "mine" ? "default" : "outline"}
-              onClick={() => {
-                setScope("mine");
-                setPage(1);
-              }}
+              onClick={() => setScope("mine")}
             >
               仅看自己
             </Button>
@@ -102,10 +143,7 @@ function SubmissionsPage() {
               type="button"
               size="sm"
               variant={effectiveScope === "all" ? "default" : "outline"}
-              onClick={() => {
-                setScope("all");
-                setPage(1);
-              }}
+              onClick={() => setScope("all")}
             >
               全部提交
             </Button>
@@ -116,13 +154,14 @@ function SubmissionsPage() {
       <Card className="shrink-0 bg-card/60">
         <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:flex-wrap sm:items-center">
           <Input
-            value={problemSlug}
+            type="search"
+            value={problemQuery}
             onChange={(event) => {
-              setProblemSlug(event.target.value);
-              setPage(1);
+              setProblemQuery(event.target.value);
+              if (page !== 1) setPage(1, true);
             }}
-            placeholder="按题目 slug 筛选（如 a-plus-b）"
-            aria-label="按题目 slug 筛选"
+            placeholder="按题号筛选（如 P1001）"
+            aria-label="按题号筛选"
             className="sm:max-w-xs"
           />
 
@@ -131,7 +170,7 @@ function SubmissionsPage() {
             value={username}
             onChange={(event) => {
               setUsername(event.target.value);
-              setPage(1);
+              if (page !== 1) setPage(1, true);
             }}
             placeholder="按提交用户名搜索（如 admin）"
             aria-label="按提交用户名搜索"
@@ -143,7 +182,7 @@ function SubmissionsPage() {
             value={verdict}
             onChange={(event) => {
               setVerdict(event.target.value as Verdict | "all");
-              setPage(1);
+              if (page !== 1) setPage(1, true);
             }}
             className="h-9 rounded-md border border-border/70 bg-background px-3 text-xs"
           >
@@ -160,7 +199,7 @@ function SubmissionsPage() {
             value={language}
             onChange={(event) => {
               setLanguage(event.target.value as Language | "all");
-              setPage(1);
+              if (page !== 1) setPage(1, true);
             }}
             className="h-9 rounded-md border border-border/70 bg-background px-3 text-xs"
           >
@@ -169,7 +208,7 @@ function SubmissionsPage() {
             <option value="python3">Python 3</option>
           </select>
 
-          {problemSlug || username || verdict !== "all" || language !== "all" ? (
+          {problemQuery || username || verdict !== "all" || language !== "all" ? (
             <Button variant="ghost" size="sm" onClick={resetFilters}>
               <RotateCcw className="size-3.5" aria-hidden="true" />
               重置筛选
@@ -183,6 +222,29 @@ function SubmissionsPage() {
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />
+        </div>
+      ) : query.isError && !query.data ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Card className="border-destructive/30 bg-destructive/5">
+            <CardContent className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+              <TriangleAlert className="size-8 text-destructive" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-sm font-medium">提交记录加载失败</p>
+                <p className="text-xs text-muted-foreground">请检查网络连接或稍后重试。</p>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  重试
+                </Button>
+                {page > 1 ? (
+                  <Button size="sm" variant="ghost" onClick={() => setPage(1, true)}>
+                    回到第 1 页
+                  </Button>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       ) : !query.data || query.data.items.length === 0 ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

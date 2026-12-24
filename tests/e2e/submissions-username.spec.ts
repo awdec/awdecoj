@@ -102,3 +102,50 @@ test("filters by submission username and shows the author on detail", async ({
   ).toHaveCount(0);
   await isolatedContext.close();
 });
+
+test("filters submissions by exact problem code", async ({ page }) => {
+  await page.goto("/submissions");
+  const search = page.getByRole("searchbox", { name: "按题号筛选" });
+  await expect(search).toHaveAttribute("placeholder", "按题号筛选（如 P1001）");
+  await expect(page.getByRole("textbox", { name: /slug/i })).toHaveCount(0);
+
+  const table = page.getByRole("table", { name: "提交记录列表" });
+  const waitForFilter = (expected: string) =>
+    page.waitForResponse(
+      (res) =>
+        res.request().method() === "GET" &&
+        new URL(res.url()).pathname === "/api/v1/submissions" &&
+        new URL(res.url()).searchParams.get("problemQuery") === expected,
+    );
+
+  const p1001Response = waitForFilter("p1001");
+  await search.fill("p1001");
+  await p1001Response;
+  await expect(table).toBeVisible();
+  await expect(table.locator("tbody tr").first()).toContainText("P1001");
+
+  const prefixResponse = waitForFilter("P100");
+  await search.fill("P100");
+  await prefixResponse;
+  await expect(
+    page.getByText("暂无匹配的提交记录", { exact: true }),
+  ).toBeVisible();
+
+  const titleResponse = waitForFilter("A + B");
+  await search.fill("A + B");
+  await titleResponse;
+  await expect(
+    page.getByText("暂无匹配的提交记录", { exact: true }),
+  ).toBeVisible();
+
+  const wildcardResponse = waitForFilter("%");
+  await search.fill("%");
+  await wildcardResponse;
+  await expect(
+    page.getByText("暂无匹配的提交记录", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "重置筛选" }).click();
+  await expect(search).toHaveValue("");
+  await expect(table).toBeVisible();
+});

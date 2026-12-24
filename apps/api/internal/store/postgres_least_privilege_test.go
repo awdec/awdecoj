@@ -43,6 +43,9 @@ func TestProvisionRolesRejectsWeakProductionSecrets(t *testing.T) {
 	}
 }
 
+// TestPostgresAppRoleLeastPrivilege verifies oj_app runtime privileges in an isolated schema.
+// Note: ProvisionRoles updates cluster-wide role passwords to development defaults; only run
+// against disposable clusters, or run `make dev-restart` afterward if executed against oj_dev.
 func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 	baseURL := os.Getenv("TEST_DATABASE_URL")
 	if baseURL == "" {
@@ -178,6 +181,22 @@ func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 	if ownDetail.Username != "admin" {
 		t.Fatalf("owner detail username = %q, want admin", ownDetail.Username)
 	}
+	checkIn, err := appStore.CreateDailyCheckIn(ctx, store.CreateDailyCheckInParams{
+		UserID:      adminID,
+		CheckInDate: "2026-12-24",
+		CheckedAt:   time.Now().UTC(),
+		Fortune:     "吉",
+		Quote:       store.CheckInQuote{ID: "least-privilege", Content: "语录", Source: "作者"},
+	})
+	if err != nil {
+		t.Fatalf("CreateDailyCheckIn as oj_app: %v", err)
+	}
+	if checkIn.TotalDays != 1 || checkIn.Today == nil {
+		t.Fatalf("CreateDailyCheckIn status = %+v", checkIn)
+	}
+	if _, err := appStore.GetDailyCheckIn(ctx, adminID, "2026-12-24"); err != nil {
+		t.Fatalf("GetDailyCheckIn as oj_app: %v", err)
+	}
 	list, err := appStore.ListAllSubmissions(ctx, store.ListSubmissionsParams{Username: "admin", Page: 1, PageSize: 10})
 	if err != nil {
 		t.Fatalf("ListAllSubmissions as oj_app: %v", err)
@@ -217,6 +236,8 @@ func TestPostgresAppRoleLeastPrivilege(t *testing.T) {
 		{name: "delete users", sql: "DELETE FROM users"},
 		{name: "delete user_sessions", sql: "DELETE FROM user_sessions"},
 		{name: "delete submissions", sql: "DELETE FROM submissions"},
+		{name: "delete daily check-ins", sql: "DELETE FROM daily_check_ins"},
+		{name: "update daily check-ins", sql: "UPDATE daily_check_ins SET fortune = '大吉'"},
 		{name: "drop problems", sql: "DROP TABLE problems"},
 	}
 	for _, tc := range forbiddenQueries {

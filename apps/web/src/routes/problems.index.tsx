@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "motion/react";
@@ -15,10 +15,15 @@ import { ProblemRow } from "@/features/problems/problem-row";
 import { fitPageSize, pageForOffset } from "@/features/problems/page-size";
 import { difficultyLabels, type Difficulty } from "@/features/problems/types";
 import { shouldAnimateLayout } from "@/lib/motion-preferences";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/problems/")({
+  // Return explicit `page: undefined` so TanStack Router overwrites raw invalid search params.
+  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
+    page: serializePageParam(parsePageParam(search.page)),
+  }),
   component: ProblemsPage,
 });
 
@@ -30,16 +35,42 @@ const difficultyOptions: { value: Difficulty | "all"; label: string }[] = [
 ];
 
 function ProblemsPage() {
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
+  const page = search.page ?? 1;
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "all">("all");
   const [tags, setTags] = useState<string[]>([]);
   const listArea = useRef<HTMLDivElement>(null);
   const [pageSize, setPageSize] = useState(0);
-  // 只在主动翻页时更新锚点，连续拖动窗口不能让题目位置逐次向前偏移。
-  const [offset, setOffset] = useState(0);
-  const page = pageForOffset(offset, pageSize);
-  function setPage(next: number) {
-    setOffset((next - 1) * pageSize);
+  // 只在主动翻页时更新锚点，连续拖动窗口不能让题目位置逐次向前偏移；刷新时用 URL 页码初始化。
+  // pendingPageRef 记录组件发起但尚未被 Router 提交的页码，避免中间重渲染误覆写 anchorRef。
+  const anchorRef = useRef<number | null>(null);
+  const lastPageRef = useRef(page);
+  const pendingPageRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingPageRef.current !== null) {
+      if (page === pendingPageRef.current) {
+        pendingPageRef.current = null;
+      }
+      return;
+    }
+    if (page !== lastPageRef.current) {
+      lastPageRef.current = page;
+      anchorRef.current = pageSize > 0 ? (page - 1) * pageSize : null;
+    }
+  }, [page, pageSize]);
+
+  function setPage(next: number, replace = false) {
+    const safePage = Math.max(1, next);
+    pendingPageRef.current = safePage !== page ? safePage : null;
+    lastPageRef.current = safePage;
+    anchorRef.current = pageSize > 0 ? (safePage - 1) * pageSize : null;
+    void navigate({
+      search: (prev) => ({ ...prev, page: serializePageParam(safePage) }),
+      replace,
+    });
   }
 
   useLayoutEffect(() => {
@@ -54,12 +85,25 @@ function ProblemsPage() {
         parseFloat(style.rowGap),
       );
       setPageSize(size);
+      if (anchorRef.current === null) {
+        anchorRef.current = (lastPageRef.current - 1) * size;
+      } else {
+        const anchoredPage = pageForOffset(anchorRef.current, size);
+        if (anchoredPage !== lastPageRef.current) {
+          pendingPageRef.current = anchoredPage;
+          lastPageRef.current = anchoredPage;
+          void navigate({
+            search: (prev) => ({ ...prev, page: serializePageParam(anchoredPage) }),
+            replace: true,
+          });
+        }
+      }
     }
     measure(area);
     const observer = new ResizeObserver(() => measure(area));
     observer.observe(area);
     return () => observer.disconnect();
-  }, []);
+  }, [navigate]);
   const reduceMotion = useReducedMotion();
   const debouncedQuery = useDebouncedValue(query, 300);
 
@@ -72,6 +116,28 @@ function ProblemsPage() {
     retry: 1,
     staleTime: 15_000,
   });
+
+  useEffect(() => {
+    const data = problemsQuery.data;
+    if (!data || problemsQuery.isPlaceholderData || problemsQuery.isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (page > maxPage) {
+      pendingPageRef.current = maxPage !== page ? maxPage : null;
+      lastPageRef.current = maxPage;
+      anchorRef.current = pageSize > 0 ? (maxPage - 1) * pageSize : null;
+      void navigate({
+        search: (prev) => ({ ...prev, page: serializePageParam(maxPage) }),
+        replace: true,
+      });
+    }
+  }, [
+    navigate,
+    page,
+    pageSize,
+    problemsQuery.data,
+    problemsQuery.isFetching,
+    problemsQuery.isPlaceholderData,
+  ]);
 
   const counts = problemsQuery.data?.difficultyCounts ?? { easy: 0, medium: 0, hard: 0 };
   const allCount = counts.easy + counts.medium + counts.hard;
@@ -87,24 +153,24 @@ function ProblemsPage() {
 
   function changeQuery(value: string) {
     setQuery(value);
-    setPage(1);
+    if (page !== 1) setPage(1, true);
   }
 
   function changeDifficulty(value: Difficulty | "all") {
     setDifficulty(value);
-    setPage(1);
+    if (page !== 1) setPage(1, true);
   }
 
   function changeTags(value: string[]) {
     setTags(value);
-    setPage(1);
+    if (page !== 1) setPage(1, true);
   }
 
   function resetFilters() {
     setQuery("");
     setDifficulty("all");
     setTags([]);
-    setPage(1);
+    if (page !== 1) setPage(1, true);
   }
 
   return (

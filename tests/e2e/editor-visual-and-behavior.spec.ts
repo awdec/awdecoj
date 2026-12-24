@@ -157,7 +157,7 @@ test("editor chrome unifies backgrounds, aligns card bottoms and keeps AA syntax
   }
 });
 
-test("home draft cards open their own language even when preferred language differs", async ({
+test("problem language URLs open their own draft even when preferred language differs", async ({
   page,
 }) => {
   await page.goto("/problems/a-plus-b?lang=python3");
@@ -175,16 +175,7 @@ test("home draft cards open their own language even when preferred language diff
     [draftKey("python3"), marker] as const,
   );
 
-  await page.goto("/");
-  const draftCard = page
-    .locator("ul")
-    .locator("li")
-    .filter({ hasText: "Python 3" })
-    .locator('a[href^="/problems/a-plus-b"]')
-    .first();
-  await expect(draftCard).toBeVisible();
-  expect(await draftCard.getAttribute("href")).toContain("lang=python3");
-  await draftCard.click();
+  await page.goto("/problems/a-plus-b?lang=python3");
 
   await expect(page).toHaveURL(/\/problems\/a-plus-b\?lang=python3/);
   await expect(

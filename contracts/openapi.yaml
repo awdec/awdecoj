@@ -1418,6 +1418,100 @@ paths:
             "application/json":
               schema:
                 "$ref": "#/components/schemas/ErrorEnvelope"
+  "/api/v1/me/check-in":
+    get:
+      operationId: "getDailyCheckIn"
+      summary: "查询当前用户在浏览器本地时区的每日打卡状态"
+      security:
+        - userSession: []
+      parameters:
+        -
+          name: "timeZone"
+          in: "query"
+          required: true
+          description: "浏览器的 IANA 时区名称，例如 Asia/Shanghai。"
+          schema:
+            "$ref": "#/components/schemas/TimeZone"
+      responses:
+        "200":
+          description: "打卡汇总及当日记录；尚未打卡时 today 为 null。"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/DailyCheckInResponse"
+        "400":
+          description: "时区缺失或非法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "打卡请求过于频繁"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+    post:
+      operationId: "createDailyCheckIn"
+      summary: "按浏览器本地日期打卡并抽取签结果和语录"
+      description: "每日首次请求写入结果；重复或并发请求返回已有记录，不增加天数也不覆盖签和语录。"
+      security:
+        - userSession: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/CreateDailyCheckInRequest"
+      responses:
+        "200":
+          description: "新增或已有打卡记录及最新汇总。"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/DailyCheckInResponse"
+        "400":
+          description: "JSON 或时区非法"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: "未登录"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "当前日期无记录，但其他日期的打卡时间落在所选时区的今天（already_checked_in）"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: "请求体过大"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "415":
+          description: "Content-Type 不是 application/json"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: "打卡请求过于频繁"
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/ErrorEnvelope"
   "/api/v1/problems":
     get:
       operationId: "listProblems"
@@ -1628,6 +1722,14 @@ paths:
           name: "problemSlug"
           in: "query"
           required: false
+          schema:
+            type: "string"
+            maxLength: 100
+        -
+          name: "problemQuery"
+          in: "query"
+          required: false
+          description: "按题号（code，如 P1001）精确筛选（忽略大小写）；始终叠加在 mine/all 可见范围上"
           schema:
             type: "string"
             maxLength: 100
@@ -2739,6 +2841,66 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/JudgeActivityBucket"
+    TimeZone:
+      type: "string"
+      minLength: 1
+      maxLength: 100
+      description: "IANA 时区名称，用于确定用户本地自然日。"
+    CheckInFortune:
+      type: "string"
+      enum: ["凶", "大凶", "吉", "大吉"]
+    CheckInQuote:
+      type: "object"
+      additionalProperties: false
+      required: ["content", "source"]
+      properties:
+        content:
+          type: "string"
+          minLength: 1
+          maxLength: 500
+        source:
+          type: "string"
+          minLength: 1
+          maxLength: 100
+          description: "语录作者。"
+    CheckInRecord:
+      type: "object"
+      additionalProperties: false
+      required: ["fortune", "quote"]
+      properties:
+        fortune:
+          "$ref": "#/components/schemas/CheckInFortune"
+        quote:
+          "$ref": "#/components/schemas/CheckInQuote"
+    DailyCheckInResponse:
+      type: "object"
+      additionalProperties: false
+      required: ["checkInDate", "timeZone", "totalDays", "streakDays", "today"]
+      properties:
+        checkInDate:
+          type: "string"
+          format: "date"
+        timeZone:
+          "$ref": "#/components/schemas/TimeZone"
+        totalDays:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        streakDays:
+          type: "integer"
+          format: "int32"
+          minimum: 0
+        today:
+          oneOf:
+            - { "$ref": "#/components/schemas/CheckInRecord" }
+            - { type: "null" }
+    CreateDailyCheckInRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["timeZone"]
+      properties:
+        timeZone:
+          "$ref": "#/components/schemas/TimeZone"
     CheckerType:
       type: "string"
       enum: ["standard", "float_eps"]

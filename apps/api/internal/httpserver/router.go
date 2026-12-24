@@ -38,6 +38,10 @@ type Options struct {
 	AuthIPLimit                   int
 	// Now overrides time.Now in tests (optional).
 	Now func() time.Time
+	// CheckInLimit defaults to 30 requests per user per minute; negative disables it in tests.
+	CheckInLimit int
+	// CheckInRandomIntn overrides the cryptographic random source in tests (optional).
+	CheckInRandomIntn func(n int) (int, error)
 	// SampleWaitTimeout caps synchronous waiting on POST /run-samples.
 	// Zero defaults to 8s; negative disables waiting (used in fast unit tests).
 	SampleWaitTimeout time.Duration
@@ -63,8 +67,10 @@ type Server struct {
 	sampleIPLimiter               *ratelimit.Limiter
 	sampleSessionLimiter          *ratelimit.Limiter
 	authIPLimiter                 *ratelimit.Limiter
+	checkInLimiter                *ratelimit.Limiter
 	sampleWaitTimeout             time.Duration
 	now                           func() time.Time
+	checkInRandomIntn             func(n int) (int, error)
 	totalRequests                 atomic.Int64
 	submissionsCreated            atomic.Int64
 	sampleRunsCreated             atomic.Int64
@@ -94,6 +100,14 @@ func NewServer(opts Options) *Server {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
+	checkInLimit := opts.CheckInLimit
+	if checkInLimit == 0 {
+		checkInLimit = 30
+	}
+	checkInRandomIntn := opts.CheckInRandomIntn
+	if checkInRandomIntn == nil {
+		checkInRandomIntn = secureRandomIntn
+	}
 
 	return &Server{
 		objects:                       opts.Objects,
@@ -115,8 +129,10 @@ func NewServer(opts Options) *Server {
 		sampleIPLimiter:               ratelimit.NewWithRedis("oj:rl:sample:ip", opts.SampleIPLimit, time.Minute, opts.Redis),
 		sampleSessionLimiter:          ratelimit.NewWithRedis("oj:rl:sample:sess", opts.SampleSessionLimit, time.Minute, opts.Redis),
 		authIPLimiter:                 ratelimit.NewWithRedis("oj:rl:auth:ip", opts.AuthIPLimit, time.Minute, opts.Redis),
+		checkInLimiter:                ratelimit.NewWithRedis("oj:rl:check-in", checkInLimit, time.Minute, opts.Redis),
 		sampleWaitTimeout:             waitTimeout,
 		now:                           nowFn,
+		checkInRandomIntn:             checkInRandomIntn,
 	}
 }
 
@@ -165,6 +181,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/me", s.handleGetMe)
 			r.Patch("/me", s.handleUpdateMe)
 			r.Post("/me/sessions/revoke-others", s.handleRevokeOtherSessions)
+			r.Get("/me/check-in", s.handleGetDailyCheckIn)
+			r.Post("/me/check-in", s.handleCreateDailyCheckIn)
 			r.Get("/users/{username}/profile", s.handleGetUserProfile)
 			r.Get("/stats/judge-activity", s.handleGetJudgeActivity)
 

@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,13 @@ import { VisibilityBadge } from "@/features/admin-problems/visibility-badge";
 import { useAuth } from "@/features/auth/use-auth";
 import { DifficultyBadge } from "@/features/problems/difficulty-badge";
 import { fitPageSize } from "@/features/problems/page-size";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 export const Route = createFileRoute("/admin/problems/")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
+    page: serializePageParam(parsePageParam(search.page)),
+  }),
   component: AdminProblemsListPage,
 });
 
@@ -29,13 +33,22 @@ const visibilityOptions: { value: "ALL" | ProblemVisibility; label: string }[] =
 ];
 
 function AdminProblemsListPage() {
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
+  const page = search.page ?? 1;
   const { canManageProblems } = useAuth();
   const [queryText, setQueryText] = useState("");
   const debouncedQuery = useDebouncedValue(queryText, 250);
   const [visibility, setVisibility] = useState<"ALL" | ProblemVisibility>("ALL");
-  const [page, setPage] = useState(1);
   const listArea = useRef<HTMLDivElement>(null);
   const [pageSize, setPageSize] = useState(0);
+
+  function setPage(next: number, replace = false) {
+    void navigate({
+      search: (prev) => ({ ...prev, page: serializePageParam(Math.max(1, next)) }),
+      replace,
+    });
+  }
 
   // Measure available height and fit as many rows as possible — avoids both
   // scrollbars and large empty gaps regardless of viewport size.
@@ -64,6 +77,18 @@ function AdminProblemsListPage() {
     enabled: canManageProblems && pageSize > 0,
   });
 
+  useEffect(() => {
+    const data = problemsQuery.data;
+    if (!data || problemsQuery.isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (page > maxPage) {
+      void navigate({
+        search: (prev) => ({ ...prev, page: serializePageParam(maxPage) }),
+        replace: true,
+      });
+    }
+  }, [navigate, page, problemsQuery.data, problemsQuery.isFetching]);
+
   if (!canManageProblems) {
     return <div className="py-12 text-center text-destructive">权限不足</div>;
   }
@@ -91,7 +116,7 @@ function AdminProblemsListPage() {
                 value={queryText}
                 onChange={(e) => {
                   setQueryText(e.target.value);
-                  setPage(1);
+                  if (page !== 1) setPage(1, true);
                 }}
                 placeholder="按题号、标题或 slug 搜索"
                 aria-label="搜索后台题目"
@@ -108,7 +133,7 @@ function AdminProblemsListPage() {
                   variant={visibility === option.value ? "default" : "outline"}
                   onClick={() => {
                     setVisibility(option.value);
-                    setPage(1);
+                    if (page !== 1) setPage(1, true);
                   }}
                 >
                   {option.label}

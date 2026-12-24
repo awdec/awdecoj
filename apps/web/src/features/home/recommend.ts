@@ -2,7 +2,6 @@ import type { Difficulty, ProblemSummary } from "@/features/problems/types";
 
 export const RECOMMENDATION_COUNT = 5;
 export const RECENT_SUBMISSION_COUNT = 5;
-export const DRAFT_COUNT = 4;
 
 // Untouched problems first, easiest first, so the next step is always within reach.
 const difficultyRank: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 };

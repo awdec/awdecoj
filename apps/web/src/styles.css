@@ -87,6 +87,9 @@
     ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     "SFMono-Regular", "Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  --font-calligraphy:
+    "STKaiti", "KaiTi", "Kaiti SC", "AR PL UKai CN", "AR PL KaitiM GB", "Noto Serif CJK SC",
+    "Songti SC", "SimSun", serif;
 }
 
 @layer base {

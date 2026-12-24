@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, LoaderCircle, RefreshCw, RotateCcw, Ban } from "lucide-react";
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pagination } from "@/components/ui/pagination";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { cn } from "@/lib/utils";
 import {
   cancelAdminSubmission,
@@ -23,6 +24,9 @@ import type { AdminProblemListItem, RejudgeBatchStatus } from "@/features/admin-
 import { useAuth } from "@/features/auth/use-auth";
 
 export const Route = createFileRoute("/admin/rejudge")({
+  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
+    page: serializePageParam(parsePageParam(search.page)),
+  }),
   component: AdminRejudgePage,
 });
 
@@ -37,6 +41,9 @@ const batchStatusVariant: Record<
 };
 
 function AdminRejudgePage() {
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
+  const batchPage = search.page ?? 1;
   const { canManageProblems } = useAuth();
   const queryClient = useQueryClient();
 
@@ -44,10 +51,15 @@ function AdminRejudgePage() {
   const [submissionIdInput, setSubmissionIdInput] = useState<string>("");
   const [drawerSubmissionId, setDrawerSubmissionId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [batchPage, setBatchPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<"problem-rejudge" | "cancel" | null>(null);
   const [refreshSpin, setRefreshSpin] = useState(false);
+
+  function setBatchPage(next: number) {
+    void navigate({
+      search: (prev) => ({ ...prev, page: serializePageParam(Math.max(1, next)) }),
+    });
+  }
 
   // Local APIs can respond in milliseconds; keep the spin visible long enough to perceive.
   async function handleBatchRefresh() {
@@ -91,6 +103,18 @@ function AdminRejudgePage() {
       return hasActive ? 1500 : false;
     },
   });
+
+  useEffect(() => {
+    const data = batchesQuery.data;
+    if (!data || batchesQuery.isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (batchPage > maxPage) {
+      void navigate({
+        search: (prev) => ({ ...prev, page: serializePageParam(maxPage) }),
+        replace: true,
+      });
+    }
+  }, [batchPage, batchesQuery.data, batchesQuery.isFetching, navigate]);
 
   const problemItems = problemsQuery.data ?? [];
   const effectiveProblemId = selectedProblemId || String(problemItems[0]?.id ?? "");

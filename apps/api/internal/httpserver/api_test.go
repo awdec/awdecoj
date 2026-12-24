@@ -47,6 +47,9 @@ type fakeStore struct {
 	sampleRun         store.SampleRun
 	sampleRunErr      error
 	pingErr           error
+	checkInStatus     store.DailyCheckInStatus
+	checkInParams     store.CreateDailyCheckInParams
+	checkInErr        error
 
 	actor *store.User
 
@@ -754,7 +757,7 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 	}
 
 	t.Run("authenticated user gets own submission list", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemSlug=a-plus-b&verdict=AC&language=python3&username=TESTUSER", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemSlug=a-plus-b&problemQuery=%20P1001%20&verdict=AC&language=python3&username=TESTUSER", nil)
 		rec := httptest.NewRecorder()
 		newTestServer(t, fake).ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -763,7 +766,7 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 		if fake.listSubmissionsForUserParams.UserID != testUser.ID {
 			t.Errorf("userID = %v, want %v", fake.listSubmissionsForUserParams.UserID, testUser.ID)
 		}
-		if fake.listSubmissionsForUserParams.ProblemSlug != "a-plus-b" || fake.listSubmissionsForUserParams.Verdict != "AC" || fake.listSubmissionsForUserParams.Language != "python3" {
+		if fake.listSubmissionsForUserParams.ProblemSlug != "a-plus-b" || fake.listSubmissionsForUserParams.ProblemQuery != "P1001" || fake.listSubmissionsForUserParams.Verdict != "AC" || fake.listSubmissionsForUserParams.Language != "python3" {
 			t.Errorf("listSubmissionsForUserParams = %+v", fake.listSubmissionsForUserParams)
 		}
 		if fake.listSubmissionsForUserParams.Username != testUser.Username {
@@ -778,6 +781,16 @@ func TestListSubmissionsAndSampleRunIsolationAndRateLimit(t *testing.T) {
 		}
 		if body.Items[0].Username != testUser.Username {
 			t.Errorf("item username = %q, want %q", body.Items[0].Username, testUser.Username)
+		}
+	})
+
+	t.Run("rejects overly long problemQuery", func(t *testing.T) {
+		tooLong := strings.Repeat("a", 101)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/submissions?problemQuery="+tooLong, nil)
+		rec := httptest.NewRecorder()
+		newTestServer(t, fake).ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body.String())
 		}
 	})
 

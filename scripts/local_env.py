@@ -51,7 +51,7 @@ WHERE id IN (SELECT id FROM _prune_problems);
 CREATE TEMP TABLE _prune_users ON COMMIT DROP AS
 SELECT id FROM users
 WHERE username <> 'admin'
-  AND username ~ '^(u|r0|r1|g4|s1|h4|f0|e2e)_[a-z0-9]+$';
+  AND username ~ '^(u|r0|r1|g4|s1|h4|f0|e2e|setter)_[a-z0-9]+$';
 
 DELETE FROM submissions WHERE user_id IN (SELECT id FROM _prune_users);
 DELETE FROM sample_runs WHERE user_id IN (SELECT id FROM _prune_users);

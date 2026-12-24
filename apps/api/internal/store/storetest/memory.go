@@ -34,6 +34,7 @@ type Memory struct {
 	tags          map[string]store.AdminTag
 	verifications map[uuid.UUID]store.SolutionVerification
 	audits        []store.CreateAuditLogParams
+	checkIns      map[uuid.UUID][]store.DailyCheckInRecord
 	now           func() time.Time
 
 	// RegisterErr, when set, is returned by RegisterUser after validation and
@@ -50,6 +51,7 @@ func NewMemory() *Memory {
 		nextProblemID: 1,
 		tags:          map[string]store.AdminTag{},
 		verifications: map[uuid.UUID]store.SolutionVerification{},
+		checkIns:      map[uuid.UUID][]store.DailyCheckInRecord{},
 		now:           time.Now,
 	}
 }
@@ -1138,6 +1140,41 @@ func (m *Memory) ListRejudgeBatches(_ context.Context, _, _ int) (store.ListReju
 
 func (m *Memory) GetQueueOverviewDB(_ context.Context) (store.QueueOverviewDB, error) {
 	return store.QueueOverviewDB{}, nil
+}
+
+func (m *Memory) GetDailyCheckIn(_ context.Context, userID uuid.UUID, checkInDate string) (store.DailyCheckInStatus, error) {
+	m.mu.Lock()
+	records := slices.Clone(m.checkIns[userID])
+	m.mu.Unlock()
+	return store.SummarizeDailyCheckIns(records, checkInDate)
+}
+
+func (m *Memory) CreateDailyCheckIn(_ context.Context, params store.CreateDailyCheckInParams) (store.DailyCheckInStatus, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	records := slices.Clone(m.checkIns[params.UserID])
+	for _, record := range records {
+		if record.CheckInDate == params.CheckInDate {
+			return store.SummarizeDailyCheckIns(records, params.CheckInDate)
+		}
+	}
+	if store.HasCheckInOnLocalDate(records, params.CheckInDate, params.Location) {
+		return store.DailyCheckInStatus{}, store.ErrAlreadyCheckedIn
+	}
+	records = append(records, store.DailyCheckInRecord{
+		CheckInDate: params.CheckInDate,
+		CheckedAt:   params.CheckedAt.UTC(),
+		Fortune:     params.Fortune,
+		Quote:       params.Quote,
+	})
+	sort.Slice(records, func(i, j int) bool { return records[i].CheckInDate > records[j].CheckInDate })
+	status, err := store.SummarizeDailyCheckIns(records, params.CheckInDate)
+	if err != nil {
+		return store.DailyCheckInStatus{}, err
+	}
+	m.checkIns[params.UserID] = records
+	return status, nil
 }
 
 // JudgeActivity reports an empty pulse: the in-memory store keeps no historical submissions.

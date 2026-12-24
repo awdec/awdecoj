@@ -18,21 +18,27 @@ FROM submissions s
 JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE ($1::text = '' OR p.slug = $1::text)
-  AND ($2::text = '' OR s.verdict = $2::text)
-  AND ($3::text = '' OR s.language = $3::text)
-  AND ($4::text = '' OR u.username = $4::text)
+  AND (
+    $2::text = ''
+    OR UPPER(p.code) = UPPER($2::text)
+  )
+  AND ($3::text = '' OR s.verdict = $3::text)
+  AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 `
 
 type CountAllSubmissionsParams struct {
-	ProblemSlug string `json:"problem_slug"`
-	Verdict     string `json:"verdict"`
-	Language    string `json:"language"`
-	Username    string `json:"username"`
+	ProblemSlug  string `json:"problem_slug"`
+	ProblemQuery string `json:"problem_query"`
+	Verdict      string `json:"verdict"`
+	Language     string `json:"language"`
+	Username     string `json:"username"`
 }
 
 func (q *Queries) CountAllSubmissions(ctx context.Context, arg CountAllSubmissionsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAllSubmissions,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,
@@ -49,14 +55,19 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = $1
   AND ($2::text = '' OR p.slug = $2::text)
-  AND ($3::text = '' OR s.verdict = $3::text)
-  AND ($4::text = '' OR s.language = $4::text)
-  AND ($5::text = '' OR u.username = $5::text)
+  AND (
+    $3::text = ''
+    OR UPPER(p.code) = UPPER($3::text)
+  )
+  AND ($4::text = '' OR s.verdict = $4::text)
+  AND ($5::text = '' OR s.language = $5::text)
+  AND ($6::text = '' OR u.username = $6::text)
 `
 
 type CountSubmissionsForSessionParams struct {
 	SessionTokenHash string `json:"session_token_hash"`
 	ProblemSlug      string `json:"problem_slug"`
+	ProblemQuery     string `json:"problem_query"`
 	Verdict          string `json:"verdict"`
 	Language         string `json:"language"`
 	Username         string `json:"username"`
@@ -66,6 +77,7 @@ func (q *Queries) CountSubmissionsForSession(ctx context.Context, arg CountSubmi
 	row := q.db.QueryRow(ctx, countSubmissionsForSession,
 		arg.SessionTokenHash,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,
@@ -340,20 +352,25 @@ FROM submissions s
 JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE ($1::text = '' OR p.slug = $1::text)
-  AND ($2::text = '' OR s.verdict = $2::text)
-  AND ($3::text = '' OR s.language = $3::text)
-  AND ($4::text = '' OR u.username = $4::text)
+  AND (
+    $2::text = ''
+    OR UPPER(p.code) = UPPER($2::text)
+  )
+  AND ($3::text = '' OR s.verdict = $3::text)
+  AND ($4::text = '' OR s.language = $4::text)
+  AND ($5::text = '' OR u.username = $5::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $6::int OFFSET $5::int
+LIMIT $7::int OFFSET $6::int
 `
 
 type ListAllSubmissionsParams struct {
-	ProblemSlug string `json:"problem_slug"`
-	Verdict     string `json:"verdict"`
-	Language    string `json:"language"`
-	Username    string `json:"username"`
-	PageOffset  int32  `json:"page_offset"`
-	PageSize    int32  `json:"page_size"`
+	ProblemSlug  string `json:"problem_slug"`
+	ProblemQuery string `json:"problem_query"`
+	Verdict      string `json:"verdict"`
+	Language     string `json:"language"`
+	Username     string `json:"username"`
+	PageOffset   int32  `json:"page_offset"`
+	PageSize     int32  `json:"page_size"`
 }
 
 type ListAllSubmissionsRow struct {
@@ -380,6 +397,7 @@ type ListAllSubmissionsRow struct {
 func (q *Queries) ListAllSubmissions(ctx context.Context, arg ListAllSubmissionsParams) ([]ListAllSubmissionsRow, error) {
 	rows, err := q.db.Query(ctx, listAllSubmissions,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,
@@ -494,16 +512,21 @@ JOIN problems p ON p.id = s.problem_id
 JOIN users u ON u.id = s.user_id
 WHERE s.session_token_hash = $1
   AND ($2::text = '' OR p.slug = $2::text)
-  AND ($3::text = '' OR s.verdict = $3::text)
-  AND ($4::text = '' OR s.language = $4::text)
-  AND ($5::text = '' OR u.username = $5::text)
+  AND (
+    $3::text = ''
+    OR UPPER(p.code) = UPPER($3::text)
+  )
+  AND ($4::text = '' OR s.verdict = $4::text)
+  AND ($5::text = '' OR s.language = $5::text)
+  AND ($6::text = '' OR u.username = $6::text)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $7::int OFFSET $6::int
+LIMIT $8::int OFFSET $7::int
 `
 
 type ListSubmissionsForSessionParams struct {
 	SessionTokenHash string `json:"session_token_hash"`
 	ProblemSlug      string `json:"problem_slug"`
+	ProblemQuery     string `json:"problem_query"`
 	Verdict          string `json:"verdict"`
 	Language         string `json:"language"`
 	Username         string `json:"username"`
@@ -536,6 +559,7 @@ func (q *Queries) ListSubmissionsForSession(ctx context.Context, arg ListSubmiss
 	rows, err := q.db.Query(ctx, listSubmissionsForSession,
 		arg.SessionTokenHash,
 		arg.ProblemSlug,
+		arg.ProblemQuery,
 		arg.Verdict,
 		arg.Language,
 		arg.Username,

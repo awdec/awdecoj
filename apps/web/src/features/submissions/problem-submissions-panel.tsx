@@ -1,7 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Code2, History, LoaderCircle, RotateCcw } from "lucide-react";
+import {
+  ArrowUpRight,
+  Code2,
+  History,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,13 +26,26 @@ const PAGE_SIZE = 5;
 export interface ProblemSubmissionsPanelProps {
   problemSlug: string;
   onRestoreCode: (language: Language, sourceCode: string) => void;
+  page?: number;
+  onPageChange?: (page: number, replace?: boolean) => void;
 }
 
 export function ProblemSubmissionsPanel({
   problemSlug,
   onRestoreCode,
+  page: controlledPage,
+  onPageChange,
 }: ProblemSubmissionsPanelProps) {
-  const [page, setPage] = useState(1);
+  const [internalPage, setInternalPage] = useState(1);
+  const page = controlledPage ?? internalPage;
+  const setPage = (next: number, replace = false) => {
+    const safePage = Math.max(1, next);
+    if (onPageChange) {
+      onPageChange(safePage, replace);
+    } else {
+      setInternalPage(safePage);
+    }
+  };
   const [verdict, setVerdict] = useState<Verdict | "all">("all");
   const [language, setLanguage] = useState<Language | "all">("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -49,6 +70,16 @@ export function ProblemSubmissionsPanel({
     enabled: Boolean(expandedId),
   });
 
+  useEffect(() => {
+    if (!onPageChange) return;
+    const data = listQuery.data;
+    if (!data || listQuery.isPlaceholderData || listQuery.isFetching) return;
+    const maxPage = Math.max(1, data.totalPages);
+    if (page > maxPage) {
+      onPageChange(maxPage, true);
+    }
+  }, [listQuery.data, listQuery.isFetching, listQuery.isPlaceholderData, onPageChange, page]);
+
   async function handleRestore(id: string) {
     setRestoringId(id);
     try {
@@ -67,7 +98,7 @@ export function ProblemSubmissionsPanel({
           value={verdict}
           onChange={(event) => {
             setVerdict(event.target.value as Verdict | "all");
-            setPage(1);
+            if (page !== 1) setPage(1, true);
           }}
           className="h-8 rounded-md border border-border/70 bg-background px-2.5 text-xs"
         >
@@ -84,7 +115,7 @@ export function ProblemSubmissionsPanel({
           value={language}
           onChange={(event) => {
             setLanguage(event.target.value as Language | "all");
-            setPage(1);
+            if (page !== 1) setPage(1, true);
           }}
           className="h-8 rounded-md border border-border/70 bg-background px-2.5 text-xs"
         >
@@ -98,6 +129,22 @@ export function ProblemSubmissionsPanel({
         <div className="space-y-2.5">
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
+        </div>
+      ) : listQuery.isError && !listQuery.data ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 py-10 text-center text-xs">
+          <TriangleAlert className="size-5 text-destructive" aria-hidden="true" />
+          <p className="font-medium text-destructive">提交历史加载失败，请重试。</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => void listQuery.refetch()}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              重试
+            </Button>
+            {page > 1 ? (
+              <Button size="sm" variant="ghost" onClick={() => setPage(1, true)}>
+                回到第 1 页
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : !listQuery.data || listQuery.data.items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/70 py-10 text-center text-xs text-muted-foreground">
@@ -196,7 +243,7 @@ export function ProblemSubmissionsPanel({
           <Pagination
             page={listQuery.data.page}
             totalPages={listQuery.data.totalPages}
-            onPageChange={setPage}
+            onPageChange={(next) => setPage(next)}
             className="pt-2"
           />
         </div>

@@ -241,3 +241,9 @@ judge-rootfs-init 应以 0 退出。go-judge 和 judge-worker 应持续运行。
    - `bash scripts/lighthouse-ops.sh --install-monitor` 与 `bash scripts/lighthouse-ops.sh --check-health`：在双机安装每 5 分钟运行的 `myoj-monitor.timer`，巡检磁盘占比、WireGuard 隧道、容器与 AppArmor 状态、API/Worker 内部队列与租约指标、TLS 证书剩余有效期（`< 14 天` 告警）及最近备份时效（`> 36 小时` 告警），写入系统日志并支持通过 `/etc/myoj/alert-webhook.env`（设置 `ALERT_WEBHOOK_URL`）推送外部告警。
    - 续证后执行 `ojapp exec -T web nginx -t` 和 `ojapp exec -T web nginx -s reload`。
 5. 全部通过才开放公网网站和发放邀请码。出现异常先收回公网访问并保留数据库、卷和备份，避免 down -v 或自动降级数据库。
+
+## 备案期双机从 1.0.6 升级到 1.1.0
+
+仅用于现有托管 8443 环境。管理机运行 `bash scripts/test_lighthouse_release.sh`，发布授权后执行 `bash scripts/lighthouse-release.sh --apply`。本机须能访问 Docker、双机 SSH 和镜像源。构建只使用 v1.1.0 标签。上传期间服务保持运行。联合备份通过后暂停 Web，等待任务结束，再保存一份 PostgreSQL 快照并迁移。迁移阶段开始后失败会保留现场，Web 可能持续停服。排除错误后用同一命令重试，禁止自动降级或重新初始化题库。额外的 pre-v110 快照不在每日轮换范围内。
+
+成功标志为 `RELEASE_OK v1.1.0`。该标志覆盖双机容器、内部探针和应用机回环 HTTPS，不含外网访问及真实用户提交。发布包路径记录在 `${XDG_CACHE_HOME:-$HOME/.cache}/myoj/lighthouse/v110.bundle`。后续使用包内 start.sh --check、ops.sh --check-health，原启动脚本仍绑定旧版本。

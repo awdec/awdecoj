@@ -53,20 +53,26 @@ import type { Language, SampleRunResponse } from "@/features/submissions/types";
 import { usePreferredJudgeMode } from "@/features/submissions/use-preferred-judge-mode";
 import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "@/features/auth/use-auth";
+import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/problems/$slug")({
-  validateSearch: (search: Record<string, unknown>) => {
-    const lang = parseLanguageParam(search.lang);
-    return lang ? { lang } : {};
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { lang?: Language; tab?: "history"; page?: number } => {
+    const lang = parseLanguageParam(search.lang) ?? undefined;
+    const tab = search.tab === "history" ? "history" : undefined;
+    const page = tab === "history" ? serializePageParam(parsePageParam(search.page)) : undefined;
+    return { lang, tab, page };
   },
   component: ProblemPage,
 });
 
 function ProblemPage() {
   const { slug } = Route.useParams();
-  const { lang } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { lang, tab, page } = Route.useSearch();
   const { user } = useAuth();
   const userId = user?.id ?? "anon";
   const query = useQuery({
@@ -115,6 +121,40 @@ function ProblemPage() {
       problem={query.data}
       userId={userId}
       initialLanguage={lang}
+      onUrlLanguageChange={
+        lang
+          ? (nextLang) => {
+              void navigate({
+                search: (prev) => ({ ...prev, lang: nextLang }),
+                replace: true,
+              });
+            }
+          : undefined
+      }
+      leftTab={tab === "history" ? "history" : "statement"}
+      onLeftTabChange={(nextTab) => {
+        const currentTab = tab === "history" ? "history" : "statement";
+        if (nextTab === currentTab) return;
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            tab: nextTab === "history" ? "history" : undefined,
+            page: nextTab === "history" ? prev.page : undefined,
+          }),
+          replace: true,
+        });
+      }}
+      historyPage={page ?? 1}
+      onHistoryPageChange={(nextPage, replace = false) => {
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            tab: "history",
+            page: serializePageParam(nextPage),
+          }),
+          replace,
+        });
+      }}
     />
   );
 }
@@ -123,10 +163,20 @@ function ProblemWorkspace({
   problem,
   userId,
   initialLanguage,
+  onUrlLanguageChange,
+  leftTab,
+  onLeftTabChange,
+  historyPage,
+  onHistoryPageChange,
 }: {
   problem: ProblemDetail;
   userId: string;
   initialLanguage?: Language;
+  onUrlLanguageChange?: (language: Language) => void;
+  leftTab: "statement" | "history";
+  onLeftTabChange: (tab: "statement" | "history") => void;
+  historyPage: number;
+  onHistoryPageChange: (page: number, replace?: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const [draftEnabled, setDraftEnabled] = useState(() => loadDraftPersistenceEnabled());
@@ -142,7 +192,6 @@ function ProblemWorkspace({
   const [storageError, setStorageError] = useState(false);
   const [fontSize, setFontSize] = useState(() => loadFontSize());
   const [splitRatio, setSplitRatio] = useState(() => loadSplitRatio());
-  const [leftTab, setLeftTab] = useState<"statement" | "history">("statement");
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"statement" | "code">("statement");
@@ -151,7 +200,7 @@ function ProblemWorkspace({
   const [customInput, setCustomInput] = useState(problem.samples[0]?.input ?? "");
   const [latestSampleRun, setLatestSampleRun] = useState<SampleRunResponse | null>(null);
   const [codeVisited, setCodeVisited] = useState(false);
-  const [judgeMode, handleJudgeModeChange] = usePreferredJudgeMode();
+  const [judgeMode] = usePreferredJudgeMode();
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -308,6 +357,7 @@ function ProblemWorkspace({
       ? loadDraft(userId, problem.slug, undefined, nextLanguage)
       : null;
     setLanguage(nextLanguage);
+    onUrlLanguageChange?.(nextLanguage);
     setSource(nextDraft?.source ?? getStarterCode(nextLanguage));
     setSavedAt(nextDraft?.updatedAt ?? null);
     setSaving(false);
@@ -322,6 +372,7 @@ function ProblemWorkspace({
   function handleRestoreFromHistory(restoredLang: Language, restoredSource: string) {
     setLanguage(restoredLang);
     savePreferredLanguage(restoredLang);
+    onUrlLanguageChange?.(restoredLang);
     setSource(restoredSource);
     if (draftEnabled) {
       const saved = saveDraft(
@@ -564,10 +615,16 @@ function ProblemWorkspace({
         >
           <Card className="min-h-full overflow-hidden">
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b border-border/60 py-3">
-              <div className="inline-flex items-center gap-1 rounded-lg bg-muted/40 p-1">
+              <div
+                role="tablist"
+                aria-label="题目信息视图"
+                className="inline-flex items-center gap-1 rounded-lg bg-muted/40 p-1"
+              >
                 <button
                   type="button"
-                  onClick={() => setLeftTab("statement")}
+                  role="tab"
+                  aria-selected={leftTab === "statement"}
+                  onClick={() => onLeftTabChange("statement")}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     leftTab === "statement"
@@ -580,7 +637,9 @@ function ProblemWorkspace({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLeftTab("history")}
+                  role="tab"
+                  aria-selected={leftTab === "history"}
+                  onClick={() => onLeftTabChange("history")}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     leftTab === "history"
@@ -611,6 +670,8 @@ function ProblemWorkspace({
               ) : (
                 <ProblemSubmissionsPanel
                   problemSlug={problem.slug}
+                  page={historyPage}
+                  onPageChange={onHistoryPageChange}
                   onRestoreCode={handleRestoreFromHistory}
                 />
               )}
@@ -680,8 +741,6 @@ function ProblemWorkspace({
               customInputTooLarge={sampleInputTooLarge}
               onSubmit={handleSubmit}
               submitting={createSubmissionMutation.isPending}
-              judgeMode={judgeMode}
-              onJudgeModeChange={handleJudgeModeChange}
               onSaveShortcut={handleSaveShortcut}
             />
           </div>

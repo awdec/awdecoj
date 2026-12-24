@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies } from "./admin-session";
+import { getAdminCookies, setJudgeModeOnProfile } from "./admin-session";
 
 const here = __dirname;
 const fixture = (name: string) =>
@@ -176,11 +176,8 @@ test("problem list, draft, real AC submission and session isolation", async ({
 
   await page.reload();
   await expect(page.locator(".cm-content")).toContainText("e2e-d4-marker");
+  await expect(page.getByRole("group", { name: "提交赛制" })).toHaveCount(0);
 
-  await page
-    .getByRole("group", { name: "提交赛制" })
-    .getByRole("button", { name: "ICPC" })
-    .click();
   await page.getByRole("button", { name: "提交代码" }).click();
   const icpcDialog = page.getByRole("dialog", { name: "提交判题结果" });
   await expect(icpcDialog).toBeVisible();
@@ -221,8 +218,11 @@ test("v0.2 python3 sample run, submission history, code restore and solved badge
   page,
   browser,
 }) => {
+  await page.goto("/problems");
+  await setJudgeModeOnProfile(page, "ioi");
   await page.goto("/problems/a-plus-b");
   await expect(page.locator(".cm-editor")).toBeVisible();
+  await expect(page.getByRole("group", { name: "提交赛制" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Python 3", exact: true }).click();
   const pyMarker = "# py3-v02-marker";
@@ -244,10 +244,6 @@ test("v0.2 python3 sample run, submission history, code restore and solved badge
   await page.keyboard.press("Escape");
   await expect(sampleDialog).toHaveCount(0);
 
-  await page
-    .getByRole("group", { name: "提交赛制" })
-    .getByRole("button", { name: "IOI" })
-    .click();
   await page.getByRole("button", { name: "提交代码" }).click();
   await expect(page.getByText("100 分", { exact: true }).first()).toBeVisible({
     timeout: 30_000,
@@ -265,7 +261,7 @@ test("v0.2 python3 sample run, submission history, code restore and solved badge
 
   // Mutate editor text, then restore code from in-problem history tab.
   await setEditorSource(page, "# overwritten-temp\n");
-  await page.getByRole("button", { name: "我的提交" }).click();
+  await page.getByRole("tab", { name: "我的提交" }).click();
   await page.getByRole("button", { name: "回填到编辑器" }).first().click();
   await expect(page.locator(".cm-content")).toContainText("py3-v02-marker");
 

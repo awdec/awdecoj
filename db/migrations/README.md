@@ -7,6 +7,7 @@
 - `00003_fix_grid_case.sql`：修正一个网格隐藏样例的期望步数。
 - `00014_user_avatar.sql`：用户预设头像编号，0 为昵称首字，1–20 对应同编号的 WebP。
 - `00015_judge_modes.sql`：提交绑定判题赛制 `judge_mode`（`icpc`/`ioi`）与 IOI 得分 `score`；ICPC 下 `passed_count` 与 `score` 允许为空。
+- `00016_daily_check_ins.sql`：按用户与浏览器本地日期保存每日打卡、签结果及语录快照；同日主键保证重复与并发打卡幂等。
 - `migrations.go`：通过 `embed` 将 SQL 编译进程序，`apps/api/cmd/migrate` 调用。
 - `make migrate` 应用迁移；`make migrate-status` 查看状态；`make dev` 自动执行。
 

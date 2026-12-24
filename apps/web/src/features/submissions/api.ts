@@ -22,6 +22,7 @@ export interface ListSubmissionsParams {
   page: number;
   pageSize: number;
   problemSlug?: string;
+  problemQuery?: string;
   username?: string;
   verdict?: Verdict | "all";
   language?: Language | "all";
@@ -61,6 +62,9 @@ export function listSubmissions(
   });
   if (params.problemSlug?.trim()) {
     search.set("problemSlug", params.problemSlug.trim());
+  }
+  if (params.problemQuery?.trim()) {
+    search.set("problemQuery", params.problemQuery.trim());
   }
   if (params.username?.trim()) {
     search.set("username", params.username.trim());

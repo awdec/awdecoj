@@ -186,4 +186,46 @@ func TestPostgresSubmissionUsernameFiltersAndDetail(t *testing.T) {
 	}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("legacy missing session err = %v, want ErrNotFound", err)
 	}
+
+	// problemQuery matches problem code exactly (case-insensitive).
+	byCode, err := pg.ListAllSubmissions(ctx, ListSubmissionsParams{ProblemQuery: "p1001", Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListAllSubmissions problemQuery code: %v", err)
+	}
+	if byCode.Total != 3 {
+		t.Fatalf("byCode.Total = %d, want 3", byCode.Total)
+	}
+	byPartial, err := pg.ListSubmissionsForUser(ctx, ListSubmissionsForUserParams{UserID: student.ID, ProblemQuery: "P100", Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListSubmissionsForUser problemQuery partial: %v", err)
+	}
+	if byPartial.Total != 0 {
+		t.Fatalf("byPartial.Total = %d, want 0", byPartial.Total)
+	}
+	byTitle, err := pg.ListSubmissionsForUser(ctx, ListSubmissionsForUserParams{UserID: student.ID, ProblemQuery: "a + b", Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListSubmissionsForUser problemQuery title: %v", err)
+	}
+	if byTitle.Total != 0 {
+		t.Fatalf("byTitle.Total = %d, want 0", byTitle.Total)
+	}
+	byWildcard, err := pg.ListAllSubmissions(ctx, ListSubmissionsParams{ProblemQuery: "%", Page: 1, PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListAllSubmissions problemQuery wildcard: %v", err)
+	}
+	if byWildcard.Total != 0 {
+		t.Fatalf("wildcard query matched %d rows, want 0", byWildcard.Total)
+	}
+	legacyByCode, err := pg.ListSubmissions(ctx, ListSubmissionsParams{
+		SessionTokenHash: legacySessionHash,
+		ProblemQuery:     "P1001",
+		Page:             1,
+		PageSize:         10,
+	})
+	if err != nil {
+		t.Fatalf("ListSubmissions legacy problemQuery: %v", err)
+	}
+	if legacyByCode.Total != 1 {
+		t.Fatalf("legacyByCode.Total = %d, want 1", legacyByCode.Total)
+	}
 }

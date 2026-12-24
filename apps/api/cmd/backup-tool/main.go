@@ -78,6 +78,7 @@ var coreTables = []string{
 	"user_sessions",
 	"invitation_codes",
 	"audit_logs",
+	"daily_check_ins",
 }
 
 func main() {

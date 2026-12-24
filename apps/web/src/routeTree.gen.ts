@@ -10,8 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminInvitationsRouteImport } from './routes/admin.invitations'
 import { Route as AdminRejudgeRouteImport } from './routes/admin.rejudge'
 import { Route as AdminSystemRouteImport } from './routes/admin.system'
@@ -29,6 +32,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogRoute = ChangelogRouteImport.update({
+  id: '/changelog',
+  path: '/changelog',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -37,6 +50,11 @@ const LoginRoute = LoginRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminInvitationsRoute = AdminInvitationsRouteImport.update({
@@ -97,6 +115,8 @@ const AdminProblemsNewRoute = AdminProblemsNewRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/changelog': typeof ChangelogRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
@@ -105,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
+  '/admin/': typeof AdminIndexRoute
   '/problems/': typeof ProblemsIndexRoute
   '/submissions/': typeof SubmissionsIndexRoute
   '/admin/problems/$id': typeof AdminProblemsIdRoute
@@ -113,6 +134,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/changelog': typeof ChangelogRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
@@ -121,6 +144,7 @@ export interface FileRoutesByTo {
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
+  '/admin': typeof AdminIndexRoute
   '/problems': typeof ProblemsIndexRoute
   '/submissions': typeof SubmissionsIndexRoute
   '/admin/problems/$id': typeof AdminProblemsIdRoute
@@ -130,6 +154,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/changelog': typeof ChangelogRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/admin/invitations': typeof AdminInvitationsRoute
@@ -138,6 +164,7 @@ export interface FileRoutesById {
   '/problems/$slug': typeof ProblemsSlugRoute
   '/submissions/$id': typeof SubmissionsIdRoute
   '/users/$username': typeof UsersUsernameRoute
+  '/admin/': typeof AdminIndexRoute
   '/problems/': typeof ProblemsIndexRoute
   '/submissions/': typeof SubmissionsIndexRoute
   '/admin/problems/$id': typeof AdminProblemsIdRoute
@@ -148,6 +175,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
+    | '/changelog'
     | '/login'
     | '/register'
     | '/admin/invitations'
@@ -156,6 +185,7 @@ export interface FileRouteTypes {
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
+    | '/admin/'
     | '/problems/'
     | '/submissions/'
     | '/admin/problems/$id'
@@ -164,6 +194,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
+    | '/changelog'
     | '/login'
     | '/register'
     | '/admin/invitations'
@@ -172,6 +204,7 @@ export interface FileRouteTypes {
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
+    | '/admin'
     | '/problems'
     | '/submissions'
     | '/admin/problems/$id'
@@ -180,6 +213,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
+    | '/changelog'
     | '/login'
     | '/register'
     | '/admin/invitations'
@@ -188,6 +223,7 @@ export interface FileRouteTypes {
     | '/problems/$slug'
     | '/submissions/$id'
     | '/users/$username'
+    | '/admin/'
     | '/problems/'
     | '/submissions/'
     | '/admin/problems/$id'
@@ -197,6 +233,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
+  ChangelogRoute: typeof ChangelogRoute
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   AdminInvitationsRoute: typeof AdminInvitationsRoute
@@ -205,6 +243,7 @@ export interface RootRouteChildren {
   ProblemsSlugRoute: typeof ProblemsSlugRoute
   SubmissionsIdRoute: typeof SubmissionsIdRoute
   UsersUsernameRoute: typeof UsersUsernameRoute
+  AdminIndexRoute: typeof AdminIndexRoute
   ProblemsIndexRoute: typeof ProblemsIndexRoute
   SubmissionsIndexRoute: typeof SubmissionsIndexRoute
   AdminProblemsIdRoute: typeof AdminProblemsIdRoute
@@ -221,6 +260,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelog': {
+      id: '/changelog'
+      path: '/changelog'
+      fullPath: '/changelog'
+      preLoaderRoute: typeof ChangelogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -233,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/invitations': {
@@ -317,6 +377,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
+  ChangelogRoute: ChangelogRoute,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   AdminInvitationsRoute: AdminInvitationsRoute,
@@ -325,6 +387,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProblemsSlugRoute: ProblemsSlugRoute,
   SubmissionsIdRoute: SubmissionsIdRoute,
   UsersUsernameRoute: UsersUsernameRoute,
+  AdminIndexRoute: AdminIndexRoute,
   ProblemsIndexRoute: ProblemsIndexRoute,
   SubmissionsIndexRoute: SubmissionsIndexRoute,
   AdminProblemsIdRoute: AdminProblemsIdRoute,

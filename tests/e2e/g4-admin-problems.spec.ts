@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { getAdminCookies, registerRegularUser } from "./admin-session";
+import {
+  getAdminCookies,
+  openAdminDestination,
+  registerRegularUser,
+} from "./admin-session";
 
 test("admin creates draft problem with KaTeX preview, uploads cases, verifies solution, publishes and archives", async ({
   page,
@@ -11,8 +15,8 @@ test("admin creates draft problem with KaTeX preview, uploads cases, verifies so
   await page.goto("/problems");
   await expect(page).toHaveURL(/\/problems/);
 
-  // Navigate to admin problem workbench.
-  await page.getByRole("link", { name: "出题后台" }).click();
+  // Navigate through the username menu and management hub to the problem workbench.
+  await openAdminDestination(page, "出题后台");
   await expect(page).toHaveURL(/\/admin\/problems/);
   await expect(page.getByRole("heading", { name: "出题后台" })).toBeVisible();
 

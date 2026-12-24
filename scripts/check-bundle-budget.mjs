@@ -46,7 +46,7 @@ const entryBytes = [...referenced].reduce(
 // budget states. Shared chunks are covered through index.html when the entry needs them.
 // The index route ("/" training overview) is emitted as routes-<hash>.js by the router plugin.
 const ROUTE_CHUNK =
-  /^(routes|login|register|problems\.index|submissions\.index|users\._username|admin\.[\w.]*?)-[\w-]+\.js$/;
+  /^(routes|login|register|about|changelog|problems\.index|submissions\.index|users\._username|admin\.[\w.]*?)-[\w-]+\.js$/;
 const isEditorChunk = (name) => /^(code-editor|problems\._slug)-/.test(name);
 const regularRouteChunks = jsFiles.filter(
   (name) => !referenced.has(name) && ROUTE_CHUNK.test(name),

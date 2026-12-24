@@ -81,6 +81,85 @@ export async function submitAuthForm(page: Page, action: "login" | "register") {
   }
 }
 
+export async function openAdminDestination(page: Page, label: string) {
+  await page.locator('header a[aria-controls="user-menu"]').hover();
+  await page
+    .getByRole("group", { name: "用户菜单" })
+    .getByRole("link", { name: "管理后台", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/?$/);
+  await page
+    .locator("#main-content")
+    .getByRole("link", { name: label, exact: true })
+    .click();
+}
+
+export async function setJudgeModeOnProfile(page: Page, mode: "icpc" | "ioi") {
+  await page.locator('header a[aria-controls="user-menu"]').hover();
+  await page
+    .getByRole("group", { name: "用户菜单" })
+    .getByRole("link", { name: "个人中心", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/users\/.+/);
+  const toggle = page.getByTestId("profile-judge-mode-toggle");
+  await expect(toggle).toBeVisible();
+  // aria-checked="true" means ICPC (right), "false" means IOI (left).
+  const expectedChecked = mode === "icpc" ? "true" : "false";
+  if ((await toggle.getAttribute("aria-checked")) !== expectedChecked) {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-checked", expectedChecked);
+}
+
+export async function registerProblemSetter(browser: Browser, page: Page) {
+  const admin = await browser.newContext();
+  const username = `setter_${randomUUID().slice(0, 12).replace("-", "")}`;
+  const password = randomUUID();
+  try {
+    await admin.addCookies(await getAdminCookies(browser));
+    const inviteResponse = await admin.request.post(
+      "/api/v1/admin/invitations",
+      {
+        data: { note: "admin-navigation-setter", maxUses: 1 },
+      },
+    );
+    expect(inviteResponse.ok()).toBeTruthy();
+    const invite = (await inviteResponse.json()) as { code?: string };
+    if (!invite.code) throw new Error("创建出题员测试邀请码失败");
+
+    await page.goto("/register");
+    await page.getByLabel("邀请码").fill(invite.code);
+    await page.getByLabel("用户名").fill(username);
+    await page.getByLabel("密码").fill(password);
+    await submitAuthForm(page, "register");
+    await expect(page).toHaveURL(/\/problems/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "题库" }),
+    ).toBeVisible();
+
+    const listResponse = await admin.request.get(
+      "/api/v1/admin/users?page=1&pageSize=50",
+    );
+    expect(listResponse.ok()).toBeTruthy();
+    const list = (await listResponse.json()) as {
+      items: Array<{ id: string; username: string }>;
+    };
+    const user = list.items.find((item) => item.username === username);
+    if (!user) throw new Error("找不到新注册的出题员测试账号");
+    const updateResponse = await admin.request.patch(
+      `/api/v1/admin/users/${user.id}`,
+      { data: { roles: ["user", "problem_setter"] } },
+    );
+    expect(updateResponse.ok()).toBeTruthy();
+  } finally {
+    await admin.close();
+  }
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/problems/);
+  return username;
+}
+
 export async function registerRegularUser(
   browser: Browser,
   page: Page,
@@ -114,5 +193,8 @@ export async function registerRegularUser(
   await page.getByLabel("密码").fill(randomUUID());
   await submitAuthForm(page, "register");
   await expect(page).toHaveURL(/\/problems/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "题库" }),
+  ).toBeVisible();
   return username;
 }

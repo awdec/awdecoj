@@ -8,8 +8,9 @@ import {
 import type { JudgeMode } from "./types";
 
 /**
- * Shared judge mode preference between the problem editor and the own-profile
- * switch. Persists to localStorage and syncs other open tabs via `storage`.
+ * Judge mode preference configured on the own-profile switch and applied when
+ * submitting from the problem page. Persists to localStorage and syncs other
+ * open tabs via `storage`.
  */
 export function usePreferredJudgeMode(syncEnabled = true) {
   const [judgeMode, setJudgeModeState] = useState<JudgeMode>(() => loadPreferredJudgeMode());

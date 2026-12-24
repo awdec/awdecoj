@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useTheme } from "@/components/theme-provider";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { canAccessAdmin } from "@/features/admin/navigation";
 import { useAuth } from "@/features/auth/use-auth";
 import { listProblems } from "@/features/problems/api";
 import {
@@ -20,6 +21,7 @@ export function CommandPalette() {
   const { user, isAdmin, canManageProblems } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const hasAdminAccess = canAccessAdmin({ isAdmin, canManageProblems });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -72,17 +74,7 @@ export function CommandPalette() {
 
   const items = useMemo<CommandItem[]>(() => {
     const go =
-      (
-        path:
-          | "/"
-          | "/problems"
-          | "/submissions"
-          | "/admin/problems"
-          | "/admin/rejudge"
-          | "/admin/system"
-          | "/admin/invitations",
-      ) =>
-      () => {
+      (path: "/" | "/problems" | "/submissions" | "/admin" | "/changelog" | "/about") => () => {
         close();
         void navigate({ to: path });
       };
@@ -120,40 +112,29 @@ export function CommandPalette() {
           void navigate({ to: "/users/$username", params: { username: user?.username ?? "" } });
         },
       },
-    ];
-    // Admin destinations are only offered to roles whose guard lets them in.
-    if (canManageProblems) {
-      pages.push(
-        {
-          id: "page-admin-problems",
-          label: "出题后台",
-          keywords: "admin problems 出题",
-          group: "跳转",
-          run: go("/admin/problems"),
-        },
-        {
-          id: "page-admin-rejudge",
-          label: "重判中心",
-          keywords: "admin rejudge 重判",
-          group: "跳转",
-          run: go("/admin/rejudge"),
-        },
-        {
-          id: "page-admin-system",
-          label: "队列监控",
-          keywords: "admin system queue 队列",
-          group: "跳转",
-          run: go("/admin/system"),
-        },
-      );
-    }
-    if (isAdmin) {
-      pages.push({
-        id: "page-admin-invitations",
-        label: "邀请码管理",
-        keywords: "admin invitations 邀请码",
+      {
+        id: "page-changelog",
+        label: "更新日志",
+        keywords: "changelog release version 更新日志 版本 历史",
         group: "跳转",
-        run: go("/admin/invitations"),
+        run: go("/changelog"),
+      },
+      {
+        id: "page-about",
+        label: "关于",
+        keywords: "about author features 关于 作者 网站 功能",
+        group: "跳转",
+        run: go("/about"),
+      },
+    ];
+    // Direct admin destinations live in the hub; the palette only links to that hub.
+    if (hasAdminAccess) {
+      pages.push({
+        id: "page-admin",
+        label: "管理后台",
+        keywords: "admin 管理后台 出题 重判 队列 邀请码",
+        group: "跳转",
+        run: go("/admin"),
       });
     }
     const actions: CommandItem[] = [
@@ -181,16 +162,7 @@ export function CommandPalette() {
     }));
     const all = [...pages, ...problems, ...actions];
     return GROUP_ORDER.flatMap((group) => all.filter((item) => item.group === group));
-  }, [
-    canManageProblems,
-    close,
-    isAdmin,
-    navigate,
-    searchQuery.data,
-    theme,
-    toggleTheme,
-    user?.username,
-  ]);
+  }, [close, hasAdminAccess, navigate, searchQuery.data, theme, toggleTheme, user?.username]);
 
   const visible = filterCommandItems(items, query);
   // Results arrive asynchronously, so the highlighted row is clamped instead of reset by an effect.

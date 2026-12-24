@@ -373,10 +373,12 @@ func (p *Postgres) ListSubmissions(
 	ctx context.Context,
 	params ListSubmissionsParams,
 ) (ListSubmissionsResult, error) {
+	problemQuery := strings.TrimSpace(params.ProblemQuery)
 	total, err := p.q.CountSubmissionsForSession(ctx, sqldb.CountSubmissionsForSessionParams{
 		SessionTokenHash: params.SessionTokenHash,
 		Username:         params.Username,
 		ProblemSlug:      params.ProblemSlug,
+		ProblemQuery:     problemQuery,
 		Verdict:          params.Verdict,
 		Language:         params.Language,
 	})
@@ -388,6 +390,7 @@ func (p *Postgres) ListSubmissions(
 		SessionTokenHash: params.SessionTokenHash,
 		Username:         params.Username,
 		ProblemSlug:      params.ProblemSlug,
+		ProblemQuery:     problemQuery,
 		Verdict:          params.Verdict,
 		Language:         params.Language,
 		PageOffset:       int32((params.Page - 1) * params.PageSize),
@@ -917,24 +920,27 @@ func (p *Postgres) ListRecentSubmissionsForUser(ctx context.Context, userID uuid
 }
 
 func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmissionsForUserParams) (ListSubmissionsResult, error) {
+	problemQuery := strings.TrimSpace(params.ProblemQuery)
 	total, err := p.q.CountSubmissionsForUser(ctx, sqldb.CountSubmissionsForUserParams{
-		UserID:      params.UserID,
-		Username:    params.Username,
-		ProblemSlug: params.ProblemSlug,
-		Verdict:     params.Verdict,
-		Language:    params.Language,
+		UserID:       params.UserID,
+		Username:     params.Username,
+		ProblemSlug:  params.ProblemSlug,
+		ProblemQuery: problemQuery,
+		Verdict:      params.Verdict,
+		Language:     params.Language,
 	})
 	if err != nil {
 		return ListSubmissionsResult{}, fmt.Errorf("count submissions for user: %w", err)
 	}
 	rows, err := p.q.ListSubmissionsForUser(ctx, sqldb.ListSubmissionsForUserParams{
-		UserID:      params.UserID,
-		Username:    params.Username,
-		ProblemSlug: params.ProblemSlug,
-		Verdict:     params.Verdict,
-		Language:    params.Language,
-		PageOffset:  int32((params.Page - 1) * params.PageSize),
-		PageSize:    int32(params.PageSize),
+		UserID:       params.UserID,
+		Username:     params.Username,
+		ProblemSlug:  params.ProblemSlug,
+		ProblemQuery: problemQuery,
+		Verdict:      params.Verdict,
+		Language:     params.Language,
+		PageOffset:   int32((params.Page - 1) * params.PageSize),
+		PageSize:     int32(params.PageSize),
 	})
 	if err != nil {
 		return ListSubmissionsResult{}, fmt.Errorf("list submissions for user: %w", err)
@@ -970,22 +976,25 @@ func (p *Postgres) ListSubmissionsForUser(ctx context.Context, params ListSubmis
 }
 
 func (p *Postgres) ListAllSubmissions(ctx context.Context, params ListSubmissionsParams) (ListSubmissionsResult, error) {
+	problemQuery := strings.TrimSpace(params.ProblemQuery)
 	total, err := p.q.CountAllSubmissions(ctx, sqldb.CountAllSubmissionsParams{
-		Username:    params.Username,
-		ProblemSlug: params.ProblemSlug,
-		Verdict:     params.Verdict,
-		Language:    params.Language,
+		Username:     params.Username,
+		ProblemSlug:  params.ProblemSlug,
+		ProblemQuery: problemQuery,
+		Verdict:      params.Verdict,
+		Language:     params.Language,
 	})
 	if err != nil {
 		return ListSubmissionsResult{}, fmt.Errorf("count all submissions: %w", err)
 	}
 	rows, err := p.q.ListAllSubmissions(ctx, sqldb.ListAllSubmissionsParams{
-		Username:    params.Username,
-		ProblemSlug: params.ProblemSlug,
-		Verdict:     params.Verdict,
-		Language:    params.Language,
-		PageOffset:  int32((params.Page - 1) * params.PageSize),
-		PageSize:    int32(params.PageSize),
+		Username:     params.Username,
+		ProblemSlug:  params.ProblemSlug,
+		ProblemQuery: problemQuery,
+		Verdict:      params.Verdict,
+		Language:     params.Language,
+		PageOffset:   int32((params.Page - 1) * params.PageSize),
+		PageSize:     int32(params.PageSize),
 	})
 	if err != nil {
 		return ListSubmissionsResult{}, fmt.Errorf("list all submissions: %w", err)

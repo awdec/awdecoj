@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import logoUrl from "@/assets/modern-m.svg";
 
@@ -12,7 +12,6 @@ export const Route = createFileRoute("/register")({
 });
 
 function RegisterPage() {
-  const navigate = useNavigate();
   const { register } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -26,8 +25,8 @@ function RegisterPage() {
     setError("");
     setIsSubmitting(true);
     try {
+      // AuthGuard redirects authenticated users away from /register once user state updates.
       await register({ username, password, inviteCode, email: email || undefined });
-      navigate({ to: "/problems" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "注册失败");
     } finally {

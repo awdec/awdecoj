@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { TriangleAlert, UserX } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -15,6 +16,7 @@ import { SolvedOverviewCard } from "@/features/profile/solved-overview-card";
 import { usePreferredJudgeMode } from "@/features/submissions/use-preferred-judge-mode";
 import { ApiRequestError } from "@/lib/api";
 import { getUserProfile } from "@/lib/auth";
+import { ENTRY_EASE, getEntryInitial } from "@/lib/motion-preferences";
 
 export const Route = createFileRoute("/users/$username")({
   component: UserProfilePage,
@@ -23,6 +25,7 @@ export const Route = createFileRoute("/users/$username")({
 function UserProfilePage() {
   const { username } = Route.useParams();
   const { user: currentUser } = useAuth();
+  const reduceMotion = useReducedMotion();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const isOwnProfile = currentUser?.username.toLowerCase() === username.toLowerCase();
   const [judgeMode, setJudgeMode] = usePreferredJudgeMode(isOwnProfile);
@@ -35,13 +38,26 @@ function UserProfilePage() {
   });
 
   if (isLoading) {
-    return <ProfileSkeleton />;
+    return (
+      <motion.div
+        initial={getEntryInitial(reduceMotion, { opacity: 0 })}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: ENTRY_EASE }}
+      >
+        <ProfileSkeleton />
+      </motion.div>
+    );
   }
 
   if (error || !data) {
     const isNotFound = error instanceof ApiRequestError && error.status === 404;
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
+      <motion.div
+        initial={getEntryInitial(reduceMotion, { opacity: 0, y: 8 })}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: ENTRY_EASE }}
+        className="flex min-h-[50vh] flex-col items-center justify-center text-center"
+      >
         {isNotFound ? (
           <UserX className="size-10 text-muted-foreground" aria-hidden="true" />
         ) : (
@@ -68,31 +84,60 @@ function UserProfilePage() {
             </Button>
           )}
         </div>
-      </div>
+      </motion.div>
     );
   }
 
   const { user, stats, languageStats, heatmap } = data;
 
   return (
-    <div className="animate-rise space-y-5">
-      <ProfileHeader
-        user={user}
-        isOwnProfile={isOwnProfile}
-        onEditProfile={isOwnProfile ? () => setSettingsOpen(true) : undefined}
-        judgeMode={judgeMode}
-        onJudgeModeChange={isOwnProfile ? setJudgeMode : undefined}
-      />
-      <ProfileMetricStrip stats={stats} />
+    <div key={user.username} className="space-y-5">
+      <motion.div
+        initial={getEntryInitial(reduceMotion, { opacity: 0, y: 12 })}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: ENTRY_EASE }}
+      >
+        <ProfileHeader
+          user={user}
+          isOwnProfile={isOwnProfile}
+          onEditProfile={isOwnProfile ? () => setSettingsOpen(true) : undefined}
+          judgeMode={judgeMode}
+          onJudgeModeChange={isOwnProfile ? setJudgeMode : undefined}
+        />
+      </motion.div>
+      <motion.div
+        initial={getEntryInitial(reduceMotion, { opacity: 0, y: 10 })}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: reduceMotion ? 0 : 0.07, ease: ENTRY_EASE }}
+      >
+        <ProfileMetricStrip stats={stats} />
+      </motion.div>
 
       <div className="grid items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">
+        <motion.div
+          initial={getEntryInitial(reduceMotion, { opacity: 0, y: 14 })}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: reduceMotion ? 0 : 0.14, ease: ENTRY_EASE }}
+          className="min-w-0"
+        >
           <ProfileHeatmap points={heatmap} />
-        </div>
+        </motion.div>
 
         <aside className="space-y-5" aria-label="个人数据概览侧栏">
-          <LanguageBreakdown languageStats={languageStats} />
-          <SolvedOverviewCard stats={stats} isOwnProfile={isOwnProfile} />
+          <motion.div
+            initial={getEntryInitial(reduceMotion, { opacity: 0, y: 14 })}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, delay: reduceMotion ? 0 : 0.18, ease: ENTRY_EASE }}
+          >
+            <LanguageBreakdown languageStats={languageStats} />
+          </motion.div>
+          <motion.div
+            initial={getEntryInitial(reduceMotion, { opacity: 0, y: 14 })}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, delay: reduceMotion ? 0 : 0.24, ease: ENTRY_EASE }}
+          >
+            <SolvedOverviewCard stats={stats} isOwnProfile={isOwnProfile} />
+          </motion.div>
         </aside>
       </div>
 
