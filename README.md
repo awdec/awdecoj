@@ -1,14 +1,16 @@
 # Modern OJ
 
-现代化在线判题系统（**V1.1.0 正式版**），完整打通 **登录门禁 → 训练总览与命令面板 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
+现代化在线判题系统（**V1.2.0 正式版**），完整打通 **登录门禁 → 训练总览与每日打卡 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
 - [当前任务](ToDoList/README.md) · [验收与部署记录](report/README.md) · [双环境运行手册](docs/runbooks/local-environments.md)
-- [V1.1.0 发布基线](docs/RELEASE_V1_1_0.md) · [架构路线](ToDoList/modern_oj_roadmap_v1.md) · [历史归档](archive/README.md)
-- V1.1.0 已支持 ICPC / IOI 双判题模式、预设头像与个人主页改进、邀请码自适应分页；后续 V1.1.x 规划做题计时与训练用时（见 [V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)）。
+- [V1.2.0 发布基线](docs/RELEASE_V1_2_0.md) · [V1.1.0 发布记录](docs/RELEASE_V1_1_0.md) · [架构路线](ToDoList/modern_oj_roadmap_v1.md) · [历史归档](archive/README.md)
+- V1.2.0 已上线首页每日打卡、管理后台主控页、`/changelog` 与 `/about` 公开页、精确题号筛选及分页刷新保页；后续规划做题计时与训练用时（见 [V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)）。
 
 > 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 核心能力（V1.1.0）
+## 核心能力（V1.2.0）
+
+- **V1.2.0 每日打卡、管理后台与分页/安全加固**：首页上线基于浏览器 IANA 时区的每日打卡（迁移 `00016`，内嵌 `tzdata`，防跨时区刷天与幂等重放）；新增 `/admin` 主控页与精简管理导航、亮暗自适应用户菜单、Motion 入场转场、公开 `/changelog` 与 `/about` 页及精简页脚；提交记录支持题号精确筛选，全站 6 个分页视图刷新保页并修正越界/错误态与首页/375px 布局；加固 `decodeJSONBody`（拦截 415、尾随 JSON 与顶层 `null`）。
 
 - **V1.1.0 判题模式、个人主页与邀请码分页**：支持 ICPC（首错即停，仅显示状态）与 IOI（全量评测、测试点均分满分 100）模式，提交绑定提交时赛制；个人主页新增 20 款预设头像、各难度通过卡片与仅本人可见的 IOI/ICPC 胶囊开关，指标统计不受赛制开关影响；提交记录表展示绑定赛制，邀请码列表支持按视口高度自适应分页。
 - **V1.0.6 标签、编辑器与提交记录**：标签按来源/年份/算法以黄/蓝/绿区分，ECNU 当前题面保留年份与来源标签且无「题目来源」；题库移除重复筛选芯片和页码文字。编辑器增加竞赛补全、Ctrl/⌘+S 的 WASM 格式化与草稿保存及浏览器本机自定义模板。提交记录改为九列对齐表格，新增提交用户列、详情标识和忽略大小写的精确用户名搜索。
@@ -67,7 +69,7 @@ corepack prepare pnpm@12.23.0 --activate
 
 ### 本机双环境
 
-在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.1.0`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
+在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.2.0`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
 
 ```bash
 make env-doctor && make env-init
@@ -76,7 +78,7 @@ make dev
 make env-status
 ```
 
-- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.1.0` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
+- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.2.0` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
 - [Dev](http://127.0.0.1:5173) 使用当前工作区的 `develop` 分支和 Vite 热更新，开发管理员为 `admin` / `admin_dev_password`。
 - 两套服务在后台运行。分别使用 `make stable-down` 和 `make dev-down` 关闭。旧版单环境保留为 `make legacy-dev` 和 `make legacy-down`，请勿与 Dev 同时运行。
 - 双环境使用独立的新数据库。旧的 Compose 卷与 `.data` 不会自动导入。正式生产部署仍按 [V1.0 手册](docs/RELEASE_V1_0.md) 执行。

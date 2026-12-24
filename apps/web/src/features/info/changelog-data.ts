@@ -19,10 +19,24 @@ export const releaseKindLabels: Record<ReleaseKind, string> = {
 // 内容依据仓库 docs/DEMO_V0_1.md、docs/RELEASE_V*.md 与 Git 标签整理，保持倒序展示。
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
-    version: "v1.1.0",
+    version: "v1.2.0",
     date: "2026-12-24",
     kind: "minor",
     current: true,
+    title: "每日打卡、管理后台主控页、更新日志/关于页与分页刷新保页",
+    summary:
+      "完善个人日常训练仪式感、导航结构与公开信息页，并加固 JSON 解析、时区防刷与多端布局体验。",
+    highlights: [
+      "首页上线每日打卡（迁移 00016，内嵌 Go time/tzdata），支持加密随机签语持久化、连续天数统计、跨时区冲突拦截（409）与同日重放幂等。",
+      "新增管理后台主控页（/admin），顶栏用户菜单适配亮暗主题并等宽展开，按角色展示个人中心与管理后台；个人中心与管理后台新增 Motion 入场转场。",
+      "新增公开页面 /changelog（更新日志）与 /about（关于，含作者头像与功能介绍）、精简页脚及命令面板入口；移除做题页编辑器下方赛制开关（保留在个人主页）。",
+      "提交记录支持按题号精确大小写不敏感筛选；全部 6 个分页视图支持刷新保页、上限校验与越界纠偏，并修复首页 1280×720 / 375px 裁切、顶栏截断及 decodeJSONBody 安全缺陷。",
+    ],
+  },
+  {
+    version: "v1.1.0",
+    date: "2026-12-24",
+    kind: "minor",
     title: "ICPC / IOI 双判题模式、个人主页改版与邀请码自适应分页",
     summary: "引入提交级双赛制评测规则，重塑个人主页视觉与数据布局，并补齐邀请码列表自适应分页。",
     highlights: [

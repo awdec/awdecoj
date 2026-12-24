@@ -14,9 +14,9 @@
 
 ## 当前阶段
 
-当前发布基线为 [V1.1.0](docs/RELEASE_V1_1_0.md)。云端部署状态单独查阅 [部署报告](report/2026-12-23/lighthouse_judge_sandbox_and_deploy_report.md)。
+当前发布基线为 [V1.2.0](docs/RELEASE_V1_2_0.md)。云端部署状态单独查阅 [部署报告](report/2026-12-23/lighthouse_judge_sandbox_and_deploy_report.md)（目前维持 V1.1.0）。
 
-- **[V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)**：V1.1.0 已落地 ICPC / IOI 两种个人判题模式（ICPC 首个非 AC 点短路且不记录通过点数/分数；IOI 全量评测、测试点均分满分 100 并记录 `score`；提交绑定 `judgeMode`）、个人主页第一期（预设头像、热力图、各难度通过、仅本人可见且不影响统计的赛制胶囊开关）及邀请码自适应分页。做题计时与训练用时、题目级模式配置待确认后于 V1.1.x 实施。
+- **[V1.1–V1.2 个人训练与体验](ToDoList/2026-12-23/v1_1_personal_training.md)**：V1.1.0 已落地 ICPC / IOI 双判题模式、个人主页第一期（预设头像、热力图、各难度通过、仅本人可见且不影响统计的赛制胶囊开关）及邀请码自适应分页；V1.2.0 新增首页每日打卡（迁移 `00016`）、管理后台主控页与导航精简、`/changelog` 与 `/about` 公开页、精确题号筛选、全站分页刷新保页及 `decodeJSONBody` 等安全与响应式修复。做题计时与训练用时、题目级模式配置待后续规划。
 - **多人比赛系统（版本待定）**：报名、比赛榜单与封榜继续暂停。保留 `CONTEST_ONLY`、`contest_id`、`judge.contest` 与重判观察者。
 
 D3 已接入真实 Judge Worker 与 go-judge，提交由沙箱真实编译运行。go-judge 仅允许绑定回环地址/内网；不得用假 verdict、跳过沙箱或直接执行用户源码替代判题链路。
