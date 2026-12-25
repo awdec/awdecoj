@@ -19,10 +19,23 @@ export const releaseKindLabels: Record<ReleaseKind, string> = {
 // 内容依据仓库 docs/DEMO_V0_1.md、docs/RELEASE_V*.md 与 Git 标签整理，保持倒序展示。
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
-    version: "v1.2.1",
+    version: "v1.2.2",
     date: "2026-12-25",
     kind: "patch",
     current: true,
+    title: "命令面板防遮挡修复、编辑器右侧调宽与统一 72% 宽屏比例",
+    summary: "修复 Ctrl+K 命令面板关闭按钮遮挡，并升级做题页桌面端宽屏比例与右侧拖拽布局。",
+    highlights: [
+      "修复 Ctrl/⌘+K 命令面板中右上角关闭按钮与 Esc 提示重合及移动端长关键词遮挡问题（搜索栏预留右侧内边距 pr-12）。",
+      "做题页桌面端默认宽度改为统一的 72% 视口比例（下限维持 1104px、单侧留白约 14%），使 2K / 4K 与笔记本保持一致观感；顶栏维持 max-w-6xl 居中。",
+      "做题页新增编辑器右侧拖拽调宽把手（贴屏幕右边界即停，不移动左侧题面卡片），宽度变更自动持久化到 localStorage。",
+      "编辑器工具栏「自定义代码模板」左侧新增「恢复默认布局」按钮（仅桌面端显示），一键还原中间拉条与右侧宽度。",
+    ],
+  },
+  {
+    version: "v1.2.1",
+    date: "2026-12-25",
+    kind: "patch",
     title: "题库筛选刷新保态、独立自定义测试与打卡语录扩充",
     summary: "提升题库筛选与做题自测体验，取消误触风险的快捷提交，并丰富每日打卡语录内容。",
     highlights: [

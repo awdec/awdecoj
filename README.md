@@ -1,14 +1,16 @@
 # Modern OJ
 
-现代化在线判题系统（**V1.2.1 正式版**），完整打通 **登录门禁 → 训练总览与每日打卡 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
+现代化在线判题系统（**V1.2.2 正式版**），完整打通 **登录门禁 → 训练总览与每日打卡 → 题库与在线自测 → 双语言真实沙箱判题 → 分级队列与 SSE 实时推送 → 可视化出题与批量重判 → 个人统计与生产灾备** 全链路。
 
 - [当前任务](ToDoList/README.md) · [验收与部署记录](report/README.md) · [双环境运行手册](docs/runbooks/local-environments.md)
-- [V1.2.1 发布基线](docs/RELEASE_V1_2_1.md) · [V1.2.0 发布记录](docs/RELEASE_V1_2_0.md) · [V1.1.0 发布记录](docs/RELEASE_V1_1_0.md) · [架构路线](ToDoList/modern_oj_roadmap_v1.md) · [历史归档](archive/README.md)
-- V1.2.1 在 V1.2.0 基础上补齐题库筛选刷新持久化、独立「自定义测试」弹窗并取消 `Ctrl/⌘+Enter` 快捷提交，同时扩充每日打卡语录库至 26 条；后续规划做题计时与训练用时（见 [V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)）。
+- [V1.2.2 发布基线](docs/RELEASE_V1_2_2.md) · [V1.2.1 发布记录](docs/RELEASE_V1_2_1.md) · [V1.2.0 发布记录](docs/RELEASE_V1_2_0.md) · [V1.1.0 发布记录](docs/RELEASE_V1_1_0.md) · [架构路线](ToDoList/modern_oj_roadmap_v1.md) · [历史归档](archive/README.md)
+- V1.2.2 修复 `Ctrl/⌘+K` 命令面板关闭按钮遮挡，将做题页桌面端默认宽度改为统一的 `72%` 视口比例（下限 `1104px`），并新增编辑器右侧拖拽调宽持久化与「恢复默认布局」按钮；后续规划做题计时与训练用时（见 [V1.1 个人训练](ToDoList/2026-12-23/v1_1_personal_training.md)）。
 
 > 安全边界：API 进程永不执行用户代码；Judge Worker 仅通过内网与 `JUDGE_TOKEN` 调用 `go-judge`；生产部署必须按 [`RELEASE_V1_0.md`](./docs/RELEASE_V1_0.md) 与 [`judge-threat-model-and-hardening.md`](./docs/runbooks/judge-threat-model-and-hardening.md) 采用双节点隔离拓扑与三角色数据库最小权限账号。
 
-## 核心能力（V1.2.1）
+## 核心能力（V1.2.2）
+
+- **V1.2.2 命令面板修复与做题页宽屏/拖拽布局**：修复 `Ctrl/⌘+K` 命令面板右上角关闭按钮与 `Esc` 提示重合及移动端输入框遮挡；做题页桌面端默认宽度改为统一的 `72%` 视口比例（下限 `1104px`，单侧留白约 `14%`，顶栏维持 `max-w-6xl` 居中）；新增编辑器右侧拖拽调宽把手（贴屏幕右边界即停、不移动左侧题面卡片）与 `localStorage` 持久化，并在「自定义代码模板」左侧新增「恢复默认布局」按钮一键还原双拉条。
 
 - **V1.2.1 题库筛选保态、做题自测拆分与打卡语录扩充**：题库 `/problems` 的搜索词、难度、标签与分页统一写入 URL，刷新页面保留筛选条件并拉取最新结果；做题页将「自定义输入」拆分为独立的「自定义测试」按钮与弹窗（置于「运行样例」左侧，打开不自动发请求，与公开样例状态及结果互不阻塞），移除公开样例弹窗冗余说明卡片，取消 `Ctrl/⌘+Enter` 快捷提交；首页每日打卡语录库由 5 条扩充至 26 条（保留原有经典名句，新增二次元游戏角色台词）。
 
@@ -71,7 +73,7 @@ corepack prepare pnpm@12.23.0 --activate
 
 ### 本机双环境
 
-在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.2.1`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
+在 Ubuntu 普通用户终端进入开发仓库，确认 Docker 和用户级 systemd 可用。首次初始化仍以本地标签 `v1.0.0` 为引导基线，并需要仓库父目录和 Git 元数据写权限；既有环境可发布到 `v1.2.2`。详见 [双环境运行手册](docs/runbooks/local-environments.md)。
 
 ```bash
 make env-doctor && make env-init
@@ -80,7 +82,7 @@ make dev
 make env-status
 ```
 
-- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.2.1` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
+- [Stable](http://127.0.0.1:3000) 使用同级分离工作区 `myoj-stable`，新环境初始版本为 `v1.0.0`，当前可通过 `make stable-deploy VERSION=v1.2.2` 升级。管理员为 `admin`，初始随机口令保存在 `../myoj-runtime/stable/config/admin.password`。
 - [Dev](http://127.0.0.1:5173) 使用当前工作区的 `develop` 分支和 Vite 热更新，开发管理员为 `admin` / `admin_dev_password`。
 - 两套服务在后台运行。分别使用 `make stable-down` 和 `make dev-down` 关闭。旧版单环境保留为 `make legacy-dev` 和 `make legacy-down`，请勿与 Dev 同时运行。
 - 双环境使用独立的新数据库。旧的 Compose 卷与 `.data` 不会自动导入。正式生产部署仍按 [V1.0 手册](docs/RELEASE_V1_0.md) 执行。
