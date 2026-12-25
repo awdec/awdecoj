@@ -206,50 +206,85 @@ test("invalid custom input never triggers toolbar run and sample polling survive
     "import sys\nprint(sum(map(int, sys.stdin.read().split())))\n",
   );
 
-  const dialogRunButton = () =>
+  const sampleRunButton = () =>
     page.getByRole("dialog", { name: "在线样例自测" }).getByRole("button", {
-      name: /^(重新运行|运行自定义输入|运行公开样例)$/,
+      name: /^(重新运行|运行公开样例)$/,
+    });
+  const customRunButton = () =>
+    page.getByRole("dialog", { name: "自定义测试" }).getByRole("button", {
+      name: /^(重新运行|运行测试)$/,
     });
 
-  await page.getByRole("button", { name: "运行样例", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "在线样例自测" });
-  await expect(dialog).toBeVisible();
-  await expect(dialogRunButton()).toBeEnabled({ timeout: 30_000 });
+  // 自定义测试按钮位于运行样例左侧。
+  const customButton = page.getByRole("button", {
+    name: "自定义测试",
+    exact: true,
+  });
+  const samplesButton = page.getByRole("button", {
+    name: "运行样例",
+    exact: true,
+  });
+  const customBox = (await customButton.boundingBox())!;
+  const samplesBox = (await samplesButton.boundingBox())!;
+  expect(customBox.x + customBox.width).toBeLessThanOrEqual(samplesBox.x + 1);
+
+  await samplesButton.click();
+  const sampleDialog = page.getByRole("dialog", { name: "在线样例自测" });
+  await expect(sampleDialog).toBeVisible();
+  await expect(
+    sampleDialog.getByRole("group", { name: "自测输入方式" }),
+  ).toHaveCount(0);
+  await expect(sampleRunButton()).toBeEnabled({ timeout: 30_000 });
+  expect(samplePosts).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(sampleDialog).toHaveCount(0);
+
+  // 打开自定义测试不自动发送请求；输入超限时禁用运行，且不影响运行样例。
+  await customButton.click();
+  const customDialog = page.getByRole("dialog", { name: "自定义测试" });
+  await expect(customDialog).toBeVisible();
+  await expect(
+    customDialog.getByRole("group", { name: "自测输入方式" }),
+  ).toHaveCount(0);
+  await page.waitForTimeout(300);
   expect(samplePosts).toBe(1);
 
-  // 输入超限后：弹窗内禁用，关闭弹窗从底部工具栏点击也只打开弹窗、不发请求。
-  await dialog.getByRole("button", { name: "自定义输入" }).click();
-  await dialog.locator("#custom-sample-input").fill("汉".repeat(1400));
+  await customDialog.locator("#custom-sample-input").fill("汉".repeat(1400));
   await expect(
-    dialog.getByText("自定义输入超过 4 KiB 上限，请精简后再运行。"),
+    customDialog.getByText("自定义输入超过 4 KiB 上限，请精简后再运行。"),
   ).toBeVisible();
-  await expect(dialogRunButton()).toBeDisabled();
+  await expect(customRunButton()).toBeDisabled();
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await expect(customDialog).toHaveCount(0);
 
-  await page.getByRole("button", { name: "运行样例", exact: true }).click();
-  const reopened = page.getByRole("dialog", { name: "在线样例自测" });
+  // 自定义输入超限后，点击运行样例仍可正常跑公开样例。
+  await samplesButton.click();
+  await expect(sampleDialog).toBeVisible();
+  await expect(sampleRunButton()).toBeEnabled({ timeout: 30_000 });
+  expect(samplePosts).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(sampleDialog).toHaveCount(0);
+
+  await customButton.click();
+  const reopened = page.getByRole("dialog", { name: "自定义测试" });
   await expect(reopened).toBeVisible();
   await expect(
     reopened.getByText("自定义输入超过 4 KiB 上限，请精简后再运行。"),
   ).toBeVisible();
-  await page.waitForTimeout(800);
-  expect(samplePosts).toBe(1);
+  await page.waitForTimeout(400);
+  expect(samplePosts).toBe(2);
 
   // 修正输入后在弹窗内运行，随后立即关闭弹窗：后台轮询继续，工具栏保持 busy 直至完成后恢复。
   await reopened.locator("#custom-sample-input").fill("3 4");
-  await expect(dialogRunButton()).toBeEnabled();
-  await dialogRunButton().click();
+  await expect(customRunButton()).toBeEnabled();
+  await customRunButton().click();
   await page.keyboard.press("Escape");
   await expect(reopened).toHaveCount(0);
 
-  const toolbarRun = page.getByRole("button", {
-    name: "运行样例",
-    exact: true,
-  });
-  await expect(toolbarRun).toBeEnabled({ timeout: 30_000 });
+  await expect(samplesButton).toBeEnabled({ timeout: 30_000 });
+  await expect(customButton).toBeEnabled({ timeout: 30_000 });
   await page.waitForTimeout(700);
-  expect(samplePosts).toBe(2);
+  expect(samplePosts).toBe(3);
 });
 
 test("pagehide flushes drafts inside the debounce window", async ({ page }) => {
@@ -280,7 +315,7 @@ test.describe("mobile editor workspace", () => {
       .evaluate((el) => el.parentElement!.getBoundingClientRect().height);
     expect(toolbarHeight).toBeLessThanOrEqual(48);
 
-    for (const name of ["运行样例", "提交代码"]) {
+    for (const name of ["自定义测试", "运行样例", "提交代码"]) {
       const box = (await page
         .getByRole("button", { name, exact: true })
         .boundingBox())!;

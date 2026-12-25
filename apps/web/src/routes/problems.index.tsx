@@ -13,17 +13,24 @@ import { listProblems, loadLegacyTagCounts } from "@/features/problems/api";
 import { TagFilter } from "@/features/problems/tag-filter";
 import { ProblemRow } from "@/features/problems/problem-row";
 import { fitPageSize, pageForOffset } from "@/features/problems/page-size";
+import {
+  serializeProblemDifficultyParam,
+  serializeProblemQueryParam,
+  serializeProblemTagsParam,
+  validateProblemsSearch,
+  type ProblemsSearch,
+} from "@/features/problems/search-params";
 import { difficultyLabels, type Difficulty } from "@/features/problems/types";
 import { shouldAnimateLayout } from "@/lib/motion-preferences";
-import { parsePageParam, serializePageParam } from "@/lib/pagination-search";
+import { serializePageParam } from "@/lib/pagination-search";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 
+const EMPTY_TAGS: string[] = [];
+
 export const Route = createFileRoute("/problems/")({
-  // Return explicit `page: undefined` so TanStack Router overwrites raw invalid search params.
-  validateSearch: (search: Record<string, unknown>): { page?: number } => ({
-    page: serializePageParam(parsePageParam(search.page)),
-  }),
+  // Return explicit `undefined` keys so TanStack Router overwrites raw invalid search params.
+  validateSearch: validateProblemsSearch,
   component: ProblemsPage,
 });
 
@@ -38,9 +45,12 @@ function ProblemsPage() {
   const navigate = Route.useNavigate();
   const search = Route.useSearch();
   const page = search.page ?? 1;
-  const [query, setQuery] = useState("");
-  const [difficulty, setDifficulty] = useState<Difficulty | "all">("all");
-  const [tags, setTags] = useState<string[]>([]);
+  const difficulty: Difficulty | "all" = search.difficulty ?? "all";
+  const tags = search.tag ?? EMPTY_TAGS;
+  const urlQuery = search.q ?? "";
+  const [query, setQuery] = useState(urlQuery);
+  const lastUrlQueryRef = useRef(urlQuery);
+  const pendingQueryRef = useRef<string | null>(null);
   const listArea = useRef<HTMLDivElement>(null);
   const [pageSize, setPageSize] = useState(0);
   // 只在主动翻页时更新锚点，连续拖动窗口不能让题目位置逐次向前偏移；刷新时用 URL 页码初始化。
@@ -48,6 +58,19 @@ function ProblemsPage() {
   const anchorRef = useRef<number | null>(null);
   const lastPageRef = useRef(page);
   const pendingPageRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingQueryRef.current !== null) {
+      if (urlQuery === pendingQueryRef.current) {
+        pendingQueryRef.current = null;
+      }
+      return;
+    }
+    if (urlQuery !== lastUrlQueryRef.current) {
+      lastUrlQueryRef.current = urlQuery;
+      setQuery(urlQuery);
+    }
+  }, [urlQuery]);
 
   useEffect(() => {
     if (pendingPageRef.current !== null) {
@@ -151,26 +174,51 @@ function ProblemsPage() {
   });
   const activeFilters = (query.trim() ? 1 : 0) + (difficulty !== "all" ? 1 : 0) + tags.length;
 
+  function applyFilterNavigate(patch: Partial<ProblemsSearch>) {
+    if (page !== 1) {
+      pendingPageRef.current = 1;
+      lastPageRef.current = 1;
+      anchorRef.current = pageSize > 0 ? 0 : null;
+    }
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        ...patch,
+        page: undefined,
+      }),
+      replace: true,
+    });
+  }
+
   function changeQuery(value: string) {
     setQuery(value);
-    if (page !== 1) setPage(1, true);
+    const serialized = serializeProblemQueryParam(value);
+    const nextUrlQuery = serialized ?? "";
+    const currentUrlQuery = pendingQueryRef.current ?? urlQuery;
+    if (nextUrlQuery === currentUrlQuery) return;
+    pendingQueryRef.current = nextUrlQuery !== urlQuery ? nextUrlQuery : null;
+    lastUrlQueryRef.current = nextUrlQuery;
+    applyFilterNavigate({ q: serialized });
   }
 
   function changeDifficulty(value: Difficulty | "all") {
-    setDifficulty(value);
-    if (page !== 1) setPage(1, true);
+    if (value === difficulty && page === 1) return;
+    applyFilterNavigate({ difficulty: serializeProblemDifficultyParam(value) });
   }
 
   function changeTags(value: string[]) {
-    setTags(value);
-    if (page !== 1) setPage(1, true);
+    applyFilterNavigate({ tag: serializeProblemTagsParam(value) });
   }
 
   function resetFilters() {
     setQuery("");
-    setDifficulty("all");
-    setTags([]);
-    if (page !== 1) setPage(1, true);
+    pendingQueryRef.current = urlQuery !== "" ? "" : null;
+    lastUrlQueryRef.current = "";
+    applyFilterNavigate({
+      q: undefined,
+      difficulty: undefined,
+      tag: undefined,
+    });
   }
 
   return (

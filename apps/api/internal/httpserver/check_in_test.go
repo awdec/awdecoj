@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/awdec/modern-oj/apps/api/internal/auth"
 	"github.com/awdec/modern-oj/apps/api/internal/session"
@@ -33,15 +34,24 @@ func TestCheckInFortuneWeights(t *testing.T) {
 	}
 }
 
-func TestCheckInQuoteLibraryHasFiveCompleteUniqueEntries(t *testing.T) {
-	if len(checkInQuotes) != 5 {
-		t.Fatalf("quote count = %d, want 5", len(checkInQuotes))
+func TestCheckInQuoteLibraryHasCompleteUniqueEntries(t *testing.T) {
+	if len(checkInQuotes) != 26 {
+		t.Fatalf("quote count = %d, want 26", len(checkInQuotes))
 	}
 	seenIDs := map[string]struct{}{}
 	seenContent := map[string]struct{}{}
 	for i, quote := range checkInQuotes {
 		if quote.ID == "" || quote.Content == "" || quote.Source == "" {
 			t.Errorf("quote %d is incomplete: %+v", i, quote)
+		}
+		if utf8.RuneCountInString(quote.ID) > 60 {
+			t.Errorf("quote %d ID exceeds 60 chars: %q", i, quote.ID)
+		}
+		if utf8.RuneCountInString(quote.Content) > 500 {
+			t.Errorf("quote %d content exceeds 500 chars: %q", i, quote.Content)
+		}
+		if utf8.RuneCountInString(quote.Source) > 100 {
+			t.Errorf("quote %d source exceeds 100 chars: %q", i, quote.Source)
 		}
 		if _, exists := seenIDs[quote.ID]; exists {
 			t.Errorf("duplicate quote ID %q", quote.ID)
@@ -92,7 +102,7 @@ func TestDailyCheckInUsesBrowserTimeZoneAndPersistsResult(t *testing.T) {
 	randomIntn := func(n int) (int, error) {
 		wantN := 10
 		if rollCalls%2 == 1 {
-			wantN = 5
+			wantN = len(checkInQuotes)
 		}
 		if n != wantN {
 			return 0, fmt.Errorf("random bound = %d, want %d", n, wantN)

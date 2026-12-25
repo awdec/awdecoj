@@ -196,9 +196,12 @@ function ProblemWorkspace({
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"statement" | "code">("statement");
   const [sampleOpen, setSampleOpen] = useState(false);
-  const [sampleMode, setSampleMode] = useState<"samples" | "custom">("samples");
+  const [customOpen, setCustomOpen] = useState(false);
   const [customInput, setCustomInput] = useState(problem.samples[0]?.input ?? "");
-  const [latestSampleRun, setLatestSampleRun] = useState<SampleRunResponse | null>(null);
+  const [latestSamplesRun, setLatestSamplesRun] = useState<SampleRunResponse | null>(null);
+  const [latestCustomRun, setLatestCustomRun] = useState<SampleRunResponse | null>(null);
+  const [activeRunKind, setActiveRunKind] = useState<"samples" | "custom" | null>(null);
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [codeVisited, setCodeVisited] = useState(false);
   const [judgeMode] = usePreferredJudgeMode();
 
@@ -238,29 +241,56 @@ function ProblemWorkspace({
   });
 
   const sampleRunMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (vars: { kind: "samples" | "custom"; customInput: string | null }) =>
       createSampleRun(problem.slug, {
         language,
         sourceCode: source,
-        customInput: sampleMode === "custom" ? customInput : null,
+        customInput: vars.customInput,
       }),
-    onSuccess: (response) => {
-      setLatestSampleRun(response);
+    onSuccess: (response, vars) => {
+      if (vars.kind === "custom") {
+        setLatestCustomRun(response);
+      } else {
+        setLatestSamplesRun(response);
+      }
+      setActiveRunKind(vars.kind);
+      setActiveRunId(response.id);
     },
   });
 
+  const currentTrackedRun =
+    activeRunKind === "custom"
+      ? latestCustomRun
+      : activeRunKind === "samples"
+        ? latestSamplesRun
+        : null;
   const sampleRunPollQuery = useQuery({
-    queryKey: ["sample-run", latestSampleRun?.id],
-    queryFn: ({ signal }) => getSampleRun(latestSampleRun?.id ?? "", signal),
-    enabled: Boolean(latestSampleRun && latestSampleRun.status !== "FINISHED"),
+    queryKey: ["sample-run", activeRunId],
+    queryFn: ({ signal }) => getSampleRun(activeRunId ?? "", signal),
+    enabled: Boolean(activeRunId && currentTrackedRun && currentTrackedRun.status !== "FINISHED"),
     refetchInterval: (query) => (query.state.data?.status === "FINISHED" ? false : 600),
   });
-  const activeSampleRun =
-    latestSampleRun && sampleRunPollQuery.data?.id === latestSampleRun.id
+  const activeSamplesRun =
+    latestSamplesRun && sampleRunPollQuery.data?.id === latestSamplesRun.id
       ? sampleRunPollQuery.data
-      : latestSampleRun;
-  const sampleRunBusy = isSampleRunBusy(sampleRunMutation.isPending, activeSampleRun);
-  const sampleInputTooLarge = isCustomInputTooLarge(sampleMode, customInput);
+      : latestSamplesRun;
+  const activeCustomRun =
+    latestCustomRun && sampleRunPollQuery.data?.id === latestCustomRun.id
+      ? sampleRunPollQuery.data
+      : latestCustomRun;
+  const activePendingRun =
+    activeRunKind === "custom"
+      ? activeCustomRun
+      : activeRunKind === "samples"
+        ? activeSamplesRun
+        : null;
+  const sampleRunBusy = isSampleRunBusy(sampleRunMutation.isPending, activePendingRun);
+  const runningKind: "samples" | "custom" | null = sampleRunBusy
+    ? sampleRunMutation.isPending
+      ? (sampleRunMutation.variables?.kind ?? activeRunKind)
+      : activeRunKind
+    : null;
+  const customInputTooLarge = isCustomInputTooLarge("custom", customInput);
   const codeVisible = isDesktop || mobileView === "code";
 
   useEffect(() => {
@@ -476,29 +506,46 @@ function ProblemWorkspace({
       return;
     }
     setSampleOpen(false);
+    setCustomOpen(false);
     setSubmissionId(null);
     setSubmissionOpen(true);
     createSubmissionMutation.mutate();
   }
 
-  function triggerSampleRunRequest() {
+  function canTriggerRun() {
     const sourceBytes = new TextEncoder().encode(source).length;
-    if (
-      sampleRunBusy ||
-      sampleInputTooLarge ||
-      source.trim().length === 0 ||
-      sourceBytes > 64 * 1024
-    ) {
+    return !sampleRunBusy && source.trim().length > 0 && sourceBytes <= 64 * 1024;
+  }
+
+  function triggerPublicSamplesRun() {
+    if (!canTriggerRun()) {
       return;
     }
-    sampleRunMutation.mutate();
+    sampleRunMutation.mutate({ kind: "samples", customInput: null });
+  }
+
+  function triggerCustomTestRun() {
+    if (!canTriggerRun() || customInputTooLarge) {
+      return;
+    }
+    sampleRunMutation.mutate({ kind: "custom", customInput });
   }
 
   function handleTriggerSampleRun() {
     setSubmissionOpen(false);
-    // 自定义输入超限时仍然打开弹窗，让用户直接看到并修改超限原因，但不发送请求。
+    setCustomOpen(false);
     setSampleOpen(true);
-    triggerSampleRunRequest();
+    triggerPublicSamplesRun();
+  }
+
+  function handleOpenCustomTest() {
+    setSubmissionOpen(false);
+    setSampleOpen(false);
+    // 自定义测试先打开弹窗供填写/核对 stdin，避免每次打开都消耗每分钟 5 次的运行配额。
+    setCustomOpen(true);
+    if (sampleRunMutation.isError && sampleRunMutation.variables?.kind !== "custom") {
+      sampleRunMutation.reset();
+    }
   }
 
   function startSplitDrag(event: React.PointerEvent<HTMLDivElement>) {
@@ -553,8 +600,9 @@ function ProblemWorkspace({
   const renderCode = codeVisible || codeVisited;
   const submitError =
     createSubmissionMutation.error instanceof Error ? createSubmissionMutation.error.message : null;
-  const sampleError =
+  const sampleRunError =
     sampleRunMutation.error instanceof Error ? sampleRunMutation.error.message : null;
+  const sampleRunErrorKind = sampleRunMutation.variables?.kind ?? null;
 
   const desktopGridStyle: CSSProperties | undefined = isDesktop
     ? {
@@ -736,9 +784,11 @@ function ProblemWorkspace({
               saving={saving}
               storageError={storageError}
               onReset={handleReset}
+              onOpenCustomTest={handleOpenCustomTest}
+              runningCustom={runningKind === "custom"}
               onRunSamples={handleTriggerSampleRun}
-              runningSamples={sampleRunBusy}
-              customInputTooLarge={sampleInputTooLarge}
+              runningSamples={runningKind === "samples"}
+              customInputTooLarge={customInputTooLarge}
               onSubmit={handleSubmit}
               submitting={createSubmissionMutation.isPending}
               onSaveShortcut={handleSaveShortcut}
@@ -750,20 +800,27 @@ function ProblemWorkspace({
       <SampleRunnerDialog
         open={sampleOpen}
         onClose={() => setSampleOpen(false)}
-        mode={sampleMode}
-        onModeChange={(nextMode) => {
-          setSampleMode(nextMode);
-          if (sampleRunMutation.isError) sampleRunMutation.reset();
-        }}
+        mode="samples"
+        onRun={triggerPublicSamplesRun}
+        running={sampleRunBusy}
+        errorMessage={sampleRunErrorKind === "samples" ? sampleRunError : null}
+        latestRun={activeSamplesRun}
+      />
+      <SampleRunnerDialog
+        open={customOpen}
+        onClose={() => setCustomOpen(false)}
+        mode="custom"
         customInput={customInput}
         onCustomInputChange={(value) => {
           setCustomInput(value);
-          if (sampleRunMutation.isError) sampleRunMutation.reset();
+          if (sampleRunMutation.isError && sampleRunMutation.variables?.kind === "custom") {
+            sampleRunMutation.reset();
+          }
         }}
-        onRun={triggerSampleRunRequest}
+        onRun={triggerCustomTestRun}
         running={sampleRunBusy}
-        errorMessage={sampleError}
-        latestRun={activeSampleRun}
+        errorMessage={sampleRunErrorKind === "custom" ? sampleRunError : null}
+        latestRun={activeCustomRun}
       />
       <SubmissionDialog
         submissionId={submissionId}

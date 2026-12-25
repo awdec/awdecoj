@@ -6,7 +6,7 @@ test.beforeEach(async ({ context, browser }) => {
   await context.addCookies(await getAdminCookies(browser));
 });
 
-test("problems list preserves page across reload and resets on filter", async ({
+test("problems list preserves page and filters across reload and updates results", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -43,7 +43,139 @@ test("problems list preserves page across reload and resets on filter", async ({
     .getByRole("group", { name: "按难度筛选" })
     .getByRole("button", { name: /简单/ })
     .click();
+  await expect(page).toHaveURL(/\/problems\?difficulty=easy$/);
+  await expect(
+    page
+      .getByRole("group", { name: "按难度筛选" })
+      .getByRole("button", { name: /简单/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/problems\?difficulty=easy$/);
+  await expect(
+    page
+      .getByRole("group", { name: "按难度筛选" })
+      .getByRole("button", { name: /简单/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "更多标签" }).click();
+  const dialog = page.getByRole("dialog", { name: "全部标签" });
+  await dialog.getByRole("button", { name: "数学", exact: true }).click();
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await page.getByLabel("搜索题目").fill("P1001");
+  await expect(page.locator('a[href^="/problems/"]')).toHaveCount(1);
+  await expect(page.locator('a[href^="/problems/"]')).toContainText("P1001");
+
+  let reloaded = false;
+  await page.route("**/api/v1/problems?*", async (route) => {
+    const url = new URL(route.request().url());
+    if (!reloaded) {
+      await route.continue();
+      return;
+    }
+    expect(url.searchParams.get("difficulty")).toBe("easy");
+    expect(url.searchParams.getAll("tag")).toEqual(["数学"]);
+    expect(url.searchParams.get("q")).toBe("P1001");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [
+          {
+            id: 1,
+            code: "P1001",
+            slug: "a-plus-b",
+            title: "A + B Problem",
+            difficulty: "easy",
+            tags: ["入门", "数学"],
+            timeLimitMs: 1000,
+            memoryLimitMb: 256,
+            sampleCount: 1,
+            userStatus: "SOLVED",
+          },
+          {
+            id: 9999,
+            code: "P1001X",
+            slug: "a-plus-b-extra",
+            title: "A + B Extra",
+            difficulty: "easy",
+            tags: ["数学"],
+            timeLimitMs: 1000,
+            memoryLimitMb: 256,
+            sampleCount: 1,
+            userStatus: "UNTRIED",
+          },
+        ],
+        page: 1,
+        pageSize: Number(url.searchParams.get("pageSize") ?? "10"),
+        total: 2,
+        totalPages: 1,
+        solvedCount: 1,
+        tags: ["入门", "数学"],
+        appliedTags: ["数学"],
+        tagCounts: { 入门: 1, 数学: 2 },
+        difficultyCounts: { easy: 2, medium: 0, hard: 0 },
+      }),
+    });
+  });
+
+  reloaded = true;
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  await expect(page.getByLabel("搜索题目")).toHaveValue("P1001");
+  await expect(
+    page
+      .getByRole("group", { name: "按难度筛选" })
+      .getByRole("button", { name: /简单/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page
+      .getByRole("group", { name: "按标签筛选" })
+      .getByRole("button", { name: "数学", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('p[aria-live="polite"]')).toContainText("共 2 道题");
+  await expect(page.locator('p[aria-live="polite"]')).toContainText("已通过 1 道题");
+  await expect(page.locator('p[aria-live="polite"]')).toContainText("3 个筛选条件");
+  await expect(page.locator('a[href="/problems/a-plus-b-extra"]')).toBeVisible();
+  await expect(page.locator('a[href="/problems/a-plus-b"]')).toContainText("已通过");
+
+  reloaded = false;
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "题库" }).click();
   await expect(page).toHaveURL(/\/problems\/?$/);
+  await expect(page.getByLabel("搜索题目")).toHaveValue("");
+  await expect(
+    page
+      .getByRole("group", { name: "按难度筛选" })
+      .getByRole("button", { name: /全部/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("problems list normalizes invalid filter search params and preserves filtered page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto("/problems?q=%20%20&difficulty=bad&tag=&page=0");
+  await expect(page).toHaveURL(/\/problems\/?$/);
+
+  await page
+    .getByRole("group", { name: "按难度筛选" })
+    .getByRole("button", { name: /简单/ })
+    .click();
+  await expect(page).toHaveURL(/\/problems\?difficulty=easy$/);
+  await page.getByRole("button", { name: "第 2 页" }).click();
+  await expect(page).toHaveURL(/\/problems\?difficulty=easy&page=2$/);
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/problems\?difficulty=easy&page=2$/);
+  await expect(
+    page
+      .getByRole("group", { name: "按难度筛选" })
+      .getByRole("button", { name: /简单/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "第 2 页" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("submissions list preserves scope and page across reload", async ({

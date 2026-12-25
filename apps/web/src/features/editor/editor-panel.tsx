@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  Terminal,
   TriangleAlert,
   WandSparkles,
 } from "lucide-react";
@@ -51,6 +52,8 @@ export interface EditorPanelProps {
   saving: boolean;
   storageError: boolean;
   onReset: () => void;
+  onOpenCustomTest: () => void;
+  runningCustom: boolean;
   onRunSamples: () => void;
   runningSamples: boolean;
   customInputTooLarge?: boolean;
@@ -74,6 +77,8 @@ export function EditorPanel({
   saving,
   storageError,
   onReset,
+  onOpenCustomTest,
+  runningCustom,
   onRunSamples,
   runningSamples,
   customInputTooLarge = false,
@@ -96,6 +101,7 @@ export function EditorPanel({
   const tooLarge = sourceBytes > MAX_SOURCE_BYTES;
   const empty = source.trim().length === 0;
   const formatting = formatStatus === "formatting";
+  const runBusy = runningSamples || runningCustom;
 
   function handleEditorSourceChange(next: string) {
     if (!formatting) {
@@ -298,11 +304,6 @@ export function EditorPanel({
               onSaveShortcut={onSaveShortcut}
               onFormatStatusChange={handleFormatStatusChange}
               onReadyChange={setEditorReady}
-              onSubmitShortcut={() => {
-                if (!empty && !tooLarge && !submitting && !formatting) {
-                  onSubmit();
-                }
-              }}
             />
           </Suspense>
         </div>
@@ -372,15 +373,29 @@ export function EditorPanel({
             <Button
               variant="outline"
               className="h-10 rounded-lg border-border/80 bg-background/70 px-4 shadow-none hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
-              onClick={onRunSamples}
-              disabled={empty || tooLarge || runningSamples || formatting}
+              onClick={onOpenCustomTest}
+              disabled={empty || tooLarge || runBusy || formatting}
               title={
                 tooLarge
                   ? "代码超过 64 KiB 限制"
                   : customInputTooLarge
                     ? "自定义输入超过 4 KiB，点击前往修改"
-                    : "使用公开样例或自定义输入自测"
+                    : "使用自定义标准输入测试当前代码"
               }
+            >
+              {runningCustom ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Terminal aria-hidden="true" />
+              )}
+              {runningCustom ? "运行中…" : "自定义测试"}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-10 rounded-lg border-border/80 bg-background/70 px-4 shadow-none hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
+              onClick={onRunSamples}
+              disabled={empty || tooLarge || runBusy || formatting}
+              title={tooLarge ? "代码超过 64 KiB 限制" : "运行本题全部公开样例"}
             >
               {runningSamples ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
@@ -390,11 +405,10 @@ export function EditorPanel({
               {runningSamples ? "运行中…" : "运行样例"}
             </Button>
             <Button
-              className="h-10 rounded-lg px-5 shadow-[0_10px_24px_-14px_var(--primary)] hover:shadow-[0_12px_28px_-12px_var(--primary)]"
+              className="col-span-2 h-10 rounded-lg px-5 shadow-[0_10px_24px_-14px_var(--primary)] hover:shadow-[0_12px_28px_-12px_var(--primary)] sm:col-span-1"
               onClick={onSubmit}
               disabled={empty || tooLarge || submitting || formatting}
-              title={tooLarge ? "代码超过 64 KiB 限制" : "快捷键 Ctrl/Cmd + Enter"}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
+              title={tooLarge ? "代码超过 64 KiB 限制" : undefined}
             >
               {submitting ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />

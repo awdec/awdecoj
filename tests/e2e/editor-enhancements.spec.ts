@@ -163,28 +163,37 @@ test("submit and sample run stay disabled while the formatter is loading", async
   await page.keyboard.press("Control+s");
   const formatStatus = page.locator('[role="status"][aria-live="polite"]');
   const submit = page.getByRole("button", { name: "提交代码" });
+  const customTest = page.getByRole("button", { name: "自定义测试" });
   const runSamples = page.getByRole("button", { name: "运行样例" });
   const templates = page.getByRole("button", { name: "代码模板" });
 
   try {
     await expect(formatStatus).toContainText("正在格式化…");
     await expect(submit).toBeDisabled();
+    await expect(customTest).toBeDisabled();
     await expect(runSamples).toBeDisabled();
     await expect(templates).toBeDisabled();
-    await page.keyboard.press("Control+Enter");
   } finally {
     releaseWasm();
   }
 
   await expect(formatStatus).toContainText("格式化完成", { timeout: 30_000 });
   await expect(submit).toBeEnabled();
+  await expect(customTest).toBeEnabled();
   await expect(runSamples).toBeEnabled();
   await expect(templates).toBeEnabled();
   expect(submitRequests).toBe(0);
   const dialog = page.getByRole("dialog", { name: "提交判题结果" });
   await expect(dialog).toHaveCount(0);
 
+  // Ctrl+Enter submit shortcut has been removed: pressing it inside the editor must not submit.
+  await expect(submit).not.toHaveAttribute("aria-keyshortcuts");
   await page.keyboard.press("Control+Enter");
+  await page.waitForTimeout(300);
+  expect(submitRequests).toBe(0);
+  await expect(dialog).toHaveCount(0);
+
+  await submit.click();
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("已完成", { timeout: 30_000 });
   expect(submitRequests).toBe(1);

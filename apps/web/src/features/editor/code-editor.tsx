@@ -100,7 +100,6 @@ export interface CodeEditorProps {
   language?: Language;
   templates?: readonly CodeTemplate[];
   ariaLabel?: string;
-  onSubmitShortcut?: () => void;
   onSaveShortcut?: (source: string) => void;
   onFormatStatusChange?: (status: FormatStatus, message?: string) => void;
   onReadyChange?: (ready: boolean) => void;
@@ -117,7 +116,6 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     language = "cpp20",
     templates,
     ariaLabel,
-    onSubmitShortcut,
     onSaveShortcut,
     onFormatStatusChange,
     onReadyChange,
@@ -131,7 +129,6 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
-  const onSubmitShortcutRef = useRef(onSubmitShortcut);
   const onSaveShortcutRef = useRef(onSaveShortcut);
   const onFormatStatusChangeRef = useRef(onFormatStatusChange);
   const onReadyChangeRef = useRef(onReadyChange);
@@ -163,10 +160,6 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
-
-  useEffect(() => {
-    onSubmitShortcutRef.current = onSubmitShortcut;
-  }, [onSubmitShortcut]);
 
   useEffect(() => {
     onSaveShortcutRef.current = onSaveShortcut;
@@ -390,17 +383,6 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
               },
             },
             indentWithTab,
-            {
-              key: "Mod-Enter",
-              run: () => {
-                const submit = onSubmitShortcutRef.current;
-                // Admin/simple editors without a submit action keep CodeMirror's
-                // default Mod-Enter blank-line behavior.
-                if (!submit) return false;
-                submit();
-                return true;
-              },
-            },
           ]),
         ),
         EditorView.domEventHandlers({
@@ -414,7 +396,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         ariaCompartmentRef.current.of(
           EditorView.contentAttributes.of({
             "aria-label": initialAriaLabelRef.current ?? "代码编辑器",
-            "aria-keyshortcuts": "Control+S Meta+S Control+Enter Meta+Enter",
+            "aria-keyshortcuts": "Control+S Meta+S",
             spellcheck: "false",
             autocapitalize: "off",
             autocomplete: "off",
@@ -488,7 +470,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
       effects: ariaCompartmentRef.current.reconfigure(
         EditorView.contentAttributes.of({
           "aria-label": ariaLabel ?? "代码编辑器",
-          "aria-keyshortcuts": "Control+S Meta+S Control+Enter Meta+Enter",
+          "aria-keyshortcuts": "Control+S Meta+S",
           spellcheck: "false",
           autocapitalize: "off",
           autocomplete: "off",

@@ -66,22 +66,7 @@ it("reports editor readiness on mount and cleanup", () => {
   expect(ready).toHaveBeenLastCalledWith(false);
 });
 
-it("uses Mod+Enter for submit instead of the default blank-line command", () => {
-  const change = vi.fn();
-  const submit = vi.fn();
-  render(
-    <ThemeProvider>
-      <CodeEditor value="one" onChange={change} fontSize={14} onSubmitShortcut={submit} />
-    </ThemeProvider>,
-  );
-  const editor = screen.getByRole("textbox", { name: "代码编辑器" });
-  fireEvent.keyDown(editor, { key: "Enter", keyCode: 13, ctrlKey: true });
-  expect(submit).toHaveBeenCalledTimes(1);
-  expect(change).not.toHaveBeenCalled();
-  expect(editor.textContent).toBe("one");
-});
-
-it("keeps the default Mod+Enter blank line when no submit handler exists", () => {
+it("keeps the default Mod+Enter blank-line behavior and no longer exposes submit shortcut", () => {
   const change = vi.fn();
   render(
     <ThemeProvider>
@@ -89,6 +74,7 @@ it("keeps the default Mod+Enter blank line when no submit handler exists", () =>
     </ThemeProvider>,
   );
   const editor = screen.getByRole("textbox", { name: "代码编辑器" });
+  expect(editor).toHaveAttribute("aria-keyshortcuts", "Control+S Meta+S");
   fireEvent.keyDown(editor, { key: "Enter", keyCode: 13, ctrlKey: true });
   expect(change).toHaveBeenLastCalledWith("one\n");
 });

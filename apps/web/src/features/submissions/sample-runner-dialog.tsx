@@ -1,4 +1,4 @@
-import { ListChecks, LoaderCircle, Play, ShieldCheck, Terminal } from "lucide-react";
+import { LoaderCircle, Play, ShieldCheck, Terminal } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,8 @@ export interface SampleRunnerDialogProps {
   open: boolean;
   onClose: () => void;
   mode: "samples" | "custom";
-  onModeChange: (mode: "samples" | "custom") => void;
-  customInput: string;
-  onCustomInputChange: (value: string) => void;
+  customInput?: string;
+  onCustomInputChange?: (value: string) => void;
   onRun: () => void;
   running: boolean;
   errorMessage: string | null;
@@ -31,8 +30,7 @@ export function SampleRunnerDialog({
   open,
   onClose,
   mode,
-  onModeChange,
-  customInput,
+  customInput = "",
   onCustomInputChange,
   onRun,
   running,
@@ -44,8 +42,9 @@ export function SampleRunnerDialog({
   }
 
   // 轮询统一由 ProblemWorkspace 持有，弹窗只展示结果；关闭弹窗后后台轮询仍继续。
+  const isCustom = mode === "custom";
   const activeResult = latestRun;
-  const customBytes = new TextEncoder().encode(customInput).length;
+  const customBytes = isCustom ? new TextEncoder().encode(customInput).length : 0;
   const customTooLarge = isCustomInputTooLarge(mode, customInput);
   const busy = running || (activeResult !== null && activeResult.status !== "FINISHED");
   const passedCount = activeResult?.cases.filter((item) => item.verdict === "AC").length ?? 0;
@@ -67,59 +66,31 @@ export function SampleRunnerDialog({
             </span>
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className="text-sm">在线样例自测</DialogTitle>
+                <DialogTitle className="text-sm">
+                  {isCustom ? "自定义测试" : "在线样例自测"}
+                </DialogTitle>
                 <Badge variant="secondary" className="px-2 text-[10px] font-normal">
                   不计入提交
                 </Badge>
               </div>
               <DialogDescription className="text-[11px]">
-                验证输出结果，再提交完整判题
+                {isCustom
+                  ? "使用自定义标准输入运行当前代码，不比对期望输出"
+                  : "验证公开样例输出结果，再提交完整判题"}
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
         <div className="min-h-0 space-y-5 overflow-y-auto p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              className="inline-flex rounded-lg border border-border/70 bg-muted/25 p-1"
-              role="group"
-              aria-label="自测输入方式"
-            >
-              <button
-                type="button"
-                onClick={() => onModeChange("samples")}
-                aria-pressed={mode === "samples"}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                  mode === "samples"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                公开样例
-              </button>
-              <button
-                type="button"
-                onClick={() => onModeChange("custom")}
-                aria-pressed={mode === "custom"}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                  mode === "custom"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                自定义输入
-              </button>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-3">
             <span className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <ShieldCheck className="size-3.5 text-success" aria-hidden="true" />
               每分钟最多运行 5 次
             </span>
           </div>
 
-          {mode === "custom" ? (
+          {isCustom ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <label htmlFor="custom-sample-input" className="text-xs font-medium">
@@ -137,7 +108,7 @@ export function SampleRunnerDialog({
               <textarea
                 id="custom-sample-input"
                 value={customInput}
-                onChange={(event) => onCustomInputChange(event.target.value)}
+                onChange={(event) => onCustomInputChange?.(event.target.value)}
                 rows={4}
                 placeholder="输入测试数据，每行内容将与程序的标准输入对应…"
                 className="min-h-28 w-full resize-y rounded-xl border border-border/70 bg-editor p-3.5 font-mono text-xs leading-relaxed shadow-inner transition-colors placeholder:text-muted-foreground/60 hover:border-border focus:border-primary/40 focus:ring-2 focus:ring-ring/25 focus:outline-none"
@@ -148,17 +119,7 @@ export function SampleRunnerDialog({
                 </p>
               ) : null}
             </div>
-          ) : (
-            <div className="flex items-start gap-3 rounded-xl border border-border/60 bg-muted/15 px-3.5 py-3">
-              <ListChecks className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="text-xs font-medium">运行本题全部公开样例</p>
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  自动比对每个样例的实际输出与期望输出，并展示耗时和内存。
-                </p>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div aria-live="polite">
@@ -166,7 +127,7 @@ export function SampleRunnerDialog({
                 <VerdictBadge verdict={activeResult.verdict} />
               ) : (
                 <span className="text-[11px] text-muted-foreground">
-                  {busy ? "正在运行样例…" : "运行结果将显示在下方"}
+                  {busy ? (isCustom ? "正在运行测试…" : "正在运行样例…") : "运行结果将显示在下方"}
                 </span>
               )}
             </div>
@@ -186,8 +147,8 @@ export function SampleRunnerDialog({
                 ? "运行中…"
                 : activeResult
                   ? "重新运行"
-                  : mode === "custom"
-                    ? "运行自定义输入"
+                  : isCustom
+                    ? "运行测试"
                     : "运行公开样例"}
             </Button>
           </div>
@@ -208,12 +169,17 @@ export function SampleRunnerDialog({
           ) : null}
 
           {activeResult && activeResult.cases.length > 0 ? (
-            <section className="space-y-3 border-t border-border/60 pt-4" aria-label="样例运行结果">
+            <section
+              className="space-y-3 border-t border-border/60 pt-4"
+              aria-label={isCustom ? "自定义测试结果" : "样例运行结果"}
+            >
               <div className="flex items-center justify-between gap-3">
                 <h4 className="text-xs font-semibold">运行结果</h4>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {passedCount}/{activeResult.cases.length} 通过
-                </span>
+                {!isCustom ? (
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {passedCount}/{activeResult.cases.length} 通过
+                  </span>
+                ) : null}
               </div>
               <div className="space-y-3">
                 {activeResult.cases.map((item) => (
@@ -227,7 +193,7 @@ export function SampleRunnerDialog({
                           variant="outline"
                           className="rounded-md bg-background/60 font-mono text-[10px]"
                         >
-                          样例 {item.ordinal}
+                          {isCustom ? "自定义输入" : `样例 ${item.ordinal}`}
                         </Badge>
                         <VerdictBadge verdict={item.verdict} showDescription={false} />
                       </div>
