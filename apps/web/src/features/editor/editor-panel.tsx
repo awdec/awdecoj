@@ -1,5 +1,6 @@
 import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import {
+  Columns2,
   LoaderCircle,
   Minus,
   NotebookTabs,
@@ -60,6 +61,8 @@ export interface EditorPanelProps {
   onSubmit: () => void;
   submitting: boolean;
   onSaveShortcut?: (source: string) => void;
+  layoutModified?: boolean;
+  onResetLayout?: () => void;
 }
 
 export function EditorPanel({
@@ -85,6 +88,8 @@ export function EditorPanel({
   onSubmit,
   submitting,
   onSaveShortcut,
+  layoutModified = false,
+  onResetLayout,
 }: EditorPanelProps) {
   const [resetOpen, setResetOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -154,6 +159,23 @@ export function EditorPanel({
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5">
+            {onResetLayout ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="hidden size-7 text-muted-foreground hover:text-foreground lg:inline-flex"
+                    onClick={onResetLayout}
+                    disabled={!layoutModified}
+                    aria-label="恢复默认布局"
+                  >
+                    <Columns2 aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>恢复默认布局</TooltipContent>
+              </Tooltip>
+            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

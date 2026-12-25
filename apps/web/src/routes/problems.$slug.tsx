@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,17 +20,26 @@ import { EditorPanel } from "@/features/editor/editor-panel";
 import { clearDraft, loadDraft, saveDraft } from "@/features/editor/draft";
 import {
   DEFAULT_SPLIT_RATIO,
+  MIN_EDITOR_WIDTH,
+  WORKSPACE_HANDLES_TOTAL,
+  WORKSPACE_HANDLE_WIDTH,
+  applyRightEdgeResize,
   clampFontSize,
   clampSplitRatio,
+  computeDefaultWorkspaceWidth,
+  computeEffectiveWorkspaceLayout,
   loadDraftPersistenceEnabled,
   loadFontSize,
   loadPreferredLanguage,
   loadSplitRatio,
+  loadWorkspaceRightResize,
   parseLanguageParam,
   saveDraftPersistenceEnabled,
   saveFontSize,
   savePreferredLanguage,
   saveSplitRatio,
+  saveWorkspaceRightResize,
+  type WorkspaceRightResize,
 } from "@/features/editor/preferences";
 import { getProblem } from "@/features/problems/api";
 import { ProblemHeading } from "@/features/problems/problem-heading";
@@ -192,6 +201,13 @@ function ProblemWorkspace({
   const [storageError, setStorageError] = useState(false);
   const [fontSize, setFontSize] = useState(() => loadFontSize());
   const [splitRatio, setSplitRatio] = useState(() => loadSplitRatio());
+  const [rightResize, setRightResize] = useState<WorkspaceRightResize | null>(() =>
+    loadWorkspaceRightResize(),
+  );
+  const [workspaceMetrics, setWorkspaceMetrics] = useState(() => ({
+    availableWidth: typeof window !== "undefined" ? Math.max(0, window.innerWidth - 48) : 0,
+    viewportWidth: typeof window !== "undefined" ? window.innerWidth : 0,
+  }));
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"statement" | "code">("statement");
@@ -206,6 +222,8 @@ function ProblemWorkspace({
   const [judgeMode] = usePreferredJudgeMode();
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const statementSectionRef = useRef<HTMLElement>(null);
+  const editorSectionRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const sourceRef = useRef(source);
   const languageRef = useRef(language);
@@ -374,6 +392,33 @@ function ProblemWorkspace({
   useEffect(() => {
     return () => dragCleanupRef.current?.();
   }, []);
+
+  useLayoutEffect(() => {
+    if (!isDesktop) {
+      return;
+    }
+    const parent = splitContainerRef.current?.parentElement;
+    function syncMetrics() {
+      const nextAvailableWidth = measureParentAvailableWidth(splitContainerRef.current);
+      const nextViewportWidth = window.innerWidth;
+      setWorkspaceMetrics((prev) =>
+        prev.availableWidth === nextAvailableWidth && prev.viewportWidth === nextViewportWidth
+          ? prev
+          : { availableWidth: nextAvailableWidth, viewportWidth: nextViewportWidth },
+      );
+    }
+    syncMetrics();
+    window.addEventListener("resize", syncMetrics);
+    const observer =
+      typeof ResizeObserver !== "undefined" && parent ? new ResizeObserver(syncMetrics) : null;
+    if (observer && parent) {
+      observer.observe(parent);
+    }
+    return () => {
+      window.removeEventListener("resize", syncMetrics);
+      observer?.disconnect();
+    };
+  }, [isDesktop]);
 
   function handleLanguageChange(nextLanguage: Language) {
     if (nextLanguage === language) {
@@ -548,6 +593,43 @@ function ProblemWorkspace({
     }
   }
 
+  function measureParentAvailableWidth(element: HTMLElement | null): number {
+    const parent = element?.parentElement;
+    if (!parent) {
+      return typeof window !== "undefined" ? Math.max(0, window.innerWidth - 48) : 0;
+    }
+    const style = window.getComputedStyle(parent);
+    const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    return Math.max(0, parent.clientWidth - padX);
+  }
+
+  function captureCurrentRightLayout(): {
+    layout: WorkspaceRightResize;
+    availableWidth: number;
+  } | null {
+    const container = splitContainerRef.current;
+    const statementEl = statementSectionRef.current;
+    const editorEl = editorSectionRef.current;
+    if (!container || !statementEl || !editorEl) {
+      return null;
+    }
+    const availableWidth = measureParentAvailableWidth(container);
+    const parent = container.parentElement;
+    const parentPadLeft = parent ? parseFloat(window.getComputedStyle(parent).paddingLeft) || 0 : 0;
+    const contentLeft = parent ? parent.getBoundingClientRect().left + parentPadLeft : 0;
+    const containerRect = container.getBoundingClientRect();
+    const statementRect = statementEl.getBoundingClientRect();
+    const editorRect = editorEl.getBoundingClientRect();
+    return {
+      availableWidth,
+      layout: {
+        statementWidth: Math.round(statementRect.width),
+        editorWidth: Math.round(editorRect.width),
+        leftOffset: Math.round(Math.max(0, containerRect.left - contentLeft)),
+      },
+    };
+  }
+
   function startSplitDrag(event: React.PointerEvent<HTMLDivElement>) {
     const container = splitContainerRef.current;
     if (!container) {
@@ -556,20 +638,56 @@ function ProblemWorkspace({
     event.preventDefault();
     dragCleanupRef.current?.();
     const rect = container.getBoundingClientRect();
-    let latestRatio = splitRatio;
+    const availableWidth = measureParentAvailableWidth(container);
+    const activeLayout = rightResize
+      ? computeEffectiveWorkspaceLayout(rightResize, availableWidth)
+      : null;
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    let latestRatio = activeLayout ? activeLayout.splitRatio : splitRatio;
+    let latestLayout = rightResize;
 
     function cleanupDrag() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onFinish);
       window.removeEventListener("pointercancel", onFinish);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
       dragCleanupRef.current = null;
     }
 
     function onMove(moveEvent: PointerEvent) {
-      if (rect.width <= 0) {
+      if (activeLayout) {
+        const totalContent = activeLayout.statementWidth + activeLayout.editorWidth;
+        if (totalContent <= 0) {
+          return;
+        }
+        const nextRatio = clampSplitRatio(
+          ((moveEvent.clientX - rect.left - WORKSPACE_HANDLE_WIDTH / 2) / totalContent) * 100,
+        );
+        const nextStatement = Math.round((totalContent * nextRatio) / 100);
+        const nextEditor = Math.round(totalContent - nextStatement);
+        const nextLayout: WorkspaceRightResize = {
+          statementWidth: nextStatement,
+          editorWidth: nextEditor,
+          leftOffset: activeLayout.leftOffset,
+        };
+        latestRatio = nextRatio;
+        latestLayout = nextLayout;
+        setSplitRatio(nextRatio);
+        setRightResize(nextLayout);
         return;
       }
-      const nextRatio = clampSplitRatio(((moveEvent.clientX - rect.left) / rect.width) * 100);
+      const totalContent = rect.width - WORKSPACE_HANDLES_TOTAL;
+      if (totalContent <= 0) {
+        return;
+      }
+      const nextRatio = clampSplitRatio(
+        ((moveEvent.clientX - rect.left - WORKSPACE_HANDLE_WIDTH / 2) / totalContent) * 100,
+      );
       latestRatio = nextRatio;
       setSplitRatio(nextRatio);
     }
@@ -577,6 +695,60 @@ function ProblemWorkspace({
     function onFinish() {
       cleanupDrag();
       saveSplitRatio(latestRatio);
+      if (latestLayout) {
+        saveWorkspaceRightResize(latestLayout);
+      }
+    }
+
+    dragCleanupRef.current = cleanupDrag;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onFinish);
+    window.addEventListener("pointercancel", onFinish);
+  }
+
+  function startRightResizeDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const snapshot = captureCurrentRightLayout();
+    if (!snapshot) {
+      return;
+    }
+    event.preventDefault();
+    dragCleanupRef.current?.();
+    const startX = event.clientX;
+    const { layout: startLayout, availableWidth: nextAvailableWidth } = snapshot;
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    let latestLayout = startLayout;
+
+    function cleanupDrag() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onFinish);
+      window.removeEventListener("pointercancel", onFinish);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      dragCleanupRef.current = null;
+    }
+
+    function onMove(moveEvent: PointerEvent) {
+      const nextLayout = applyRightEdgeResize(
+        startLayout,
+        startLayout.editorWidth + (moveEvent.clientX - startX),
+        nextAvailableWidth,
+      );
+      latestLayout = nextLayout;
+      setWorkspaceMetrics((prev) =>
+        prev.availableWidth === nextAvailableWidth
+          ? prev
+          : { ...prev, availableWidth: nextAvailableWidth },
+      );
+      setRightResize(nextLayout);
+    }
+
+    function onFinish() {
+      cleanupDrag();
+      saveWorkspaceRightResize(latestLayout);
     }
 
     dragCleanupRef.current = cleanupDrag;
@@ -586,14 +758,83 @@ function ProblemWorkspace({
   }
 
   function updateSplitByDelta(delta: number) {
+    if (rightResize) {
+      const availableWidth = measureParentAvailableWidth(splitContainerRef.current);
+      const effective = computeEffectiveWorkspaceLayout(rightResize, availableWidth);
+      const totalContent = effective.statementWidth + effective.editorWidth;
+      if (totalContent <= 0) {
+        return;
+      }
+      const nextRatio = clampSplitRatio(effective.splitRatio + delta);
+      const nextStatement = Math.round((totalContent * nextRatio) / 100);
+      const nextEditor = Math.round(totalContent - nextStatement);
+      const nextLayout: WorkspaceRightResize = {
+        statementWidth: nextStatement,
+        editorWidth: nextEditor,
+        leftOffset: effective.leftOffset,
+      };
+      setSplitRatio(nextRatio);
+      setRightResize(nextLayout);
+      saveSplitRatio(nextRatio);
+      saveWorkspaceRightResize(nextLayout);
+      return;
+    }
     const next = clampSplitRatio(splitRatio + delta);
     setSplitRatio(next);
     saveSplitRatio(next);
   }
 
   function resetSplitRatio() {
+    if (rightResize) {
+      const availableWidth = measureParentAvailableWidth(splitContainerRef.current);
+      const effective = computeEffectiveWorkspaceLayout(rightResize, availableWidth);
+      const totalContent = effective.statementWidth + effective.editorWidth;
+      const nextStatement = Math.round((totalContent * DEFAULT_SPLIT_RATIO) / 100);
+      const nextEditor = Math.round(totalContent - nextStatement);
+      const nextLayout: WorkspaceRightResize = {
+        statementWidth: nextStatement,
+        editorWidth: nextEditor,
+        leftOffset: effective.leftOffset,
+      };
+      setSplitRatio(DEFAULT_SPLIT_RATIO);
+      setRightResize(nextLayout);
+      saveSplitRatio(DEFAULT_SPLIT_RATIO);
+      saveWorkspaceRightResize(nextLayout);
+      return;
+    }
     setSplitRatio(DEFAULT_SPLIT_RATIO);
     saveSplitRatio(DEFAULT_SPLIT_RATIO);
+  }
+
+  function updateRightWidthByDelta(delta: number) {
+    const snapshot = captureCurrentRightLayout();
+    if (!snapshot) {
+      return;
+    }
+    const nextLayout = applyRightEdgeResize(
+      snapshot.layout,
+      snapshot.layout.editorWidth + delta,
+      snapshot.availableWidth,
+    );
+    setWorkspaceMetrics((prev) =>
+      prev.availableWidth === snapshot.availableWidth
+        ? prev
+        : { ...prev, availableWidth: snapshot.availableWidth },
+    );
+    setRightResize(nextLayout);
+    saveWorkspaceRightResize(nextLayout);
+  }
+
+  function resetRightWidth() {
+    setRightResize(null);
+    saveWorkspaceRightResize(null);
+  }
+
+  function resetWorkspaceLayout() {
+    setSplitRatio(DEFAULT_SPLIT_RATIO);
+    setRightResize(null);
+    saveSplitRatio(DEFAULT_SPLIT_RATIO);
+    saveWorkspaceRightResize(null);
   }
 
   const showStatement = isDesktop || mobileView === "statement";
@@ -604,17 +845,52 @@ function ProblemWorkspace({
     sampleRunMutation.error instanceof Error ? sampleRunMutation.error.message : null;
   const sampleRunErrorKind = sampleRunMutation.variables?.kind ?? null;
 
+  const { availableWidth, viewportWidth } = workspaceMetrics;
+  const effectiveLayout =
+    isDesktop && rightResize && availableWidth > 0
+      ? computeEffectiveWorkspaceLayout(rightResize, availableWidth)
+      : null;
+  const displayedSplitRatio = effectiveLayout ? effectiveLayout.splitRatio : splitRatio;
+  const defaultWorkspaceWidth = computeDefaultWorkspaceWidth(viewportWidth, availableWidth);
+  const displayedEditorWidth = effectiveLayout
+    ? Math.round(effectiveLayout.editorWidth)
+    : Math.round(
+        Math.max(0, defaultWorkspaceWidth - WORKSPACE_HANDLES_TOTAL) * ((100 - splitRatio) / 100),
+      );
+  const contentAvailable = Math.max(0, availableWidth - WORKSPACE_HANDLES_TOTAL);
+  const displayedLeftOffset = effectiveLayout
+    ? effectiveLayout.leftOffset
+    : Math.max(0, (availableWidth - defaultWorkspaceWidth) / 2);
+  const displayedStatementWidth = effectiveLayout
+    ? effectiveLayout.statementWidth
+    : Math.max(0, defaultWorkspaceWidth - WORKSPACE_HANDLES_TOTAL) * (splitRatio / 100);
+  const maxEditorWidth = Math.max(
+    MIN_EDITOR_WIDTH,
+    Math.round(contentAvailable - displayedLeftOffset - displayedStatementWidth),
+  );
+  const layoutModified = splitRatio !== DEFAULT_SPLIT_RATIO || rightResize !== null;
+
   const desktopGridStyle: CSSProperties | undefined = isDesktop
-    ? {
-        gridTemplateColumns: `minmax(0, ${splitRatio}fr) 12px minmax(0, ${100 - splitRatio}fr)`,
-        gridTemplateRows: "auto minmax(0, 1fr)",
-      }
+    ? effectiveLayout
+      ? {
+          width: `${effectiveLayout.totalWidth}px`,
+          marginLeft: `${effectiveLayout.leftOffset}px`,
+          gridTemplateColumns: `${effectiveLayout.statementWidth}px ${WORKSPACE_HANDLE_WIDTH}px ${effectiveLayout.editorWidth}px`,
+          gridTemplateRows: "auto minmax(0, 1fr)",
+        }
+      : {
+          gridTemplateColumns: `minmax(0, ${splitRatio}fr) ${WORKSPACE_HANDLE_WIDTH}px minmax(0, ${100 - splitRatio}fr)`,
+          gridTemplateRows: "auto minmax(0, 1fr)",
+        }
     : undefined;
 
   return (
     <div
       ref={splitContainerRef}
-      className="problem-workspace animate-rise flex flex-col gap-3.5 lg:grid lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:gap-0"
+      className={cn(
+        "problem-workspace animate-rise relative flex flex-col gap-3.5 lg:grid lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:gap-0",
+        !effectiveLayout && "lg:mx-auto lg:w-[min(100%,max(69rem,72vw))]",
+      )}
       style={desktopGridStyle}
     >
       <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:pb-6">
@@ -658,6 +934,7 @@ function ProblemWorkspace({
 
       {showStatement ? (
         <section
+          ref={statementSectionRef}
           className="min-w-0 lg:col-start-1 lg:row-start-2 lg:h-full lg:min-h-0 lg:overflow-y-auto"
           aria-label="题面"
         >
@@ -733,7 +1010,7 @@ function ProblemWorkspace({
           role="separator"
           aria-orientation="vertical"
           aria-label="调整左右分栏宽度（双击恢复等宽）"
-          aria-valuenow={Math.round(splitRatio)}
+          aria-valuenow={Math.round(displayedSplitRatio)}
           aria-valuemin={32}
           aria-valuemax={68}
           tabIndex={0}
@@ -753,8 +1030,8 @@ function ProblemWorkspace({
           }}
           className="group flex h-full min-h-0 cursor-col-resize items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:col-start-2 lg:row-start-1 lg:row-span-2"
         >
-          <span className="flex h-16 w-1.5 items-center justify-center rounded-full bg-border/60 transition-colors group-hover:bg-primary/60">
-            <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
+          <span className="flex h-16 w-1.5 items-center justify-center rounded-full bg-border/60 transition-colors group-hover:bg-primary/60 group-focus-visible:bg-primary/60">
+            <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
           </span>
         </div>
       ) : null}
@@ -762,6 +1039,7 @@ function ProblemWorkspace({
       {renderCode ? (
         // 移动端首次切到代码 Tab 才挂载编辑器；之后切换 Tab 仅隐藏不卸载，保留撤销栈与光标。
         <section
+          ref={editorSectionRef}
           className={cn(
             "min-w-0 lg:col-start-3 lg:row-start-2 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto",
             !codeVisible && "hidden",
@@ -792,9 +1070,42 @@ function ProblemWorkspace({
               onSubmit={handleSubmit}
               submitting={createSubmissionMutation.isPending}
               onSaveShortcut={handleSaveShortcut}
+              layoutModified={layoutModified}
+              onResetLayout={resetWorkspaceLayout}
             />
           </div>
         </section>
+      ) : null}
+
+      {isDesktop ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整编辑器右侧宽度（双击恢复默认宽度）"
+          aria-valuenow={displayedEditorWidth}
+          aria-valuemin={Math.min(MIN_EDITOR_WIDTH, maxEditorWidth)}
+          aria-valuemax={maxEditorWidth}
+          tabIndex={0}
+          onPointerDown={startRightResizeDrag}
+          onDoubleClick={resetRightWidth}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              updateRightWidthByDelta(-24);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              updateRightWidthByDelta(24);
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              resetRightWidth();
+            }
+          }}
+          className="group absolute top-0 -right-3 bottom-0 flex w-3 cursor-col-resize items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span className="flex h-16 w-1.5 items-center justify-center rounded-full bg-border/60 transition-colors group-hover:bg-primary/60 group-focus-visible:bg-primary/60">
+            <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+          </span>
+        </div>
       ) : null}
 
       <SampleRunnerDialog

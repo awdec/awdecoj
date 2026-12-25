@@ -183,7 +183,7 @@ export function CommandPalette() {
         <DialogDescription className="sr-only">
           搜索题目、跳转页面或切换主题。使用上下方向键选择，回车执行，Esc 关闭。
         </DialogDescription>
-        <div className="flex items-center gap-3 border-b border-border/60 px-4">
+        <div className="flex items-center gap-3 border-b border-border/60 pr-12 pl-4">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             ref={inputRef}
@@ -217,7 +217,7 @@ export function CommandPalette() {
             placeholder="搜索题目、跳转页面、切换主题…"
             className="h-14 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
           />
-          <kbd className="hidden rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
+          <kbd className="hidden shrink-0 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
             Esc
           </kbd>
         </div>

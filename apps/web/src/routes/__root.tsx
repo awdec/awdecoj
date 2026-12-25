@@ -38,7 +38,7 @@ function RootLayout() {
           <CommandPalette />
           <main
             id="main-content"
-            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:py-4 lg:has-[.home-dashboard]:min-h-0 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 has-[.admin-invitations-library]:min-h-0 has-[.admin-invitations-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:py-4"
+            className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14 has-[.problem-library]:min-h-0 has-[.problem-library]:py-4 has-[.home-dashboard]:py-4 lg:has-[.home-dashboard]:min-h-0 has-[.admin-problems-library]:min-h-0 has-[.admin-problems-library]:py-4 has-[.submissions-library]:min-h-0 has-[.submissions-library]:py-4 has-[.admin-invitations-library]:min-h-0 has-[.admin-invitations-library]:py-4 lg:has-[.problem-workspace]:min-h-0 lg:has-[.problem-workspace]:max-w-none lg:has-[.problem-workspace]:py-4"
           >
             <AuthGuard>
               <Outlet />

@@ -128,8 +128,30 @@ test("v1.0 training overview home and Ctrl+K command palette", async ({
 
   // Ctrl+K opens the palette; typing a page name filters down to the page entry and Enter navigates.
   await page.keyboard.press("Control+k");
-  const combobox = page.getByRole("combobox", { name: "搜索题目、页面或操作" });
+  const paletteDialog = page.getByRole("dialog");
+  const combobox = paletteDialog.getByRole("combobox", {
+    name: "搜索题目、页面或操作",
+  });
   await expect(combobox).toBeFocused();
+  const closeButton = paletteDialog.getByRole("button", { name: "关闭" });
+  const escHint = paletteDialog.locator("kbd", { hasText: "Esc" });
+  const desktopCloseBox = await closeButton.boundingBox();
+  const desktopEscBox = await escHint.boundingBox();
+  expect(desktopCloseBox).not.toBeNull();
+  expect(desktopEscBox).not.toBeNull();
+  // Reserve space for the dialog's absolute close button so Esc never overlaps it.
+  expect(
+    desktopCloseBox!.x - (desktopEscBox!.x + desktopEscBox!.width),
+  ).toBeGreaterThanOrEqual(4);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileCloseBox = await closeButton.boundingBox();
+  const mobileInputBox = await combobox.boundingBox();
+  expect(mobileCloseBox).not.toBeNull();
+  expect(mobileInputBox).not.toBeNull();
+  expect(
+    mobileCloseBox!.x - (mobileInputBox!.x + mobileInputBox!.width),
+  ).toBeGreaterThanOrEqual(4);
+  await page.setViewportSize(desktopViewport);
   await combobox.fill("提交记录");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/submissions/);

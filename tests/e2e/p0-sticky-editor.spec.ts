@@ -159,6 +159,110 @@ test("desktop: split resize changes width without moving fixed vertical geometry
   expectBoxUnchanged(await box(editor), initialEditor);
 });
 
+test("desktop: keeps original default proportions, persists right-edge drag and resets both handles", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/problems/array-sum");
+  await expect(page.locator(".cm-editor")).toBeVisible();
+
+  const workspace = page.locator(".problem-workspace");
+  const editor = editorSection(page);
+  const statement = statementSection(page);
+  const middleHandle = splitSeparator(page);
+  const rightHandle = page.getByRole("separator", {
+    name: /调整编辑器右侧宽度/,
+  });
+  const resetLayoutBtn = page.getByRole("button", { name: "恢复默认布局" });
+  const templateBtn = page.getByRole("button", { name: "代码模板" });
+
+  // 恢复默认布局按钮位于「自定义代码模板」左侧，默认布局时禁用。
+  const resetBtnBox = await box(resetLayoutBtn);
+  const templateBtnBox = await box(templateBtn);
+  expect(resetBtnBox.x + resetBtnBox.width).toBeLessThanOrEqual(
+    templateBtnBox.x + 1,
+  );
+  await expect(resetLayoutBtn).toBeDisabled();
+
+  // 默认按 72% 视口宽度居中（下限 1104px），1920px 下约 1382px（单侧留白约 14%）。
+  const initialWorkspace = await box(workspace);
+  const initialStatement = await box(statement);
+  const initialEditor = await box(editor);
+  expect(
+    Math.abs(initialWorkspace.width - Math.round(1920 * 0.72)),
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(initialStatement.width - initialEditor.width),
+  ).toBeLessThanOrEqual(2);
+  expect(Math.abs(initialStatement.x - 1920 * 0.14)).toBeLessThanOrEqual(2);
+
+  // 同时调整中间拉条和编辑器右侧宽度。
+  await middleHandle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(middleHandle).toHaveAttribute("aria-valuenow", "48");
+  const afterMiddleEditor = await box(editor);
+  const afterMiddleStatement = await box(statement);
+
+  const handleBox = await box(rightHandle);
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2,
+    handleBox.y + handleBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    handleBox.x + handleBox.width / 2 + 80,
+    handleBox.y + handleBox.height / 2,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+
+  const widenedEditor = await box(editor);
+  const widenedStatement = await box(statement);
+  expect(widenedEditor.width).toBeGreaterThan(afterMiddleEditor.width + 60);
+  expect(
+    Math.abs(widenedStatement.width - afterMiddleStatement.width),
+  ).toBeLessThanOrEqual(2);
+  expect(Math.abs(widenedStatement.x - initialStatement.x)).toBeLessThanOrEqual(
+    2,
+  );
+  await expect(resetLayoutBtn).toBeEnabled();
+
+  // 继续大幅向右拖过屏幕右边缘时，编辑器停在右边界，左侧题目卡片不向左平移。
+  const widenedHandle = await box(rightHandle);
+  await page.mouse.move(
+    widenedHandle.x + widenedHandle.width / 2,
+    widenedHandle.y + widenedHandle.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(1918, widenedHandle.y + widenedHandle.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.up();
+  const maxEditor = await box(editor);
+  const maxStatement = await box(statement);
+  expect(Math.abs(maxStatement.x - initialStatement.x)).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(maxStatement.width - afterMiddleStatement.width),
+  ).toBeLessThanOrEqual(2);
+  expect(maxEditor.x + maxEditor.width).toBeLessThanOrEqual(1897);
+
+  // 刷新后右侧拖拽宽度持久维持。
+  await page.reload();
+  await expect(page.locator(".cm-editor")).toBeVisible();
+  expect(
+    Math.abs((await box(editor)).width - maxEditor.width),
+  ).toBeLessThanOrEqual(2);
+  await expect(resetLayoutBtn).toBeEnabled();
+
+  // 点击恢复默认布局后，中间拉条与右侧宽度同时恢复默认。
+  await resetLayoutBtn.click();
+  await expect(middleHandle).toHaveAttribute("aria-valuenow", "50");
+  await expect(resetLayoutBtn).toBeDisabled();
+  expectBoxUnchanged(await box(workspace), initialWorkspace);
+  expectBoxUnchanged(await box(statement), initialStatement);
+  expectBoxUnchanged(await box(editor), initialEditor);
+});
+
 test("desktop short viewport: right-column fallback keeps limits visible and submit reachable", async ({
   page,
 }) => {
