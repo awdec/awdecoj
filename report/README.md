@@ -6,6 +6,6 @@
 | 本机 Dev    | [管理后台导航验收](2026-12-24/admin_navigation_report.md)                       | 核对用户名下拉、管理聚合页、分角色导航、权限边界及浏览器验证结果。                   |
 | 本机 Dev    | [首页每日打卡验收](2026-12-24/home_daily_check_in_report.md)                    | 核对首页布局、打卡持久化、时区与跨天边界及开发验证结果。                             |
 | 本机 Stable | [V1.2.2 验收](2026-12-25/v1_2_2_stable_verification.md)                         | 核对本机发布版本、快照、无迁移升级（维持 `16`）与验收结果。                          |
-| 云端双机    | [Lighthouse 部署报告](2026-12-23/lighthouse_judge_sandbox_and_deploy_report.md) | 核对判题隔离、备份恢复、巡检与重启结果。第 6 节记录从临时入口切回正式 HTTPS 的步骤。 |
+| 云端双机    | [V1.2.2 云端同步验收](2026-12-25/v1_2_2_cloud_deploy_report.md)                 | 核对双机 `v1.2.2` 升级、迁移 `00016`（`15→16`）、备份更新与巡检结果；正式切回步骤见 [部署报告第 6 节](2026-12-23/lighthouse_judge_sandbox_and_deploy_report.md)。 |
 
 这些记录各自对应验收时的环境。云端实际版本以部署核查为准。后续工作见[当前任务](../ToDoList/README.md)，历史报告见[归档索引](../archive/README.md)。
