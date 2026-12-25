@@ -16,6 +16,7 @@ test("guest can view changelog and about pages via footer links", async ({
     page.getByRole("heading", { name: "更新日志", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("当前基线")).toBeVisible();
+  await expect(page.getByText("v1.2.1", { exact: true })).toBeVisible();
   await expect(page.getByText("v1.2.0", { exact: true })).toBeVisible();
   await expect(page.getByText("v1.1.0", { exact: true })).toBeVisible();
   await expect(page.getByText("v0.1", { exact: true })).toBeVisible();

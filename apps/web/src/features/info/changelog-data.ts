@@ -19,10 +19,23 @@ export const releaseKindLabels: Record<ReleaseKind, string> = {
 // 内容依据仓库 docs/DEMO_V0_1.md、docs/RELEASE_V*.md 与 Git 标签整理，保持倒序展示。
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "v1.2.1",
+    date: "2026-12-25",
+    kind: "patch",
+    current: true,
+    title: "题库筛选刷新保态、独立自定义测试与打卡语录扩充",
+    summary: "提升题库筛选与做题自测体验，取消误触风险的快捷提交，并丰富每日打卡语录内容。",
+    highlights: [
+      "题库 /problems 将搜索词、难度与标签与分页一并写入 URL 参数，刷新页面不重置筛选条件并重新拉取最新结果（兼容数字/布尔参数与非法参数归一化）。",
+      "做题页将「自定义输入」拆分为独立的「自定义测试」按钮与弹窗（位于「运行样例」左侧，打开不自动发请求，状态与结果与公开样例互不阻塞），移除公开样例弹窗冗余说明卡片。",
+      "取消编辑器 Ctrl/⌘+Enter 快捷提交，恢复编辑器默认换行行为，避免编辑过程中误触提交。",
+      "每日打卡语录库由 5 条扩充至 26 条，在保留经典名句基础上新增 21 条二次元游戏角色台词。",
+    ],
+  },
+  {
     version: "v1.2.0",
     date: "2026-12-24",
     kind: "minor",
-    current: true,
     title: "每日打卡、管理后台主控页、更新日志/关于页与分页刷新保页",
     summary:
       "完善个人日常训练仪式感、导航结构与公开信息页，并加固 JSON 解析、时区防刷与多端布局体验。",
